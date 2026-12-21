@@ -34,6 +34,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<CharacterAbility> CharacterAbilities => Set<CharacterAbility>();
     public DbSet<CampaignInvite> CampaignInvites => Set<CampaignInvite>();
     public DbSet<NarrativeEntry> NarrativeEntries => Set<NarrativeEntry>();
+    public DbSet<NarrativeLink> NarrativeLinks => Set<NarrativeLink>();
     public DbSet<DiceRoll> DiceRolls => Set<DiceRoll>();
     public DbSet<RpgSystem> RpgSystems => Set<RpgSystem>();
     public DbSet<RpgSystemVersion> RpgSystemVersions => Set<RpgSystemVersion>();
@@ -111,6 +112,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.ToTable("characters");
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => new { x.CampaignId, x.Name });
+            entity.HasIndex(x => x.OwnerId);
+            entity.HasIndex(x => new { x.OwnerId, x.Name }).HasFilter("\"CampaignId\" IS NULL");
             entity.HasIndex(x => x.OverlayKeyHash).IsUnique();
             entity.Property(x => x.Name).HasMaxLength(120);
             entity.Property(x => x.PortraitUrl).HasMaxLength(2048);
@@ -230,8 +233,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.Property(x => x.Body).HasMaxLength(40000);
             entity.Property(x => x.Category).HasMaxLength(40);
             entity.Property(x => x.Visibility).HasMaxLength(20);
+            entity.Property(x => x.Revision).IsConcurrencyToken();
             entity.HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(x => x.Author).WithMany().HasForeignKey(x => x.AuthorId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<NarrativeLink>(entity =>
+        {
+            entity.ToTable("narrative_links", table => table.HasCheckConstraint("CK_narrative_link_order", "\"FirstId\" < \"SecondId\""));
+            entity.HasKey(x => new { x.FirstId, x.SecondId });
+            entity.HasOne(x => x.First).WithMany().HasForeignKey(x => x.FirstId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.Second).WithMany().HasForeignKey(x => x.SecondId).OnDelete(DeleteBehavior.Cascade);
         });
         model.Entity<DiceRoll>(entity =>
         {
@@ -239,7 +250,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => new { x.CampaignId, x.CreatedAt });
             entity.HasIndex(x => new { x.CampaignId, x.UserId, x.RequestId }).IsUnique();
-            entity.Property(x => x.Expression).HasMaxLength(40);
+            entity.HasIndex(x => x.UserId);
+            entity.HasIndex(x => new { x.UserId, x.RequestId }).IsUnique().HasFilter("\"CampaignId\" IS NULL");
+            entity.HasIndex(x => new { x.UserId, x.CreatedAt }).HasFilter("\"CampaignId\" IS NULL");
+            entity.Property(x => x.Expression).HasMaxLength(DiceExpression.MaximumLength);
             entity.Property(x => x.RollsJson).HasMaxLength(300);
             entity.Property(x => x.KeptIndexesJson).HasMaxLength(300);
             entity.Property(x => x.Visibility).HasMaxLength(20);

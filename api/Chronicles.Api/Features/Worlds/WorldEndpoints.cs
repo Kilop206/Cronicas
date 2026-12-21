@@ -186,9 +186,10 @@ public static class WorldEndpoints
         var roles = await db.CampaignMemberships.AsNoTracking().Where(x => x.UserId == userId && x.Campaign.WorldId == worldId).Select(x => x.Role).ToListAsync();
         return new(roles.Count > 0, roles.Any(x => x is "owner" or "gm" or "co-gm"), roles.Any(x => x != "spectator"), false);
     }
-    private static bool CanSee(WorldArticle x, WorldAccess access, Guid userId) => x.Visibility == "campaign" || x.Visibility == "gm" && access.Master || x.Visibility == "private" && (x.AuthorId == userId || access.Master);
-    private static bool CanEdit(WorldArticle x, WorldAccess access, Guid userId) => access.Master || access.Write && x.AuthorId == userId;
-    private static IQueryable<WorldArticle> Visible(IQueryable<WorldArticle> query, WorldAccess access, Guid userId) => access.Master ? query : query.Where(x => x.Visibility == "campaign" || x.Visibility == "private" && x.AuthorId == userId);
+    private static bool CanSee(WorldArticle x, WorldAccess access, Guid userId) => x.Visibility == "campaign" || x.Visibility == "gm" && access.Master || x.Visibility == "private" && x.AuthorId == userId;
+    private static bool CanEdit(WorldArticle x, WorldAccess access, Guid userId) => access.Master && x.Visibility != "private" || access.Write && x.AuthorId == userId;
+    private static IQueryable<WorldArticle> Visible(IQueryable<WorldArticle> query, WorldAccess access, Guid userId) => query
+        .Where(x => x.Visibility == "campaign" || x.Visibility == "gm" && access.Master || x.Visibility == "private" && x.AuthorId == userId);
     private static Dictionary<string, string[]> ValidateWorld(WorldInput input)
     {
         var errors = new Dictionary<string, string[]>();

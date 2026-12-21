@@ -68,6 +68,10 @@ jobs:
           SMOKE_BASE_URL=http://localhost:8081 node scripts/campaigns-smoke.mjs
           SMOKE_BASE_URL=http://localhost:8081 node scripts/campaign-associations-smoke.mjs
           SMOKE_BASE_URL=http://localhost:8081 node scripts/room-smoke.mjs
+          docker compose restart api
+          for i in $(seq 1 30); do curl -fsS http://localhost:8081/health && break || sleep 2; done
+          SMOKE_BASE_URL=http://localhost:8081 node scripts/personal-workspace-smoke.mjs
+          QUALITY_BASE_URL=http://localhost:8081 node web/personal-workspace-browser.mjs
       - name: API diagnostics on failure
         if: failure()
         run: docker compose --env-file .env.example logs --tail 100 api

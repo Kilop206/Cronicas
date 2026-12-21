@@ -1,17 +1,22 @@
-import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { CommonModule, DOCUMENT } from '@angular/common';
+import { Component, DestroyRef, OnDestroy, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
+import { EMPTY, catchError, exhaustMap, finalize, forkJoin, of, switchMap, timer } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { DicePanelComponent } from '../dice/dice-panel.component';
+import { SessionNotesComponent } from './session-notes.component';
+import { confirmDiscard } from '../../core/unsaved-changes';
 import { ApiService, Character, Encounter, EncounterParticipant, EncounterSummary, Npc, apiError } from '../../api';
 
-@Component({ standalone: true, imports: [CommonModule, FormsModule, RouterLink], template: `
+@Component({ standalone: true, imports: [CommonModule, FormsModule, RouterLink, DicePanelComponent, SessionNotesComponent], template: `
   <main class="page"><a [routerLink]="['/campaigns', campaignId]" class="back-link">← Voltar à campanha</a>
-    <div class="page-heading"><div><span class="overline">MESA / CENAS</span><h1>Encontros</h1><p>Iniciativa, turnos, condições e recursos em uma cena.</p></div></div>
+    <div class="page-heading"><div><h1>{{ screen ? 'Escudo do mestre' : 'Encontros' }}</h1></div></div>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div>
-    <div class="narrative-layout"><section class="narrative-list"><form *ngIf="master()" class="encounter-create" (ngSubmit)="create()" #createForm="ngForm"><label>Novo encontro<input name="title" [(ngModel)]="newTitle" required minlength="2" maxlength="160" placeholder="Ex.: O corredor inundado"></label><button class="button button-small" [disabled]="createForm.invalid || busy()">Criar</button></form>
+    <p *ngIf="screen && ready() && !master()" class="notice" role="status">O escudo está disponível para mestres desta campanha. <a [routerLink]="['/campaigns', campaignId, 'encounters']">Ver encontros</a></p>
+    <div *ngIf="!screen || master()" class="narrative-layout"><section class="narrative-list"><form *ngIf="master()" class="encounter-create" (ngSubmit)="create()" #createForm="ngForm"><label>Novo encontro<input name="title" [(ngModel)]="newTitle" required minlength="2" maxlength="160" placeholder="Ex.: O corredor inundado"></label><button class="button button-small" [disabled]="createForm.invalid || busy()">Criar</button></form>
       <div *ngIf="!encounters().length" class="empty-state small"><h3>Nenhum encontro</h3><p>Os mestres podem preparar a próxima cena aqui.</p></div>
-      <button *ngFor="let item of encounters()" type="button" class="narrative-row" [class.selected]="selected()?.id === item.id" (click)="select(item.id)"><span class="overline">{{ statusLabel(item.status) }}</span><strong>{{ item.title }}</strong><small>Atualizado {{ item.updatedAt | date:'dd/MM/yyyy' }}</small></button>
+      <button *ngFor="let item of encounters()" type="button" class="narrative-row" [class.selected]="selected()?.id === item.id" (click)="select(item.id)"><strong>{{ item.title }}</strong><span>{{ statusLabel(item.status) }}</span><small>Atualizado {{ item.updatedAt | date:'dd/MM/yyyy' }}</small></button>
     </section><section *ngIf="selected() as encounter" class="editor-panel narrative-detail"><div class="panel-heading"><span>{{ statusLabel(encounter.status) }}</span><h2>{{ encounter.title }}</h2></div>
       <div class="encounter-toolbar"><strong>Rodada {{ encounter.round }}</strong><span>Turno {{ encounter.participants.length ? encounter.turnIndex + 1 : '—' }}</span><button type="button" class="text-link" (click)="select(encounter.id)">Atualizar</button></div>
       <div *ngIf="master()" class="form-actions"><button *ngIf="encounter.status !== 'active'" type="button" class="button button-small" [disabled]="busy()" (click)="setStatus('active')">Iniciar encontro</button><button *ngIf="encounter.status === 'active'" type="button" class="button button-small" [disabled]="busy() || !encounter.participants.length" (click)="advance()">Próximo turno →</button><button *ngIf="encounter.status === 'active'" type="button" class="text-link" [disabled]="busy()" (click)="setStatus('completed')">Concluir</button><button type="button" class="text-link danger" [disabled]="busy()" (click)="removeEncounter()">Excluir</button></div>
@@ -23,24 +28,62 @@ import { ApiService, Character, Encounter, EncounterParticipant, EncounterSummar
       <form *ngIf="master() && encounter.status !== 'completed'" class="encounter-add" (ngSubmit)="addParticipant()" #addForm="ngForm"><label>Participante<select name="actor" [(ngModel)]="newActor" required><option value="">Selecione</option><optgroup label="Personagens"><option *ngFor="let character of availableCharacters()" [value]="'character:' + character.id">{{ character.name }}</option></optgroup><optgroup label="NPCs"><option *ngFor="let npc of availableNpcs()" [value]="'npc:' + npc.id">{{ npc.name }}</option></optgroup></select></label><label>Buscar NPC<input name="npcSearch" [(ngModel)]="npcSearch" (ngModelChange)="searchNpcs()" maxlength="100" placeholder="Nome do NPC"></label><label>Iniciativa<input type="number" name="initiative" [(ngModel)]="newInitiative" required min="-999" max="999"></label><button class="button button-small" [disabled]="addForm.invalid || busy()">Adicionar</button></form>
       <form *ngIf="editing() as member" class="encounter-edit" (ngSubmit)="saveParticipant()" #editForm="ngForm"><div class="panel-heading"><span>PARTICIPANTE</span><h3>{{ member.name }}</h3></div><div class="resource-fields"><label>Iniciativa<input type="number" name="initiative" [(ngModel)]="member.initiative" min="-999" max="999" required></label><label>Vida<input type="number" name="health" [(ngModel)]="member.health" min="0" [max]="member.maxHealth" required></label><label>Vida máxima<input type="number" name="maxHealth" [(ngModel)]="member.maxHealth" min="1" max="9999" required></label></div><label>Condições<input name="conditions" [(ngModel)]="member.conditions" [disabled]="!!member.npcSheet" maxlength="1000" placeholder="Ex.: atordoado, envenenado"></label><p *ngIf="member.npcSheet" class="room-note">Condições mecânicas são alteradas na ficha da ameaça.</p><div class="form-actions"><button type="button" class="text-link" (click)="editing.set(null)">Cancelar</button><button type="button" class="text-link danger" (click)="removeParticipant(member)">Remover</button><button class="button button-small" [disabled]="editForm.invalid || busy()">Salvar</button></div></form>
     </section><div *ngIf="!selected()" class="narrative-placeholder"><p>Selecione um encontro para abrir a cena.</p></div></div>
-  </main>` })
+    <div *ngIf="screen && master()" class="gm-session-tools">
+      <section aria-label="Fichas da campanha"><h2>Fichas da campanha</h2><p *ngIf="!characters().length" class="muted">Nenhuma ficha cadastrada.</p>
+        <a *ngFor="let character of characters()" class="character-list-item" [routerLink]="['/characters', character.id]"><strong>{{ character.name }}</strong><small>Vida {{ character.health }}/{{ character.maxHealth }} · Sanidade {{ character.sanity }}/{{ character.maxSanity }} · Recurso {{ character.mana }}/{{ character.maxMana }}</small></a>
+      </section>
+      <app-dice-panel [campaignId]="campaignId" />
+      <app-session-notes [campaignId]="campaignId" />
+    </div>
+  </main>`, styles: [`
+    .gm-session-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; margin-block-start: 1.5rem; }
+    .gm-session-tools > * { min-width: 0; border-block-start: 1px solid var(--border); padding-block-start: 1rem; }
+    .character-list-item { overflow-wrap: anywhere; }
+    @media (max-width: 1100px) { .gm-session-tools { grid-template-columns: 1fr; } }
+  `] })
 export class EncountersPage implements OnInit, OnDestroy {
-  private api = inject(ApiService); private route = inject(ActivatedRoute);
-  campaignId = this.route.snapshot.paramMap.get('id')!; encounters = signal<EncounterSummary[]>([]); selected = signal<Encounter | null>(null); characters = signal<Character[]>([]); npcs = signal<Npc[]>([]); editing = signal<EncounterParticipant | null>(null);
+  private api = inject(ApiService); private destroy = inject(DestroyRef); private document = inject(DOCUMENT); private route = inject(ActivatedRoute);
+  campaignId = this.route.snapshot.paramMap.get('id')!;
+  screen = this.route.snapshot.data['screen'] === true;
+  ready = signal(false); encounters = signal<EncounterSummary[]>([]); selected = signal<Encounter | null>(null); characters = signal<Character[]>([]); npcs = signal<Npc[]>([]); editing = signal<EncounterParticipant | null>(null);
   master = signal(false); busy = signal(false); error = signal(''); newTitle = ''; newActor = ''; newInitiative = 0; npcSearch = '';
+  @ViewChild(SessionNotesComponent) private notes?: SessionNotesComponent;
+  canLeave() { return confirmDiscard(this.notes?.pending() ?? false); }
   private npcTimer?: ReturnType<typeof setTimeout>;
-  ngOnInit() { this.api.campaign(this.campaignId).subscribe({ next: c => { const master = ['owner', 'gm', 'co-gm'].includes(c.role); this.master.set(master); if (master) this.loadNpcs(); }, error: e => this.error.set(apiError(e)) }); this.api.characters(this.campaignId).subscribe({ next: items => this.characters.set(items), error: e => this.error.set(apiError(e)) }); this.load(); }
+  ngOnInit() {
+    if (this.screen) this.watchScreen();
+    this.api.campaign(this.campaignId).subscribe({ next: c => { const master = ['owner', 'gm', 'co-gm'].includes(c.role); this.master.set(master); this.ready.set(true); if (master) this.loadNpcs(); }, error: e => this.error.set(apiError(e)) }); this.api.characters(this.campaignId).subscribe({ next: items => this.characters.set(items), error: e => this.error.set(apiError(e)) }); this.load(); }
+  private watchScreen() {
+    timer(5000, 5000).pipe(exhaustMap(() => {
+      if (this.document.hidden || this.busy()) return EMPTY;
+      const selectedId = this.selected()?.id;
+      return this.api.campaign(this.campaignId).pipe(switchMap(campaign => {
+        const master = ['owner', 'gm', 'co-gm'].includes(campaign.role);
+        if (master !== this.master()) this.master.set(master);
+        if (!master) return EMPTY;
+        return forkJoin({ characters: this.api.characters(this.campaignId),
+          selected: selectedId && !this.editing() ? this.api.encounter(selectedId) : of(null) });
+      }), catchError(error => {
+        if (error?.status === 401 || error?.status === 403 || error?.status === 404) this.master.set(false);
+        return EMPTY;
+      }));
+    }), takeUntilDestroyed(this.destroy)).subscribe(({ characters, selected }) => {
+      this.characters.set(characters);
+      if (selected && selected.id === this.selected()?.id && !this.busy() && !this.editing() && selected.updatedAt >= this.selected()!.updatedAt)
+        this.selected.set(selected);
+    });
+  }
   ngOnDestroy() { clearTimeout(this.npcTimer); }
   loadNpcs() { this.api.npcs(this.campaignId, 1, this.npcSearch).subscribe({ next: page => this.npcs.set(page.items), error: e => this.error.set(apiError(e)) }); }
   searchNpcs() { clearTimeout(this.npcTimer); this.npcTimer = setTimeout(() => this.loadNpcs(), 250); }
-  load() { this.api.encounters(this.campaignId).subscribe({ next: items => this.encounters.set(items), error: e => this.error.set(apiError(e)) }); }
+  load() { this.api.encounters(this.campaignId).subscribe({ next: items => { this.encounters.set(items); const active = items.find(item => item.status === 'active'); if (this.screen && active && !this.selected()) this.select(active.id); }, error: e => this.error.set(apiError(e)) }); }
   select(id: string) { this.editing.set(null); this.api.encounter(id).subscribe({ next: value => this.selected.set(value), error: e => this.error.set(apiError(e)) }); }
-  statusLabel(status: Encounter['status']) { return status === 'active' ? 'EM ANDAMENTO' : status === 'completed' ? 'CONCLUÍDO' : 'EM PREPARAÇÃO'; }
+  statusLabel(status: Encounter['status']) { return status === 'active' ? 'Em andamento' : status === 'completed' ? 'Concluído' : 'Em preparação'; }
   availableCharacters() { return this.characters().filter(x => !this.selected()?.participants.some(p => p.characterId === x.id)); }
   availableNpcs() { return this.npcs().filter(x => !this.selected()?.participants.some(p => p.npcId === x.id)); }
   create() { if (this.busy()) return; this.busy.set(true); this.error.set(''); this.api.createEncounter(this.campaignId, this.newTitle).pipe(finalize(() => this.busy.set(false))).subscribe({ next: encounter => { this.newTitle = ''; this.selected.set(encounter); this.load(); }, error: e => this.error.set(apiError(e)) }); }
   setStatus(status: Encounter['status']) { const item = this.selected(); if (!item || this.busy()) return; this.busy.set(true); this.error.set(''); this.api.setEncounterStatus(item.id, status).pipe(finalize(() => this.busy.set(false))).subscribe({ next: () => { this.select(item.id); this.load(); }, error: e => this.error.set(apiError(e)) }); }
-  advance() { const item = this.selected(); if (!item || this.busy()) return; this.busy.set(true); this.error.set(''); this.api.advanceEncounter(item.id).pipe(finalize(() => this.busy.set(false))).subscribe({ next: value => this.selected.set(value), error: e => this.error.set(apiError(e)) }); }
+  advance() { const item = this.selected(); if (!item || this.busy()) return; this.busy.set(true); this.error.set(''); this.api.advanceEncounter(item.id, item.round, item.turnIndex).pipe(finalize(() => this.busy.set(false))).subscribe({ next: value => this.selected.set(value), error: e => this.error.set(apiError(e)) }); }
   addParticipant() { const item = this.selected(); if (!item) return; const [kind, actorId] = this.newActor.split(':'); if (!actorId || !['character', 'npc'].includes(kind)) return; this.busy.set(true); this.error.set(''); this.api.addEncounterParticipant(item.id, kind === 'character' ? actorId : null, kind === 'npc' ? actorId : null, this.newInitiative).pipe(finalize(() => this.busy.set(false))).subscribe({ next: () => { this.newActor = ''; this.newInitiative = 0; this.select(item.id); }, error: e => this.error.set(apiError(e)) }); }
   editParticipant(member: EncounterParticipant) { this.editing.set({ ...member }); }
   saveParticipant() { const member = this.editing(); const item = this.selected(); if (!member || !item || this.busy()) return; this.busy.set(true); this.error.set(''); this.api.updateEncounterParticipant(member.id, { initiative: member.initiative, health: member.health, maxHealth: member.maxHealth, conditions: member.conditions }).pipe(finalize(() => this.busy.set(false))).subscribe({ next: () => { this.editing.set(null); this.select(item.id); }, error: e => this.error.set(apiError(e)) }); }

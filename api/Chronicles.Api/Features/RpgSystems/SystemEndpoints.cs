@@ -67,7 +67,7 @@ public static class SystemEndpoints
             var fieldsChanged = JsonSerializer.Serialize(previous.Fields) != JsonSerializer.Serialize(input.Fields);
             if (renames.Count > 0 || fieldsChanged)
             {
-                var characters = await db.Characters.Where(character => character.SystemVersionId == null && character.Campaign.SystemId == id).ToListAsync();
+                var characters = await db.Characters.Where(character => character.SystemVersionId == null && character.Campaign!.SystemId == id).ToListAsync();
                 foreach (var character in characters)
                 {
                     var values = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(character.FieldsJson) ?? [];
@@ -97,7 +97,7 @@ public static class SystemEndpoints
             if (input.ExpectedRevision != current.Revision) return Results.Conflict(new { message = "O modelo mudou. Recarregue antes de restaurar." });
             var target = current.History?.LastOrDefault(item => item.Revision == revision);
             if (target is null) return Results.NotFound();
-            var characters = await db.Characters.Where(character => character.SystemVersionId == null && character.Campaign.SystemId == id).ToListAsync();
+            var characters = await db.Characters.Where(character => character.SystemVersionId == null && character.Campaign!.SystemId == id).ToListAsync();
             foreach (var character in characters)
             {
                 var values = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(character.FieldsJson) ?? [];

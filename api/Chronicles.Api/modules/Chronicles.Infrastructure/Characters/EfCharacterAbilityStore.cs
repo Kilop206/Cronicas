@@ -11,7 +11,7 @@ public sealed class EfCharacterAbilityStore(AppDbContext db) : ICharacterAbility
     private const string Denied = "Você não pode editar as habilidades deste personagem.";
     public Task<CharacterAssetAccess?> LoadAccess(Guid character, Guid actor, CancellationToken ct) => CharacterAssetPersistence.LoadAccess(db, character, actor, ct);
     private IQueryable<CharacterAbility> Visible(Guid character, Guid actor) => db.CharacterAbilities.AsNoTracking()
-        .Where(a => a.CharacterId == character && a.Character.Campaign.Memberships.Any(m => m.UserId == actor));
+        .Where(a => a.CharacterId == character && CharacterSheetPersistence.Readable(db, actor).Any(c => c.Id == a.CharacterId));
 
     public async Task<CharacterAbilityDocument[]?> List(Guid character, Guid actor, CancellationToken ct)
     {

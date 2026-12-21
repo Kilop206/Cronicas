@@ -21,7 +21,7 @@ type Visibility = 'campaign' | 'private';
   button{width:25px;height:25px;border:1px solid #9c673f;background:#4b2623;color:#f9d9a7;cursor:pointer;font-size:13px}button:hover,button:focus-visible{background:#8b3e31;outline:2px solid #b88852;outline-offset:2px}button:disabled{opacity:.5}@media print{button{display:none}}
 `] })
 export class T20RollComponent {
-  @Input() campaignId = '';
+  @Input() campaignId: string | null = null;
   @Input() expression = '';
   @Input() values: Record<string, SheetFieldValue> = {};
   @Input() label = 'teste';

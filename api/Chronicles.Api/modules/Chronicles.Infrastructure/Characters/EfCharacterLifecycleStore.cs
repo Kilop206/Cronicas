@@ -11,13 +11,13 @@ public sealed class EfCharacterLifecycleStore(AppDbContext db) : ICharacterLifec
 {
     public Task<CharacterSheetSnapshot?> Load(Guid id, Guid actor, CancellationToken ct) => CharacterSheetPersistence.Load(db, id, actor, ct);
 
-    public async Task<CampaignCharacterListing?> ListCampaign(Guid campaignId, Guid actor, CancellationToken ct)
+    public async Task<CampaignCharacterListing?> ListCampaign(Guid? campaignId, Guid actor, CancellationToken ct)
     {
-        var role = await db.CampaignMemberships.AsNoTracking().Where(m => m.CampaignId == campaignId && m.UserId == actor)
+        var role = campaignId is null ? "owner" : await db.CampaignMemberships.AsNoTracking().Where(m => m.CampaignId == campaignId && m.UserId == actor)
             .Select(m => m.Role).SingleOrDefaultAsync(ct);
         if (role is null) return null;
-        var characters = await db.Characters.AsNoTracking().Where(c => c.CampaignId == campaignId && c.Campaign.Memberships.Any(m => m.UserId == actor))
-            .OrderBy(c => c.Name).ToListAsync(ct);
+        var characters = await CharacterSheetPersistence.Readable(db, actor).AsNoTracking().Where(c => c.CampaignId == campaignId)
+            .OrderBy(c => c.Name).ThenBy(c => c.Id).ToListAsync(ct);
         return new(role, characters.Select(c => new CharacterListEntry(c.Id, c.CampaignId, c.OwnerId, CharacterSheetPersistence.State(c), c.UpdatedAt, c.SystemVersionId)).ToArray());
     }
 
@@ -77,6 +77,6 @@ public sealed class EfCharacterLifecycleStore(AppDbContext db) : ICharacterLifec
         }
     }
 
-    private IQueryable<Guid> EditableIds(Guid actor) => db.Characters.Where(c => c.Campaign.Memberships.Any(m => m.UserId == actor &&
+    private IQueryable<Guid> EditableIds(Guid actor) => CharacterSheetPersistence.Readable(db, actor).Where(c => c.CampaignId == null || c.Campaign!.Memberships.Any(m => m.UserId == actor &&
         m.Role != "spectator" && (c.OwnerId == actor || m.Role == "owner" || m.Role == "gm" || m.Role == "co-gm"))).Select(c => c.Id);
 }

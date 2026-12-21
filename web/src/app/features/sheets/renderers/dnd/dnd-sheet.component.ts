@@ -30,7 +30,7 @@ export class DndRuleRollContext {
   :host{display:inline-flex}button{width:25px;height:25px;border:1px solid #a58658;border-radius:3px;background:#eee3c9;color:#503624;cursor:pointer;font-size:16px;line-height:1}button:hover,button:focus-visible{background:#d8b978;outline:2px solid #926b3f;outline-offset:2px}button:disabled{opacity:.4}@media print{:host{display:none}}
 `] })
 export class DndRollComponent {
-  @Input() campaignId = '';
+  @Input() campaignId: string | null = null;
   @Input() expression = '';
   @Input() values: Record<string, SheetFieldValue> = {};
   @Input() label = 'teste';
@@ -75,7 +75,7 @@ export class DndAbilityScoreComponent {
   @Input() key = '';
   @Input() score = 10;
   @Input() modifier = 0;
-  @Input() campaignId = '';
+  @Input() campaignId: string | null = null;
   @Input() mode: SheetMode = 'read';
   @Input() canEdit = false;
   @Input() visibility: Visibility = 'campaign';

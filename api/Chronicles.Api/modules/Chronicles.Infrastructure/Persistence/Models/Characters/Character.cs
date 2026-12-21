@@ -3,8 +3,8 @@ namespace Chronicles.Api.Models;
 public sealed class Character
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    public Guid CampaignId { get; set; }
-    public Campaign Campaign { get; set; } = null!;
+    public Guid? CampaignId { get; set; }
+    public Campaign? Campaign { get; set; }
     public Guid OwnerId { get; set; }
     public User Owner { get; set; } = null!;
     public Guid? SystemVersionId { get; set; }

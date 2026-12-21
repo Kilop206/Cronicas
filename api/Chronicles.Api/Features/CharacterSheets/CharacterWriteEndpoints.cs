@@ -4,8 +4,16 @@ namespace Chronicles.Api;
 
 public static partial class CharacterEndpoints
 {
+    public sealed record PersonalCharacterInput(CharacterInput Character, Guid? SystemId);
+
     private static void MapCharacterWrites(RouteGroupBuilder api)
     {
+        api.MapPost("/characters", async Task<IResult> (PersonalCharacterInput input, HttpContext http, CreateCharacter command) =>
+        {
+            if (UserId(http) is not { } actor) return Results.Unauthorized();
+            return CharacterWriteHttpResult.Legacy(await command.Execute(null, actor, input.Character, http.RequestAborted, input.SystemId), actor, created: true);
+        }).RequireRateLimiting("account").Produces<CharacterDocument>(201).Produces(401).ProducesValidationProblem();
+
         api.MapPost("/campaigns/{campaignId:guid}/characters", async Task<IResult> (Guid campaignId,
             CharacterInput input, HttpContext http, CreateCharacter command) =>
         {

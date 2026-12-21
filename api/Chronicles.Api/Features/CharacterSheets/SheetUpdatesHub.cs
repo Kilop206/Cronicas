@@ -57,7 +57,9 @@ public sealed class SheetInvalidationHandler(AppDbContext db, SheetWatchers watc
             // Revalidate every delivery, including sessions revoked after the WebSocket handshake.
             var allowed = await db.UserSessions.AnyAsync(s => s.Id == watcher.SessionId && s.UserId == watcher.UserId &&
                 s.RevokedAt == null && s.ExpiresAt > DateTime.UtcNow, ct) &&
-                await db.CampaignMemberships.AnyAsync(m => m.CampaignId == message.CampaignId && m.UserId == watcher.UserId, ct);
+                (message.CampaignId is not null
+                    ? await db.CampaignMemberships.AnyAsync(m => m.CampaignId == message.CampaignId && m.UserId == watcher.UserId, ct)
+                    : message.Type == GameEventTypes.CharacterDeleted || await CharacterResourceAccess.CanRead(db, watcher.CharacterId, watcher.UserId));
             if (allowed) await hub.Clients.Client(watcher.ConnectionId).SendAsync("SheetInvalidated", new
                 { message.EventId, message.Type, characterId = watcher.CharacterId, revision = campaignChange ? null : message.Revision }, ct);
             else watchers.Remove(watcher.ConnectionId);

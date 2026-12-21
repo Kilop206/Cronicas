@@ -2,7 +2,7 @@ using Chronicles.Domain;
 
 namespace Chronicles.Application.Characters;
 
-public sealed record CharacterAssetAccess(Guid CharacterId, Guid CampaignId, Guid OwnerId, string Role);
+public sealed record CharacterAssetAccess(Guid CharacterId, Guid? CampaignId, Guid OwnerId, string Role);
 public enum CharacterAssetFailure { NotFound, Forbidden, Conflict, Invalid }
 public sealed record CharacterAssetResult<T>(T? Value = default, CharacterAssetFailure? Failure = null,
     string? Message = null, Dictionary<string, string[]>? Errors = null);

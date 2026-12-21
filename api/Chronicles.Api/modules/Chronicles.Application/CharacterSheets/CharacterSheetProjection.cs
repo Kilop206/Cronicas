@@ -3,7 +3,7 @@ using Chronicles.Domain;
 
 namespace Chronicles.Application.CharacterSheets;
 
-public sealed record CharacterDocument(Guid Id, Guid CampaignId, Guid OwnerId, string Name, string? PortraitUrl,
+public sealed record CharacterDocument(Guid Id, Guid? CampaignId, Guid OwnerId, string Name, string? PortraitUrl,
     string? BackgroundUrl, int Health, int MaxHealth, int Sanity, int MaxSanity, int Mana, int MaxMana,
     Dictionary<string, JsonElement>? Fields, int Version, DateTime UpdatedAt, bool CanEdit, Guid? SystemVersionId = null);
 
@@ -15,7 +15,7 @@ public static class CharacterSheetProjection
     public static CharacterDocument Document(CharacterListEntry c, string role, Guid actor)
         => Document(c.Id, c.CampaignId, c.OwnerId, c.State, c.UpdatedAt, role, actor, c.SystemVersionId);
 
-    private static CharacterDocument Document(Guid id, Guid campaign, Guid owner, CharacterSheetState s, DateTime updatedAt, string role, Guid actor, Guid? systemVersionId)
+    private static CharacterDocument Document(Guid id, Guid? campaign, Guid owner, CharacterSheetState s, DateTime updatedAt, string role, Guid actor, Guid? systemVersionId)
         => new(id, campaign, owner, s.Name, s.PortraitUrl, s.BackgroundUrl, s.Health, s.MaxHealth,
             s.Sanity, s.MaxSanity, s.Mana, s.MaxMana, s.Fields, s.Version ?? 1, updatedAt, CharacterAccessPolicy.CanEdit(owner, actor, role), systemVersionId);
 

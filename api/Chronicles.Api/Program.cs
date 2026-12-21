@@ -296,14 +296,13 @@ api.MapGet("/dashboard", async Task<IResult> (HttpContext http, AppDbContext db)
         .Select(x => new CampaignView(x.CampaignId, x.Campaign.Name, x.Campaign.Description, x.Campaign.Status,
             x.Campaign.AccentColor, x.Role, x.Campaign.UpdatedAt, x.Campaign.SystemId, x.Campaign.WorldId)).ToListAsync();
     var total = await db.CampaignMemberships.CountAsync(x => x.UserId == id);
-    var favorites = await db.CharacterFavorites.AsNoTracking().Where(x => x.UserId == id && x.Character.Campaign.Memberships.Any(m => m.UserId == id))
+    var favorites = await db.CharacterFavorites.AsNoTracking().Where(x => x.UserId == id &&
+        (x.Character.CampaignId == null ? x.Character.OwnerId == id : x.Character.Campaign!.Memberships.Any(m => m.UserId == id)))
         .OrderByDescending(x => x.CreatedAt).Take(8)
         .Select(x => new { x.CharacterId, x.Character.Name, x.Character.PortraitUrl, x.Character.CampaignId,
-            campaignName = x.Character.Campaign.Name, x.Character.Health, x.Character.MaxHealth }).ToListAsync();
-    var upcoming = await db.NarrativeEntries.AsNoTracking()
-        .Where(x => x.Kind == "sessions" && x.EventAt >= DateTime.UtcNow && x.Campaign.Memberships.Any(m => m.UserId == id) &&
-            (x.Visibility == "campaign" || x.Visibility == "private" && x.AuthorId == id ||
-             x.Campaign.Memberships.Any(m => m.UserId == id && (m.Role == "owner" || m.Role == "gm" || m.Role == "co-gm"))))
+            campaignName = x.Character.Campaign == null ? null : x.Character.Campaign.Name, x.Character.Health, x.Character.MaxHealth }).ToListAsync();
+    var upcoming = await NarrativeEndpoints.Visible(db.NarrativeEntries.AsNoTracking(), id)
+        .Where(x => x.Kind == "sessions" && x.EventAt >= DateTime.UtcNow)
         .OrderBy(x => x.EventAt).Take(8)
         .Select(x => new { x.Id, x.CampaignId, x.Title, x.EventAt, campaignName = x.Campaign.Name }).ToListAsync();
     return Results.Ok(new { totalCampaigns = total, activeCampaigns = await db.CampaignMemberships.CountAsync(x => x.UserId == id && x.Campaign.Status == "active"), recentCampaigns = campaigns, favoriteCharacters = favorites, upcomingSessions = upcoming });

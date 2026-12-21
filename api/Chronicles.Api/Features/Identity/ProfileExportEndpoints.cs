@@ -42,6 +42,9 @@ public static class ProfileExportEndpoints
                 .Select(x => new { x.CharacterId, x.CreatedAt }).ToListAsync();
             var revisions = await db.CharacterRevisions.AsNoTracking().Where(x => characterIds.Contains(x.CharacterId))
                 .Select(x => new { x.Id, x.CharacterId, x.Version, x.SnapshotJson, x.CreatedAt }).ToListAsync();
+            var privateNotes = await db.CharacterSecrets.AsNoTracking()
+                .Where(x => x.Character.CampaignId == null && x.Character.OwnerId == userId)
+                .Select(x => new { x.CharacterId, x.Notes, x.Revision, x.UpdatedAt }).ToListAsync();
             var worlds = await db.Worlds.AsNoTracking().Where(x => x.OwnerId == userId)
                 .Select(x => new { x.Id, x.Name, x.Description, x.CreatedAt, x.UpdatedAt }).ToListAsync();
             var articles = await db.WorldArticles.AsNoTracking().Where(x => x.AuthorId == userId)
@@ -57,7 +60,7 @@ public static class ProfileExportEndpoints
             var messages = await db.ChatMessages.AsNoTracking().Where(x => x.UserId == userId)
                 .Select(x => new { x.Id, x.CampaignId, x.Body, x.Kind, x.CreatedAt }).ToListAsync();
 
-            var export = new { exportedAt = DateTime.UtcNow, profile, memberships, invites, campaigns, characters, npcs, inventory, abilities, favorites, revisions,
+            var export = new { exportedAt = DateTime.UtcNow, profile, memberships, invites, campaigns, characters, npcs, inventory, abilities, favorites, revisions, privateNotes,
                 worlds, articles, entries, systems, systemVersions, rolls, messages };
             http.Response.Headers.CacheControl = "no-store";
             return Results.File(JsonSerializer.SerializeToUtf8Bytes(export, new JsonSerializerOptions(JsonSerializerDefaults.Web)),

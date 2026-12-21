@@ -280,6 +280,7 @@ export class SystemEditorPage implements OnInit {
     request.pipe(finalize(() => this.busy.set(false))).subscribe({ next: system => { this.useSystem(system); this.saved.set(true); this.id = system.id; this.isNew = false; void this.router.navigate(['/systems', system.id], { replaceUrl: true }); }, error: e => this.error.set(apiError(e)) });
   }
   exportTemplate() {
+    if (this.readonly() || this.mode === 'structured' && this.editorMode === 'json' && !this.parseJson()) return;
     const payload = { format: 'cronicas.sheet-template', formatVersion: 1, name: this.name, description: this.description,
       templateId: this.templateId, templateVersion: this.templateVersion, rulesetVersion: this.rulesetVersion,
       rendererMode: this.rendererMode, fields: this.mode === 'free' ? [] : this.fields, npcTemplates: this.npcTemplates, cthulhuOccupations: this.mode === 'free' ? null : this.cthulhuOccupations,
@@ -292,7 +293,7 @@ export class SystemEditorPage implements OnInit {
   }
   async importTemplate(event: Event) {
     const input = event.target as HTMLInputElement; const file = input.files?.[0]; input.value = '';
-    if (!file) return;
+    if (!file || this.readonly() || this.busy()) return;
     if (file.size > 2_000_000) { this.error.set('O arquivo excede 2 MB.'); return; }
     try {
       const value: unknown = JSON.parse(await file.text());

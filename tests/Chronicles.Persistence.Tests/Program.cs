@@ -27,6 +27,7 @@ var settings = new NpgsqlConnectionStringBuilder(configured) { Database = databa
 AppDbContext Context() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(settings.ConnectionString).Options);
 const string previousMigration = "20261104120000_NpcThreatSheets";
 const string outboxMigration = "20261104172257_IntegrationOutbox";
+const string systemVersionsMigration = "20261109121911_CharacterSystemVersions";
 try
 {
     await using var db = Context();
@@ -56,8 +57,8 @@ try
     var output = Path.Combine(root!.FullName, "docs/architecture/releases"); Directory.CreateDirectory(output);
     await File.WriteAllTextAsync(Path.Combine(output, "integration-outbox-up.sql"), migrator.GenerateScript(previousMigration, outboxMigration, MigrationsSqlGenerationOptions.Idempotent).TrimEnd() + "\n");
     await File.WriteAllTextAsync(Path.Combine(output, "integration-outbox-down.sql"), migrator.GenerateScript(outboxMigration, previousMigration).TrimEnd() + "\n");
-    await File.WriteAllTextAsync(Path.Combine(output, "character-system-versions-up.sql"), migrator.GenerateScript(outboxMigration, latest, MigrationsSqlGenerationOptions.Idempotent).TrimEnd() + "\n");
-    await File.WriteAllTextAsync(Path.Combine(output, "character-system-versions-down.sql"), migrator.GenerateScript(latest, outboxMigration).TrimEnd() + "\n");
+    await File.WriteAllTextAsync(Path.Combine(output, "character-system-versions-up.sql"), migrator.GenerateScript(outboxMigration, systemVersionsMigration, MigrationsSqlGenerationOptions.Idempotent).TrimEnd() + "\n");
+    await File.WriteAllTextAsync(Path.Combine(output, "character-system-versions-down.sql"), migrator.GenerateScript(systemVersionsMigration, outboxMigration).TrimEnd() + "\n");
 
     var user = new User { Email = "owner@example.test", PasswordHash = "fixture", DisplayName = "Owner" };
     var system = new RpgSystem { OwnerId = user.Id, Name = "Renamed campaign system", SchemaJson = JsonSerializer.Serialize(new SystemDefinition([

@@ -12,7 +12,7 @@ assert.match(html, /<meta name="description"/);
 assert.match(html, /<link rel="canonical" href="https:\/\/cronicas-bsy\.pages\.dev\/">/);
 assert.match(html, /<meta property="og:image"/);
 assert.match(html, /<script type="application\/ld\+json">/);
-assert.match(html, /Histórias que/);
+assert.match(html, /Seu caderno de campanha/);
 if (production) assert.equal(home.headers.get('x-robots-tag'), null, 'A página pública deve poder ser indexada');
 
 const sitemap = await get('/sitemap.xml');

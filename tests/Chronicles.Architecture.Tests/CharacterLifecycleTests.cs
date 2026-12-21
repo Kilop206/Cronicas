@@ -67,7 +67,7 @@ public static class CharacterLifecycleTests
         public int LastLimit;
         public CharacterWriteFailure? SaveFailure;
         public Task<CharacterSheetSnapshot?> Load(Guid id, Guid user, CancellationToken ct) => Task.FromResult<CharacterSheetSnapshot?>(id == Current.Id && user == actor ? Current : null);
-        public Task<CampaignCharacterListing?> ListCampaign(Guid campaign, Guid user, CancellationToken ct) => Task.FromResult<CampaignCharacterListing?>(
+        public Task<CampaignCharacterListing?> ListCampaign(Guid? campaign, Guid user, CancellationToken ct) => Task.FromResult<CampaignCharacterListing?>(
             campaign == Current.CampaignId && user == actor ? new(Current.Role, [new(Current.Id, campaign, actor, Current.State, Current.UpdatedAt),
                 new(Guid.NewGuid(), campaign, Guid.NewGuid(), Current.State, Current.UpdatedAt)]) : null);
         public Task<CharacterRevisionSummary[]?> ListRevisions(Guid id, Guid user, int limit, CancellationToken ct)
@@ -82,7 +82,7 @@ public static class CharacterLifecycleTests
             Current = before with { State = state with { Version = before.State.Version + 1 } };
             return Task.FromResult(new CharacterWriteResponse(Current));
         }
-        public Task<CharacterCreationContext?> LoadCreationContext(Guid campaignId, Guid user, CancellationToken ct) => throw new NotSupportedException();
+        public Task<CharacterCreationContext?> LoadCreationContext(Guid? campaignId, Guid user, CancellationToken ct, Guid? personalSystemId = null) => throw new NotSupportedException();
         public Task<CharacterWriteResponse> Create(CharacterCreationContext context, CharacterSheetState state, Guid user, CancellationToken ct) => throw new NotSupportedException();
     }
 }

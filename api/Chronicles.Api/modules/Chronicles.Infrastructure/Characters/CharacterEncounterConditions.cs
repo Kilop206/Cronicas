@@ -10,7 +10,7 @@ public static class CharacterEncounterConditions
     public static async Task<SystemDefinition?> Definition(AppDbContext db,Guid campaignId,Guid? characterId=null)
     {
         var schema=characterId is {} character
-            ? await db.Characters.Where(c=>c.Id==character && c.CampaignId==campaignId).Select(c=>c.SystemVersion==null?c.Campaign.System==null?null:c.Campaign.System.SchemaJson:c.SystemVersion.DefinitionJson).SingleOrDefaultAsync()
+            ? await db.Characters.Where(c=>c.Id==character && c.CampaignId==campaignId).Select(c=>c.SystemVersion==null?c.Campaign!.System==null?null:c.Campaign!.System.SchemaJson:c.SystemVersion.DefinitionJson).SingleOrDefaultAsync()
             : await db.Campaigns.Where(c=>c.Id==campaignId).Join(db.RpgSystems,c=>c.SystemId,s=>s.Id,(_,s)=>s.SchemaJson).SingleOrDefaultAsync();
         return schema is null?null:SystemDefinition.Read(schema);
     }
@@ -30,6 +30,7 @@ public static class CharacterEncounterConditions
     public static async Task Sync(AppDbContext db,Character character,SystemDefinition definition)
     {
         if(!ParanormalThreatSchema.CampaignSupports(definition)||!SheetRuleActions.Supports(definition))return;
+        if (character.CampaignId is null) return;
         foreach(var p in await db.EncounterParticipants.Where(p=>p.CharacterId==character.Id&&p.Encounter.Status!="completed").ToListAsync())
         {
             p.Conditions=Project(character,definition,p.Conditions);

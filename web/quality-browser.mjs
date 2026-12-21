@@ -66,10 +66,10 @@ try {
   await skip.focus(); await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'MAIN');
   assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior), 'auto');
-  const missing = await open(page, '/a-url-que-nao-existe', 'Este caminho ainda não foi escrito.'); assert.equal(missing.status(), 404);
+  const missing = await open(page, '/a-url-que-nao-existe', 'Página não encontrada'); assert.equal(missing.status(), 404);
   assert.match(await page.title(), /Página não encontrada/);
   const failed = await open(page, '/error', 'Esta página precisa de uma pausa.'); assert.equal(failed.status(), 500);
-  await open(page, '/dashboard', 'Entre no seu arquivo'); assert.match(page.url(), /\/login\?returnUrl=/);
+  await open(page, '/dashboard', 'Entrar'); assert.match(page.url(), /\/login\?returnUrl=/);
   // Wrong email and passwords are rejected before sending and native autocomplete is preserved.
   await page.getByLabel('Email', { exact: true }).fill('invalido');
   await page.getByLabel('Senha', { exact: true }).fill('password');

@@ -448,7 +448,10 @@
             "format": "uuid"
           },
           "campaignId": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
           },
           "ownerId": {
@@ -585,7 +588,10 @@
             "format": "uuid"
           },
           "campaignId": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
           },
           "registrySystemId": {

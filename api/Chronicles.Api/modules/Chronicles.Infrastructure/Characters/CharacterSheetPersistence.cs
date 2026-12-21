@@ -6,22 +6,28 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Chronicles.Infrastructure.Characters;
 
-internal static class CharacterSheetPersistence
+public static class CharacterSheetPersistence
 {
     internal static async Task<CharacterSheetSnapshot?> Load(AppDbContext db, Guid id, Guid actor, CancellationToken ct)
     {
-        var row = await db.Characters.AsNoTracking().Where(c => c.Id == id && c.Campaign.Memberships.Any(m => m.UserId == actor))
+        var row = await Readable(db, actor).AsNoTracking().Where(c => c.Id == id)
             .Select(c => new { Character = c,
-                SystemId = c.SystemVersion == null ? c.Campaign.SystemId : c.SystemVersion.RpgSystemId,
-                Schema = c.SystemVersion == null ? c.Campaign.System == null ? null : c.Campaign.System.SchemaJson : c.SystemVersion.DefinitionJson,
-                Role = c.Campaign.Memberships.Where(m => m.UserId == actor).Select(m => m.Role).First() }).SingleOrDefaultAsync(ct);
+                SystemId = c.SystemVersion == null ? c.Campaign!.SystemId : c.SystemVersion.RpgSystemId,
+                Schema = c.SystemVersion == null ? c.Campaign!.System == null ? null : c.Campaign!.System.SchemaJson : c.SystemVersion.DefinitionJson,
+                Role = c.CampaignId == null ? "owner" : c.Campaign!.Memberships.Where(m => m.UserId == actor).Select(m => m.Role).First() }).SingleOrDefaultAsync(ct);
         return row is null ? null : Snapshot(row.Character, row.Role, row.Schema is null ? null : SystemDefinition.Read(row.Schema), row.SystemId);
     }
 
-    internal static async Task LockContext(AppDbContext db, Guid campaignId, Guid actor, Guid? systemId, CancellationToken ct, bool exclusiveSystem = false)
+    public static IQueryable<Character> Readable(AppDbContext db, Guid actor) => db.Characters.Where(c =>
+        c.CampaignId == null ? c.OwnerId == actor : c.Campaign!.Memberships.Any(m => m.UserId == actor));
+
+    internal static async Task LockContext(AppDbContext db, Guid? campaignId, Guid actor, Guid? systemId, CancellationToken ct, bool exclusiveSystem = false)
     {
-        await db.CampaignMemberships.FromSqlInterpolated($"SELECT * FROM campaign_memberships WHERE \"CampaignId\" = {campaignId} AND \"UserId\" = {actor} FOR SHARE").ToListAsync(ct);
-        await db.Campaigns.FromSqlInterpolated($"SELECT * FROM campaigns WHERE \"Id\" = {campaignId} FOR SHARE").ToListAsync(ct);
+        if (campaignId is { } campaign)
+        {
+            await db.CampaignMemberships.FromSqlInterpolated($"SELECT * FROM campaign_memberships WHERE \"CampaignId\" = {campaign} AND \"UserId\" = {actor} FOR SHARE").ToListAsync(ct);
+            await db.Campaigns.FromSqlInterpolated($"SELECT * FROM campaigns WHERE \"Id\" = {campaign} FOR SHARE").ToListAsync(ct);
+        }
         if (systemId is { } system)
         {
             if (exclusiveSystem) await db.RpgSystems.FromSqlInterpolated($"SELECT * FROM rpg_systems WHERE \"Id\" = {system} FOR UPDATE").AsNoTracking().ToListAsync(ct);

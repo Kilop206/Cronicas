@@ -36,7 +36,7 @@ import { SheetCollectionFieldComponent } from '../components/sheet-collection-fi
 export class SystemFieldComponent {
   @Input() field?: SystemField;
   @Input({ required: true }) draft!: CharacterInput;
-  @Input() campaignId = '';
+  @Input() campaignId: string | null = null;
   @Input() mode: 'read' | 'edit' | 'print' = 'read';
   @Input() isMaster = false;
   @Input() optionLabels: Record<string,string> = {};

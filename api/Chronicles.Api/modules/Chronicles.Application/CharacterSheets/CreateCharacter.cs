@@ -4,9 +4,9 @@ namespace Chronicles.Application.CharacterSheets;
 
 public sealed class CreateCharacter(ICharacterWriteStore store, RpgPluginRegistry plugins)
 {
-    public async Task<CharacterWriteResponse> Execute(Guid campaignId, Guid actorId, CharacterSheetState input, CancellationToken ct = default)
+    public async Task<CharacterWriteResponse> Execute(Guid? campaignId, Guid actorId, CharacterSheetState input, CancellationToken ct = default, Guid? personalSystemId = null)
     {
-        var context = await store.LoadCreationContext(campaignId, actorId, ct);
+        var context = await store.LoadCreationContext(campaignId, actorId, ct, personalSystemId);
         if (context is null) return new(Failure: CharacterWriteFailure.NotFound);
         if (context.Role == "spectator") return new(Failure: CharacterWriteFailure.Forbidden,
             Message: "Espectadores não podem criar personagens.");

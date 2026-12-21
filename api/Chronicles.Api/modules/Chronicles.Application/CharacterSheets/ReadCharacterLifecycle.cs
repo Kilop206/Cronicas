@@ -4,7 +4,7 @@ namespace Chronicles.Application.CharacterSheets;
 
 public sealed class ReadCharacterLifecycle(ICharacterLifecycleStore store)
 {
-    public async Task<CharacterDocument[]?> Campaign(Guid campaignId, Guid actor, CancellationToken ct = default)
+    public async Task<CharacterDocument[]?> Campaign(Guid? campaignId, Guid actor, CancellationToken ct = default)
     {
         var listing = await store.ListCampaign(campaignId, actor, ct);
         return listing?.Characters.Select(c => CharacterSheetProjection.Document(c, listing.Role, actor)).ToArray();
