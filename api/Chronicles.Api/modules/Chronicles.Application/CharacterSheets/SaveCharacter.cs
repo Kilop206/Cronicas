@@ -20,6 +20,14 @@ public sealed class SaveCharacter(ICharacterWriteStore store, RpgPluginRegistry 
         if (errors is not null) return new(Failure: CharacterWriteFailure.Invalid, Errors: errors);
         // Neither omission of fields nor formula calculation may mutate the loaded snapshot or caller's draft.
         var values = CharacterWriteValues.Copy(input.Fields ?? current.State.Fields);
+        if (current.Role == "editor" && current.System is { } system)
+        {
+            foreach (var field in system.Fields.Where(field => field.EditRole == "gm"))
+            {
+                if (current.State.Fields?.TryGetValue(field.Key, out var original) == true) values[field.Key] = original;
+                else values.Remove(field.Key);
+            }
+        }
         var fieldErrors = CharacterSheetValidation.ValidateFields(current.System, values, current.State.Fields,
             CharacterAccessPolicy.IsMaster(current.Role), ruleValidator: current.System is null ? null : plugins.RulesFor(current.System));
         if (fieldErrors is not null) return new(Failure: CharacterWriteFailure.Invalid, Errors: fieldErrors);

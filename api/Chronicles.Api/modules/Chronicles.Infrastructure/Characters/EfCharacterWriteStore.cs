@@ -2,6 +2,7 @@ using Chronicles.Api;
 using Chronicles.Api.Data;
 using Chronicles.Api.Models;
 using Chronicles.Application.CharacterSheets;
+using Chronicles.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace Chronicles.Infrastructure.Characters;
@@ -10,8 +11,14 @@ public sealed class EfCharacterWriteStore(AppDbContext db) : ICharacterWriteStor
 {
     public Task<CharacterSheetSnapshot?> Load(Guid id, Guid actor, CancellationToken ct) => CharacterSheetPersistence.Load(db, id, actor, ct);
 
-    public async Task<CharacterCreationContext?> LoadCreationContext(Guid campaignId, Guid actorId, CancellationToken ct)
+    public async Task<CharacterCreationContext?> LoadCreationContext(Guid? campaignId, Guid actorId, CancellationToken ct, Guid? personalSystemId = null)
     {
+        if (campaignId is null)
+        {
+            if (personalSystemId is null) return new(null, "owner", null, null);
+            var system = await db.RpgSystems.AsNoTracking().SingleOrDefaultAsync(s => s.Id == personalSystemId && s.OwnerId == actorId, ct);
+            return system is null ? null : new(null, "owner", system.Id, SystemDefinition.Read(system.SchemaJson));
+        }
         var row = await db.CampaignMemberships.AsNoTracking().Where(m => m.CampaignId == campaignId && m.UserId == actorId)
             .Select(m => new { m.Role, m.Campaign.SystemId, Schema = m.Campaign.System == null ? null : m.Campaign.System.SchemaJson }).SingleOrDefaultAsync(ct);
         return row is null ? null : new(campaignId, row.Role, row.SystemId, row.Schema is null ? null : SystemDefinition.Read(row.Schema));
@@ -19,16 +26,23 @@ public sealed class EfCharacterWriteStore(AppDbContext db) : ICharacterWriteStor
 
     public async Task<CharacterWriteResponse> Create(CharacterCreationContext before, CharacterSheetState state, Guid actor, CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(before.CampaignId is null
+            ? System.Data.IsolationLevel.ReadCommitted : System.Data.IsolationLevel.RepeatableRead, ct);
         try
         {
-            await CharacterSheetPersistence.LockContext(db, before.CampaignId, actor, before.SystemId, ct);
-            var fresh = await LoadCreationContext(before.CampaignId, actor, ct);
+            await CharacterSheetPersistence.LockContext(db, before.CampaignId, actor, before.SystemId, ct, exclusiveSystem: before.CampaignId is null);
+            var fresh = await LoadCreationContext(before.CampaignId, actor, ct, before.SystemId);
             if (fresh is null) return new(Failure: CharacterWriteFailure.NotFound);
             if (fresh.Role == "spectator") return new(Failure: CharacterWriteFailure.Forbidden, Message: "Espectadores não podem criar personagens.");
             if (fresh.Role != before.Role || !CharacterSheetPersistence.SameSystem(before.SystemId, before.System, fresh.SystemId, fresh.System)) return Conflict();
             var character = new Character { CampaignId = fresh.CampaignId, OwnerId = actor, Name = state.Name };
             CharacterSheetPersistence.Apply(character, state);
+            if (fresh.CampaignId is null && fresh.SystemId is { } systemId)
+            {
+                var system = await db.RpgSystems.AsNoTracking().SingleAsync(s => s.Id == systemId, ct);
+                character.SystemVersion = await EfCharacterSystemStore.GetOrCreateVersion(db, system, fresh.System!, ct);
+                character.SystemVersionId = character.SystemVersion.Id;
+            }
             db.Characters.Add(character);
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);

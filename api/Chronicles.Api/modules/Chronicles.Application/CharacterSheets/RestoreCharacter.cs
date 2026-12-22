@@ -7,7 +7,7 @@ public sealed class RestoreCharacter(ICharacterLifecycleStore history, ICharacte
     public async Task<CharacterWriteResponse> Execute(Guid id, Guid revisionId, int expectedVersion, Guid actor, CancellationToken ct = default)
     {
         var current = await history.Load(id, actor, ct);
-        if (current is null || !CharacterAccessPolicy.CanEdit(current.OwnerId, actor, current.Role))
+        if (current is null || !CharacterAccessPolicy.CanManage(current.OwnerId, actor, current.Role))
             return new(Failure: CharacterWriteFailure.NotFound);
         if (expectedVersion != current.State.Version)
             return new(Failure: CharacterWriteFailure.Conflict, Message: "A ficha mudou. Atualize antes de restaurar.");

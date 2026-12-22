@@ -23,7 +23,7 @@ type Visibility = 'campaign' | 'private';
 `, styles: [`.paranormal-roll{width:27px;height:27px;display:grid;place-items:center;padding:0;border:1px solid #a54d52;border-radius:50%;background:#4b171e;color:#ffe3d5;cursor:pointer;font-size:16px}.paranormal-roll:hover,.paranormal-roll:focus-visible{background:#a54d52;outline:2px solid #e6a29c;outline-offset:2px}.paranormal-roll:disabled{opacity:.45;cursor:default}@media print{.paranormal-roll{display:none}}`]
 })
 export class ParanormalRollComponent {
-  @Input() campaignId = '';
+  @Input() campaignId: string | null = null;
   @Input() expression = '';
   @Input() values: Record<string, SheetFieldValue> = {};
   @Input() label = 'teste';

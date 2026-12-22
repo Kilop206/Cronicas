@@ -11,8 +11,8 @@ static void Check(bool condition, string name)
     if (!condition) throw new Exception($"Falhou: {name}");
 }
 
-foreach (var invalid in new[] { "", "1d3", "0d20", "41d6", "1d20kh1", "2d20kh2", "2d20+10000", "1d20;process.exit()", "2d6++2" })
-    Check(!DiceExpression.TryParse(invalid, out _), $"Rejeita {invalid}");
+foreach (var invalid in new[] { "", "1d1", "d101", "0d20", "41d6", "30d6+11d6", "1d20kh1", "2d20kh2", "2d20+10000", "1d20;process.exit()", "2d6++2", "2d6+", "1d6d8", "5-2", "1d6+1+1+1+1+1+1+1+1+1+1+1+1" })
+    Check(!DiceExpression.TryParseRoll(invalid, out _), $"Rejeita {invalid}");
 
 Check(DiceExpression.TryParse("2d20kh1+5", out var high) && high is not null, "Analisa vantagem");
 var draws = new Queue<int>([3, 17]);
@@ -28,6 +28,12 @@ Check(DiceExpression.TryParse("4d8", out var pool) && pool is not null, "Analisa
 draws = new Queue<int>([1, 2, 3, 4]);
 result = pool!.Roll(_ => draws.Dequeue());
 Check(result.Total == 10 && result.KeptIndexes.SequenceEqual([0, 1, 2, 3]), "Soma pool completo");
+
+Check(DiceExpression.TryParseRoll("4d6kh2-d3+2-1", out var mixed), "Analisa vários termos e seleção de dois dados");
+Check(!DiceExpression.TryParse("4d6kh2-d3+2-1", out _), "Preserva contrato das rolagens específicas de sistemas");
+draws = new Queue<int>([6, 6, 6, 1, 3]);
+result = mixed!.Roll(sides => { Check(sides == (draws.Count == 1 ? 3 : 6), "Faces por termo"); return draws.Dequeue(); });
+Check(result.Total == 10 && result.KeptIndexes.SequenceEqual([0, 1, 4]), "Empate mantém ordem e subtração preserva resultados brutos");
 
 Check(DiceExpression.TryParse("1d100", out var percentile) && percentile is not null, "Analisa d100");
 Check(percentile!.Roll(_ => 100).Total == 100, "Limite superior d100");

@@ -3,8 +3,8 @@ namespace Chronicles.Api.Models;
 public sealed class DiceRoll
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    public Guid CampaignId { get; set; }
-    public Campaign Campaign { get; set; } = null!;
+    public Guid? CampaignId { get; set; }
+    public Campaign? Campaign { get; set; }
     public Guid UserId { get; set; }
     public User User { get; set; } = null!;
     public Guid RequestId { get; set; }

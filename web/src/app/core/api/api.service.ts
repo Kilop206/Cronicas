@@ -1,4 +1,4 @@
-import type { Accent, User, AccountSession, Campaign, Dashboard, Page, Character, CharacterInput, OverlayCharacter, CampaignInvite, CharacterRevision, CharacterSecret, Npc, NpcInput, InventoryItem, InventoryInput, CharacterAbility, AbilityInput, RpgSystem, CampaignMember, World, WorldDetail, WorldArticle, WorldArticleLink, ChatMessage, EncounterParticipant, Encounter, EncounterSummary, WorldArticleInput, InvitePreview, NarrativeKind, NarrativeEntry, NarrativeInput, DiceRoll, DamageEvent, WeaponContext, DamageResolution, SearchResults } from '../contracts/api-models';
+import type { Accent, User, AccountSession, Campaign, Dashboard, Page, Character, CharacterInput, OverlayCharacter, CampaignInvite, CharacterRevision, CharacterSecret, Npc, NpcInput, InventoryItem, InventoryInput, CharacterAbility, AbilityInput, RpgSystem, CampaignMember, World, WorldDetail, WorldArticle, WorldArticleLink, ChatMessage, EncounterParticipant, Encounter, EncounterSummary, WorldArticleInput, InvitePreview, NarrativeKind, NarrativeEntry, NarrativeInput, DiceRoll, DamageEvent, WeaponContext, DamageResolution, SearchResults, NarrativeReference } from '../contracts/api-models';
 import type { SystemMigrationInput, SystemMigrationOptions, SystemMigrationPreview } from '../contracts/api-models';
 import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
@@ -59,14 +59,15 @@ export class ApiService {
   createWorld(name: string, description: string) { return this.http.post<World>('/api/worlds', { name, description }, { withCredentials: true }); }
   updateWorld(id: string, name: string, description: string) { return this.http.put<World>(`/api/worlds/${id}`, { name, description }, { withCredentials: true }); }
   deleteWorld(id: string) { return this.http.delete<void>(`/api/worlds/${id}`, { withCredentials: true }); }
+  setWorldEra(worldId: string, campaignId: string, era: string) { return this.http.patch<void>(`/api/worlds/${worldId}/campaign-eras/${campaignId}`, { era }, { withCredentials: true }); }
   setCampaignWorld(id: string, worldId: string | null) { return this.http.patch<void>(`/api/campaigns/${id}/world`, { worldId }, { withCredentials: true }); }
-  worldArticles(worldId: string, page = 1, search = '') { return this.http.get<Page<WorldArticle>>(`/api/worlds/${worldId}/articles`, { params: { page, search }, withCredentials: true }); }
+  worldArticles(worldId: string, page = 1, search = '', category = '') { return this.http.get<Page<WorldArticle>>(`/api/worlds/${worldId}/articles`, { params: { page, search, category }, withCredentials: true }); }
   worldArticle(id: string) { return this.http.get<WorldArticle>(`/api/world-articles/${id}`, { withCredentials: true }); }
   createWorldArticle(worldId: string, input: WorldArticleInput) { return this.http.post<WorldArticle>(`/api/worlds/${worldId}/articles`, input, { withCredentials: true }); }
   updateWorldArticle(id: string, input: WorldArticleInput) { return this.http.put<WorldArticle>(`/api/world-articles/${id}`, input, { withCredentials: true }); }
   deleteWorldArticle(id: string) { return this.http.delete<void>(`/api/world-articles/${id}`, { withCredentials: true }); }
   worldArticleLinks(id: string) { return this.http.get<WorldArticleLink[]>(`/api/world-articles/${id}/links`, { withCredentials: true }); }
-  createWorldArticleLink(id: string, targetId: string, label: string) { return this.http.post<WorldArticleLink>(`/api/world-articles/${id}/links`, { targetId, label }, { withCredentials: true }); }
+  createWorldArticleLink(id: string, targetId: string, label: string, kind = 'related') { return this.http.post<WorldArticleLink>(`/api/world-articles/${id}/links`, { targetId, label, kind }, { withCredentials: true }); }
   deleteWorldArticleLink(id: string) { return this.http.delete<void>(`/api/world-article-links/${id}`, { withCredentials: true }); }
   messages(campaignId: string) { return this.http.get<ChatMessage[]>(`/api/campaigns/${campaignId}/messages`, { withCredentials: true }); }
   sendMessage(campaignId: string, body: string, kind: ChatMessage['kind'], clientId: string) { return this.http.post<ChatMessage>(`/api/campaigns/${campaignId}/messages`, { body, kind, clientId }, { withCredentials: true }); }
@@ -77,15 +78,34 @@ export class ApiService {
   addEncounterParticipant(id: string, characterId: string | null, npcId: string | null, initiative: number) { return this.http.post<EncounterParticipant>(`/api/encounters/${id}/participants`, { characterId, npcId, initiative }, { withCredentials: true }); }
   updateEncounterParticipant(id: string, input: Pick<EncounterParticipant, 'initiative' | 'health' | 'maxHealth' | 'conditions'>) { return this.http.patch<EncounterParticipant>(`/api/encounter-participants/${id}`, input, { withCredentials: true }); }
   deleteEncounterParticipant(id: string) { return this.http.delete<void>(`/api/encounter-participants/${id}`, { withCredentials: true }); }
-  advanceEncounter(id: string) { return this.http.post<Encounter>(`/api/encounters/${id}/advance`, {}, { withCredentials: true }); }
+  advanceEncounter(id: string, round: number, turn: number) { return this.http.post<Encounter>(`/api/encounters/${id}/advance`, {}, { params: { round, turn }, withCredentials: true }); }
   deleteEncounter(id: string) { return this.http.delete<void>(`/api/encounters/${id}`, { withCredentials: true }); }
   systems() { return this.http.get<RpgSystem[]>('/api/systems', { withCredentials: true }); }
   system(id: string) { return this.http.get<RpgSystem>(`/api/systems/${id}`, { withCredentials: true }); }
-  createSystem(data: Pick<RpgSystem, 'name' | 'description' | 'fields' | 'layout' | 'templateId' | 'templateVersion' | 'rulesetVersion' | 'rendererMode' | 'npcTemplates'> & Pick<RpgSystem, 'cthulhuOccupations'>) { return this.http.post<RpgSystem>('/api/systems', data, { withCredentials: true }); }
-  updateSystem(id: string, data: Pick<RpgSystem, 'name' | 'description' | 'fields' | 'layout' | 'templateId' | 'templateVersion' | 'rulesetVersion' | 'rendererMode' | 'revision' | 'npcTemplates'> & Pick<RpgSystem, 'cthulhuOccupations'> & { fieldRenames?: Record<string, string> }) { return this.http.put<RpgSystem>(`/api/systems/${id}`, data, { withCredentials: true }); }
+  createSystem(data: Pick<RpgSystem, 'name' | 'description' | 'fields' | 'layout' | 'templateId' | 'templateVersion' | 'rulesetVersion' | 'rendererMode' | 'npcTemplates'> & Pick<RpgSystem, 'cthulhuOccupations' | 'customEffects'>) { return this.http.post<RpgSystem>('/api/systems', data, { withCredentials: true }); }
+  updateSystem(id: string, data: Pick<RpgSystem, 'name' | 'description' | 'fields' | 'layout' | 'templateId' | 'templateVersion' | 'rulesetVersion' | 'rendererMode' | 'revision' | 'npcTemplates'> & Pick<RpgSystem, 'cthulhuOccupations' | 'customEffects'> & { fieldRenames?: Record<string, string> }) { return this.http.put<RpgSystem>(`/api/systems/${id}`, data, { withCredentials: true }); }
   restoreSystemRevision(id: string, revision: number, expectedRevision: number) { return this.http.post<RpgSystem>(`/api/systems/${id}/revisions/${revision}/restore`, { expectedRevision }, { withCredentials: true }); }
   deleteSystem(id: string) { return this.http.delete<void>(`/api/systems/${id}`, { withCredentials: true }); }
-  characters(campaignId: string) { return this.http.get<Character[]>(`/api/campaigns/${campaignId}/characters`, { withCredentials: true }); }
+  accountClosure() { return this.http.get<import('../contracts/api-models').AccountClosure>('/api/profile/closure', { withCredentials: true }); }
+  requestClosure() { return this.http.post<void>('/api/profile/closure', {}, { withCredentials: true }); }
+  cancelClosure(id: string) { return this.http.delete<void>(`/api/profile/closure/${id}`, { withCredentials: true }); }
+  confirmClosure(id: string, password: string, confirmation: string) { return this.http.post<void>(`/api/profile/closure/${id}/confirm`, { password, confirmation }, { withCredentials: true }); }
+  homebrews(q = '', system = '', mine = false, page = 1) { return this.http.get<{ items: import('../contracts/api-models').HomebrewRelease[]; more: boolean }>('/api/homebrews', { params: { q, system, mine, page }, withCredentials: true }); }
+  homebrew(id: string) { return this.http.get<import('../contracts/api-models').HomebrewDetails>(`/api/homebrews/${id}`, { withCredentials: true }); }
+  publishHomebrew(system: string, data: import('../contracts/api-models').HomebrewInput) { return this.http.post<{ id: string }>(`/api/systems/${system}/releases`, data, { withCredentials: true }); }
+  homebrewVisibility(id: string, visibility: string) { return this.http.patch<void>(`/api/homebrews/${id}/visibility`, { visibility }, { withCredentials: true }); }
+  copyHomebrew(id: string) { return this.http.post<{ id: string }>(`/api/homebrews/${id}/copy`, {}, { withCredentials: true }); }
+  reportHomebrew(id: string, reason: string) { return this.http.post<void>(`/api/homebrews/${id}/reports`, { reason }, { withCredentials: true }); }
+  homebrewReports() { return this.http.get<import('../contracts/api-models').HomebrewReport[]>('/api/homebrews/moderation', { withCredentials: true }); }
+  resolveHomebrewReport(id: string, decision: 'withdraw' | 'dismiss') { return this.http.patch<void>(`/api/homebrews/moderation/${id}`, { decision }, { withCredentials: true }); }
+  sheetManagement(id: string) { return this.http.get<import('../contracts/api-models').SheetManagement>(`/api/characters/${id}/management`, { withCredentials: true }); }
+  changeSheetManagement(id: string, input: import('../contracts/api-models').SheetManagementInput) { return this.http.patch<void>(`/api/characters/${id}/management`, input, { withCredentials: true }); }
+  sheetTransfers() { return this.http.get<import('../contracts/api-models').SheetTransfer[]>('/api/characters/transfers', { withCredentials: true }); }
+  publicSheet(id: string) { return this.http.get<import('../contracts/api-models').PublicSheet>(`/api/public/sheets/${id}`); }
+  sheetImages(id: string) { return this.http.get<string[]>(`/api/characters/${id}/images`, { withCredentials: true }); }
+  uploadSheetImage(id: string, kind: string, data: Blob) { return this.http.put<void>(`/api/characters/${id}/images/${kind}`, data, { withCredentials: true }); }
+  deleteSheetImage(id: string, kind: string) { return this.http.delete<void>(`/api/characters/${id}/images/${kind}`, { withCredentials: true }); }
+  characters(campaignId: string | null) { return this.http.get<Character[]>(campaignId ? `/api/campaigns/${campaignId}/characters` : '/api/characters', { withCredentials: true }); }
   npcs(campaignId: string, page = 1, search = '') { return this.http.get<Page<Npc>>(`/api/campaigns/${campaignId}/npcs`, { params: { page, search }, withCredentials: true }); }
   npc(id: string) { return this.http.get<Npc>(`/api/npcs/${id}`, { withCredentials: true }); }
   createNpc(campaignId: string, input: NpcInput) { return this.http.post<Npc>(`/api/campaigns/${campaignId}/npcs`, input, { withCredentials: true }); }
@@ -105,7 +125,7 @@ export class ApiService {
   createAbility(id: string, input: AbilityInput) { return this.http.post<CharacterAbility>(`/api/characters/${id}/abilities`, input, { withCredentials: true }); }
   updateAbility(id: string, abilityId: string, input: AbilityInput) { return this.http.put<CharacterAbility>(`/api/characters/${id}/abilities/${abilityId}`, input, { withCredentials: true }); }
   deleteAbility(id: string, abilityId: string, version: number) { return this.http.delete<void>(`/api/characters/${id}/abilities/${abilityId}`, { params: { version }, withCredentials: true }); }
-  createCharacter(campaignId: string, data: CharacterInput) { return this.http.post<Character>(`/api/campaigns/${campaignId}/characters`, data, { withCredentials: true }); }
+  createCharacter(campaignId: string | null, data: CharacterInput, systemId?: string) { return this.http.post<Character>(campaignId ? `/api/campaigns/${campaignId}/characters` : '/api/characters', campaignId ? data : { character: data, systemId: systemId || undefined }, { withCredentials: true }); }
   characterRules(id: string) { return this.http.get<{ supported: boolean; rules?: unknown }>(`/api/characters/${id}/rules`, { withCredentials: true }); }
   applyCharacterRule(id: string, expectedVersion: number, command: { action: string; amount: number; option: string | null; visibility: DiceRoll['visibility']; expression?: string; damage?: DamageEvent; weapon?: WeaponContext; jujutsu?:import('../contracts/api-models').FmActionContext }) { return this.http.post<{ character: Character; message: string; rolls: { expression: string; rolls: number[]; keptIndexes: number[]; modifier: number; total: number }[]; damage?: DamageResolution | null }>(`/api/characters/${id}/rules`, { expectedVersion, command }, { withCredentials: true }); }
   updateCharacter(id: string, data: CharacterInput) { return this.http.put<Character>(`/api/characters/${id}`, data, { withCredentials: true }); }
@@ -134,11 +154,15 @@ export class ApiService {
   entry(id: string) { return this.http.get<NarrativeEntry>(`/api/entries/${id}`, { withCredentials: true }); }
   createEntry(campaignId: string, kind: NarrativeKind, data: NarrativeInput) { return this.http.post<NarrativeEntry>(`/api/campaigns/${campaignId}/entries/${kind}`, data, { withCredentials: true }); }
   updateEntry(id: string, data: NarrativeInput) { return this.http.put<NarrativeEntry>(`/api/entries/${id}`, data, { withCredentials: true }); }
-  deleteEntry(id: string) { return this.http.delete<void>(`/api/entries/${id}`, { withCredentials: true }); }
-  revealEntry(id: string) { return this.http.post<NarrativeEntry>(`/api/entries/${id}/reveal`, {}, { withCredentials: true }); }
-  rolls(campaignId: string) { return this.http.get<DiceRoll[]>(`/api/campaigns/${campaignId}/rolls`, { withCredentials: true }); }
-  roll(campaignId: string, expression: string, visibility: DiceRoll['visibility'], requestId: string) { return this.http.post<DiceRoll>(`/api/campaigns/${campaignId}/rolls`, { expression, visibility, requestId }, { withCredentials: true }); }
-  percentileRoll(campaignId: string, target: number, bonusDice: number, visibility: DiceRoll['visibility'], requestId: string) { return this.http.post<DiceRoll>(`/api/campaigns/${campaignId}/percentile-rolls`, { target, bonusDice, visibility, requestId }, { withCredentials: true }); }
+  deleteEntry(id: string, revision: number) { return this.http.delete<void>(`/api/entries/${id}`, { params: { revision }, withCredentials: true }); }
+  revealEntry(id: string, revision: number) { return this.http.post<NarrativeEntry>(`/api/entries/${id}/reveal`, {}, { params: { revision }, withCredentials: true }); }
+  entryLinks(id: string) { return this.http.get<NarrativeReference[]>(`/api/entries/${id}/links`, { withCredentials: true }); }
+  entryLinkTargets(id: string, q: string) { return this.http.get<NarrativeReference[]>(`/api/entries/${id}/link-targets`, { params: { q }, withCredentials: true }); }
+  linkEntries(id: string, target: string) { return this.http.put<void>(`/api/entries/${id}/links/${target}`, {}, { withCredentials: true }); }
+  unlinkEntries(id: string, target: string) { return this.http.delete<void>(`/api/entries/${id}/links/${target}`, { withCredentials: true }); }
+  rolls(campaignId: string | null) { return this.http.get<DiceRoll[]>(campaignId ? `/api/campaigns/${campaignId}/rolls` : '/api/rolls', { withCredentials: true }); }
+  roll(campaignId: string | null, expression: string, visibility: DiceRoll['visibility'], requestId: string) { return this.http.post<DiceRoll>(campaignId ? `/api/campaigns/${campaignId}/rolls` : '/api/rolls', { expression, visibility, requestId }, { withCredentials: true }); }
+  percentileRoll(campaignId: string | null, target: number, bonusDice: number, visibility: DiceRoll['visibility'], requestId: string) { return this.http.post<DiceRoll>(campaignId ? `/api/campaigns/${campaignId}/percentile-rolls` : '/api/percentile-rolls', { target, bonusDice, visibility, requestId }, { withCredentials: true }); }
   private setUser(user: User | null) {
     this.sessionCheckError.set('');
     if (user) this.sessionExpired.set(false);

@@ -11,14 +11,15 @@ public sealed class EfCharacterLifecycleStore(AppDbContext db) : ICharacterLifec
 {
     public Task<CharacterSheetSnapshot?> Load(Guid id, Guid actor, CancellationToken ct) => CharacterSheetPersistence.Load(db, id, actor, ct);
 
-    public async Task<CampaignCharacterListing?> ListCampaign(Guid campaignId, Guid actor, CancellationToken ct)
+    public async Task<CampaignCharacterListing?> ListCampaign(Guid? campaignId, Guid actor, CancellationToken ct)
     {
-        var role = await db.CampaignMemberships.AsNoTracking().Where(m => m.CampaignId == campaignId && m.UserId == actor)
+        var role = campaignId is null ? "owner" : await db.CampaignMemberships.AsNoTracking().Where(m => m.CampaignId == campaignId && m.UserId == actor)
             .Select(m => m.Role).SingleOrDefaultAsync(ct);
         if (role is null) return null;
-        var characters = await db.Characters.AsNoTracking().Where(c => c.CampaignId == campaignId && c.Campaign.Memberships.Any(m => m.UserId == actor))
-            .OrderBy(c => c.Name).ToListAsync(ct);
-        return new(role, characters.Select(c => new CharacterListEntry(c.Id, c.CampaignId, c.OwnerId, CharacterSheetPersistence.State(c), c.UpdatedAt, c.SystemVersionId)).ToArray());
+        var characters = await CharacterSheetPersistence.Access(db, actor).AsNoTracking().Where(x => x.Character.CampaignId == campaignId)
+            .OrderBy(x => x.Character.Name).ThenBy(x => x.Character.Id).ToListAsync(ct);
+        return new(role, characters.Select(x => new CharacterListEntry(x.Character.Id, x.Character.CampaignId, x.Character.OwnerId,
+            CharacterSheetPersistence.State(x.Character), x.Character.UpdatedAt, x.Character.SystemVersionId, x.Character.ArchivedAt, x.Role)).ToArray());
     }
 
     public async Task<CharacterRevisionSummary[]?> ListRevisions(Guid id, Guid actor, int limit, CancellationToken ct)
@@ -50,7 +51,7 @@ public sealed class EfCharacterLifecycleStore(AppDbContext db) : ICharacterLifec
             await CharacterSheetPersistence.LockContext(db, before.CampaignId, actor, before.SystemId, ct);
             var fresh = await Load(before.Id, actor, ct);
             if (fresh is null || fresh.Role == "spectator") return new(Failure: CharacterWriteFailure.NotFound);
-            if (!CharacterAccessPolicy.CanEdit(fresh.OwnerId, actor, fresh.Role))
+            if (!CharacterAccessPolicy.CanManage(fresh.OwnerId, actor, fresh.Role))
                 return new(Failure: CharacterWriteFailure.Forbidden, Message: "Você não pode duplicar este personagem.");
             if (fresh.State.Version != before.State.Version || fresh.CampaignId != before.CampaignId || fresh.OwnerId != before.OwnerId ||
                 fresh.Role != before.Role || !CharacterSheetPersistence.SameSystem(before.SystemId, before.System, fresh.SystemId, fresh.System))
@@ -77,6 +78,6 @@ public sealed class EfCharacterLifecycleStore(AppDbContext db) : ICharacterLifec
         }
     }
 
-    private IQueryable<Guid> EditableIds(Guid actor) => db.Characters.Where(c => c.Campaign.Memberships.Any(m => m.UserId == actor &&
+    private IQueryable<Guid> EditableIds(Guid actor) => CharacterSheetPersistence.Readable(db, actor).Where(c => c.CampaignId == null && c.OwnerId == actor || c.Campaign!.Memberships.Any(m => m.UserId == actor &&
         m.Role != "spectator" && (c.OwnerId == actor || m.Role == "owner" || m.Role == "gm" || m.Role == "co-gm"))).Select(c => c.Id);
 }

@@ -54,7 +54,10 @@ public static class SystemEndpoints
             var history = (previous.History ?? []).Append(Snapshot(system, previous)).TakeLast(10).ToArray();
             var next = Definition(input) with { Revision = previous.Revision + 1, History = history,
                 NpcTemplates = input.NpcTemplates ?? previous.NpcTemplates,
+                CustomEffects = input.CustomEffects ?? previous.CustomEffects,
                 CthulhuOccupations = input.CthulhuOccupations ?? (input.TemplateId == previous.TemplateId && input.TemplateVersion == previous.TemplateVersion && input.RulesetVersion == previous.RulesetVersion ? previous.CthulhuOccupations : null) };
+            if (DeclarativeEffects.Validate(next.CustomEffects, input.Fields) is { } effectError)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["effects"] = [effectError] });
             if (CthulhuOccupationDefinition.Validate(next.CthulhuOccupations, input.Fields) is { } occupationError)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["occupations"] = [occupationError] });
             var renames = input.FieldRenames ?? new Dictionary<string, string>();
@@ -67,7 +70,7 @@ public static class SystemEndpoints
             var fieldsChanged = JsonSerializer.Serialize(previous.Fields) != JsonSerializer.Serialize(input.Fields);
             if (renames.Count > 0 || fieldsChanged)
             {
-                var characters = await db.Characters.Where(character => character.SystemVersionId == null && character.Campaign.SystemId == id).ToListAsync();
+                var characters = await db.Characters.Where(character => character.SystemVersionId == null && character.Campaign!.SystemId == id).ToListAsync();
                 foreach (var character in characters)
                 {
                     var values = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(character.FieldsJson) ?? [];
@@ -97,7 +100,7 @@ public static class SystemEndpoints
             if (input.ExpectedRevision != current.Revision) return Results.Conflict(new { message = "O modelo mudou. Recarregue antes de restaurar." });
             var target = current.History?.LastOrDefault(item => item.Revision == revision);
             if (target is null) return Results.NotFound();
-            var characters = await db.Characters.Where(character => character.SystemVersionId == null && character.Campaign.SystemId == id).ToListAsync();
+            var characters = await db.Characters.Where(character => character.SystemVersionId == null && character.Campaign!.SystemId == id).ToListAsync();
             foreach (var character in characters)
             {
                 var values = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(character.FieldsJson) ?? [];
@@ -112,7 +115,7 @@ public static class SystemEndpoints
             var history = (current.History ?? []).Append(Snapshot(system, current)).TakeLast(10).ToArray();
             system.Name = target.Name; system.Description = target.Description;
             system.SchemaJson = JsonSerializer.Serialize(new SystemDefinition(target.Fields, target.Layout, target.TemplateId,
-                target.TemplateVersion, target.RulesetVersion, target.RendererMode, current.Revision + 1, history, target.NpcTemplates, target.CthulhuOccupations));
+                target.TemplateVersion, target.RulesetVersion, target.RendererMode, current.Revision + 1, history, target.NpcTemplates, target.CthulhuOccupations, target.CustomEffects));
             system.UpdatedAt = DateTime.UtcNow;
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateConcurrencyException) { return Results.Conflict(new { message = "O modelo mudou. Recarregue antes de restaurar." }); }
@@ -136,16 +139,16 @@ public static class SystemEndpoints
 
     private static Guid? UserId(HttpContext http) => Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
     private static SystemDefinition Definition(SystemInput input) => new(input.Fields, input.Layout, input.TemplateId,
-        input.TemplateVersion, input.RulesetVersion, input.RendererMode, NpcTemplates: input.NpcTemplates, CthulhuOccupations: input.CthulhuOccupations);
+        input.TemplateVersion, input.RulesetVersion, input.RendererMode, NpcTemplates: input.NpcTemplates, CthulhuOccupations: input.CthulhuOccupations, CustomEffects: input.CustomEffects);
     private static SystemRevision Snapshot(RpgSystem system, SystemDefinition definition) => new(definition.Revision,
         system.UpdatedAt, system.Name, system.Description, definition.Fields, definition.Layout,
-        definition.TemplateId, definition.TemplateVersion, definition.RulesetVersion, definition.RendererMode, definition.NpcTemplates, definition.CthulhuOccupations);
+        definition.TemplateId, definition.TemplateVersion, definition.RulesetVersion, definition.RendererMode, definition.NpcTemplates, definition.CthulhuOccupations, definition.CustomEffects);
     private static object View(RpgSystem system,bool includeThreats=true)
     {
         var definition = SystemDefinition.Read(system.SchemaJson);
         return new { system.Id, system.OwnerId, system.Name, system.Description, fields = definition.Fields, layout = definition.Layout,
             definition.TemplateId, definition.TemplateVersion, definition.RulesetVersion, definition.RendererMode,
-            definition.Revision, npcTemplates = (definition.NpcTemplates ?? []).Where(t=>includeThreats||t.Sheet is null), cthulhuOccupations = definition.CthulhuOccupations, revisions = (definition.History ?? []).Select(item => new { item.Revision, item.SavedAt, item.Name }),
+            definition.Revision, definition.CustomEffects, npcTemplates = (definition.NpcTemplates ?? []).Where(t=>includeThreats||t.Sheet is null), cthulhuOccupations = definition.CthulhuOccupations, revisions = (definition.History ?? []).Select(item => new { item.Revision, item.SavedAt, item.Name }),
             system.CreatedAt, system.UpdatedAt };
     }
     private static Dictionary<string, string[]> Validate(SystemInput input)
@@ -188,6 +191,7 @@ public static class SystemEndpoints
         if (errors.ContainsKey("fields")) return errors;
         if (input.CthulhuOccupations is not null && (input.TemplateId != "call_of_cthulhu_7e" || input.TemplateVersion != 6 || input.RulesetVersion != "7e")) errors["occupations"] = ["O modelo de ocupações exige Call of Cthulhu 7e, versão 6."];
         if (CthulhuOccupationDefinition.Validate(input.CthulhuOccupations, input.Fields) is { } occupationError) errors["occupations"] = [occupationError];
+        if (DeclarativeEffects.Validate(input.CustomEffects, input.Fields) is { } effectError) errors["effects"] = [effectError];
         var formulaError = SheetFormula.Validate(input.Fields);
         if (formulaError is not null) errors["fields"] = [formulaError];
         if (errors.ContainsKey("fields")) return errors;
@@ -214,6 +218,6 @@ public static class SystemEndpoints
     public sealed record SystemInput(string Name, string Description, SystemField[] Fields, SheetLayout? Layout = null,
         string? TemplateId = null, int TemplateVersion = 1, string? RulesetVersion = null,
         string? RendererMode = null, int? Revision = null, Dictionary<string, string>? FieldRenames = null,
-        NpcTemplate[]? NpcTemplates = null, CthulhuOccupationDefinition? CthulhuOccupations = null);
+        NpcTemplate[]? NpcTemplates = null, CthulhuOccupationDefinition? CthulhuOccupations = null, DeclarativeEffect[]? CustomEffects = null);
     public sealed record RestoreSystemInput(int ExpectedRevision);
 }

@@ -10,5 +10,6 @@ public sealed class User
     public string? AvatarUrl { get; set; }
     public string Accent { get; set; } = "gold";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? ClosedAt { get; set; }
     public List<CampaignMembership> Memberships { get; set; } = [];
 }

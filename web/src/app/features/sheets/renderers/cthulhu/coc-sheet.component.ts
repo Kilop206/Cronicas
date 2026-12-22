@@ -21,7 +21,7 @@ type Visibility = 'campaign' | 'private';
   button{width:24px;height:24px;border:1px solid #5b6d66;border-radius:2px;background:#dce0d1;color:#20352d;font:800 11px Georgia,serif;cursor:pointer}button:hover,button:focus-visible{background:#aebfad;outline:2px solid #386055;outline-offset:2px}button:disabled{opacity:.5}@media print{button{display:none}}
 `] })
 export class CocPercentileRollComponent {
-  @Input() campaignId = '';
+  @Input() campaignId: string | null = null;
   @Input() target = 0;
   @Input() difficulty: 1 | 2 | 5 = 1;
   @Input() bonusDice = 0;

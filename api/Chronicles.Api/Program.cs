@@ -77,8 +77,10 @@ builder.Services.AddScoped<ExecuteCharacterRule>();
 builder.Services.AddScoped<ReadCharacterRules>();
 builder.Services.AddScoped<OutboxDispatcher>();
 builder.Services.AddScoped<IGameEventHandler, SheetInvalidationHandler>();
+builder.Services.AddScoped<IGameEventHandler, ScreenInvalidationHandler>();
 builder.Services.AddScoped<IGameEventHandler, CampaignAccessInvalidationHandler>();
 builder.Services.AddSingleton<SheetWatchers>();
+builder.Services.AddSingleton<ScreenWatchers>();
 builder.Services.AddHostedService<OutboxWorker>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<SessionService>();
@@ -89,6 +91,7 @@ builder.Services.AddSingleton<RoomRegistry>();
 builder.Services.AddSingleton<RoomAccessService>();
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>();
+builder.Services.AddSingleton(new IceConfiguration(builder.Configuration));
 builder.Services.AddRequestRateLimits(builder.Configuration);
 var allowedOrigins = builder.Configuration["ALLOWED_ORIGINS"]?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
@@ -151,6 +154,7 @@ app.MapHealthChecks("/health/ready");
 app.MapHub<CampaignRoomHub>("/api/hubs/campaign");
 app.MapHub<SheetUpdatesHub>("/api/hubs/sheets");
 var api = app.MapGroup("/api");
+api.MapIceEndpoints();
 api.MapCampaignEndpoints();
 api.MapCampaignAssociationEndpoints();
 api.MapCharacterEndpoints();
@@ -160,6 +164,7 @@ api.MapInviteEndpoints();
 api.MapNarrativeEndpoints();
 api.MapDiceEndpoints();
 api.MapSystemEndpoints();
+api.MapHomebrewEndpoints();
 api.MapRpgPluginEndpoints();
 api.MapCampaignMembersEndpoints();
 api.MapWorldEndpoints();
@@ -168,13 +173,14 @@ api.MapEncounterEndpoints();
 api.MapNpcEndpoints();
 api.MapSearchEndpoints();
 api.MapProfileExportEndpoints();
+api.MapAccountClosureEndpoints();
 var auth = api.MapGroup("/auth");
 
 auth.MapPost("/register", async Task<IResult> (RegisterRequest input, AppDbContext db, IPasswordHasher<User> hasher, SessionService sessions, HttpContext http) =>
 {
     var email = input.Email?.Trim().ToLowerInvariant() ?? "";
     var name = input.DisplayName?.Trim() ?? "";
-    if (!new EmailAddressAttribute().IsValid(email) || email.Length > 320 || name.Length is < 2 or > 80 || input.Password is null || input.Password.Length is < 12 or > 128)
+    if (!new EmailAddressAttribute().IsValid(email) || email.Length > 320 || email.EndsWith("@anonymized.invalid", StringComparison.Ordinal) || name.Length is < 2 or > 80 || input.Password is null || input.Password.Length is < 12 or > 128)
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["account"] = ["Informe nome, email válido e senha de 12 a 128 caracteres."] });
     if (await db.Users.AnyAsync(x => x.Email == email))
         return Results.Conflict(new { message = "Este email já está em uso." });
@@ -182,7 +188,7 @@ auth.MapPost("/register", async Task<IResult> (RegisterRequest input, AppDbConte
     user.PasswordHash = hasher.HashPassword(user, input.Password);
     db.Users.Add(user);
     await db.SaveChangesAsync();
-    await sessions.StartAsync(http, user);
+    if (!await sessions.StartAsync(http, user)) return Results.Problem("Não foi possível iniciar a sessão.", statusCode: 401);
     return Results.Created("/api/auth/me", ToUser(user));
 }).RequireRateLimiting("auth");
 
@@ -191,14 +197,13 @@ auth.MapPost("/login", async Task<IResult> (LoginRequest input, AppDbContext db,
     var email = input.Email?.Trim().ToLowerInvariant() ?? "";
     if (email.Length > 320 || input.Password is null || input.Password.Length is < 1 or > 128)
         return Results.Problem("Email ou senha incorretos.", statusCode: 401);
-    var user = await db.Users.SingleOrDefaultAsync(x => x.Email == email);
+    var user = await db.Users.SingleOrDefaultAsync(x => x.Email == email && x.ClosedAt == null);
     if (user is null)
         return Results.Problem("Email ou senha incorretos.", statusCode: 401);
     var verified = hasher.VerifyHashedPassword(user, user.PasswordHash, input.Password);
     if (verified == PasswordVerificationResult.Failed) return Results.Problem("Email ou senha incorretos.", statusCode: 401);
-    if (verified == PasswordVerificationResult.SuccessRehashNeeded)
-        user.PasswordHash = hasher.HashPassword(user, input.Password);
-    await sessions.StartAsync(http, user);
+    var updatedHash = verified == PasswordVerificationResult.SuccessRehashNeeded ? hasher.HashPassword(user, input.Password) : null;
+    if (!await sessions.StartAsync(http, user, updatedHash)) return Results.Problem("Email ou senha incorretos.", statusCode: 401);
     return Results.Ok(ToUser(user));
 }).RequireRateLimiting("auth");
 
@@ -296,14 +301,13 @@ api.MapGet("/dashboard", async Task<IResult> (HttpContext http, AppDbContext db)
         .Select(x => new CampaignView(x.CampaignId, x.Campaign.Name, x.Campaign.Description, x.Campaign.Status,
             x.Campaign.AccentColor, x.Role, x.Campaign.UpdatedAt, x.Campaign.SystemId, x.Campaign.WorldId)).ToListAsync();
     var total = await db.CampaignMemberships.CountAsync(x => x.UserId == id);
-    var favorites = await db.CharacterFavorites.AsNoTracking().Where(x => x.UserId == id && x.Character.Campaign.Memberships.Any(m => m.UserId == id))
+    var favorites = await db.CharacterFavorites.AsNoTracking().Where(x => x.UserId == id &&
+        (x.Character.CampaignId == null ? x.Character.OwnerId == id : x.Character.Campaign!.Memberships.Any(m => m.UserId == id)))
         .OrderByDescending(x => x.CreatedAt).Take(8)
         .Select(x => new { x.CharacterId, x.Character.Name, x.Character.PortraitUrl, x.Character.CampaignId,
-            campaignName = x.Character.Campaign.Name, x.Character.Health, x.Character.MaxHealth }).ToListAsync();
-    var upcoming = await db.NarrativeEntries.AsNoTracking()
-        .Where(x => x.Kind == "sessions" && x.EventAt >= DateTime.UtcNow && x.Campaign.Memberships.Any(m => m.UserId == id) &&
-            (x.Visibility == "campaign" || x.Visibility == "private" && x.AuthorId == id ||
-             x.Campaign.Memberships.Any(m => m.UserId == id && (m.Role == "owner" || m.Role == "gm" || m.Role == "co-gm"))))
+            campaignName = x.Character.Campaign == null ? null : x.Character.Campaign.Name, x.Character.Health, x.Character.MaxHealth }).ToListAsync();
+    var upcoming = await NarrativeEndpoints.Visible(db.NarrativeEntries.AsNoTracking(), id)
+        .Where(x => x.Kind == "sessions" && x.EventAt >= DateTime.UtcNow)
         .OrderBy(x => x.EventAt).Take(8)
         .Select(x => new { x.Id, x.CampaignId, x.Title, x.EventAt, campaignName = x.Campaign.Name }).ToListAsync();
     return Results.Ok(new { totalCampaigns = total, activeCampaigns = await db.CampaignMemberships.CountAsync(x => x.UserId == id && x.Campaign.Status == "active"), recentCampaigns = campaigns, favoriteCharacters = favorites, upcomingSessions = upcoming });

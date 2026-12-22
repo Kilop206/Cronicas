@@ -1,5 +1,7 @@
 # Crônicas
 
+Consulte a [revisão técnica do produto](docs/revisao-do-produto.md) para os fluxos de fichas pessoais, registros de campanha, escudo do mestre e instruções da migration `PersonalWorkspace`.
+
 Feiticeiros & Maldições 2.5.2 agora tem um modelo, ficha e motor próprios. Consulte [a cobertura e as pendências](docs/feiticeiros-maldicoes.md): criação guiada, testes, recursos, combate, alma, rituais, domínios e algumas aptidões possuem ações automáticas; o catálogo completo de efeitos individuais e o executor do Grimório ainda não estão concluídos.
 
 O módulo de fichas agora usa definições versionadas por sistema, renderizadores especializados e um editor universal de layouts. Consulte [a arquitetura de fichas](docs/sheets.md) para adicionar sistemas, templates, regras e componentes.

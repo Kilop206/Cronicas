@@ -68,6 +68,26 @@ jobs:
           SMOKE_BASE_URL=http://localhost:8081 node scripts/campaigns-smoke.mjs
           SMOKE_BASE_URL=http://localhost:8081 node scripts/campaign-associations-smoke.mjs
           SMOKE_BASE_URL=http://localhost:8081 node scripts/room-smoke.mjs
+          docker compose restart api
+          for i in $(seq 1 30); do curl -fsS http://localhost:8081/health && break || sleep 2; done
+          SMOKE_BASE_URL=http://localhost:8081 node scripts/personal-workspace-smoke.mjs
+          QUALITY_BASE_URL=http://localhost:8081 node web/personal-workspace-browser.mjs
+          SMOKE_BASE_URL=http://127.0.0.1:8081 SMOKE_EXPECT_CLOSURE=0 node scripts/community-privacy-smoke.mjs
+          cat >> .env <<'LOCAL_PRIVACY'
+          ACCOUNT_CLOSURE_ENABLED=true
+          ACCOUNT_CLOSURE_CAMPAIGNS=archive
+          ACCOUNT_CLOSURE_COMMUNITY=withdraw
+          PRIVACY_POLICY_VERSION=ci-fixture
+          PRIVACY_CONTROLLER_NAME=Crônicas local CI
+          PRIVACY_CONTACT=ci@example.test
+          PRIVACY_RETENTION_DESCRIPTION=Dados descartáveis da integração
+          WEBRTC_TURN_URLS=turn:relay.example.test:3478
+          WEBRTC_TURN_SECRET=disposable-ci-fixture-turn-secret-2026
+          LOCAL_PRIVACY
+          docker compose up -d api
+          docker compose restart web
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8081/health && break || sleep 2; done
+          SMOKE_BASE_URL=http://127.0.0.1:8081 SMOKE_EXPECT_CLOSURE=1 SMOKE_EXPECT_TURN=1 node scripts/community-privacy-smoke.mjs
       - name: API diagnostics on failure
         if: failure()
         run: docker compose --env-file .env.example logs --tail 100 api

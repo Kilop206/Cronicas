@@ -6,6 +6,12 @@ public static partial class CharacterEndpoints
 {
     private static void MapCharacterLifecycle(RouteGroupBuilder api)
     {
+        api.MapGet("/characters", async Task<IResult> (HttpContext http, ReadCharacterLifecycle query) =>
+        {
+            if (UserId(http) is not { } actor) return Results.Unauthorized();
+            return Results.Ok(await query.Campaign(null, actor, http.RequestAborted));
+        }).Produces<CharacterDocument[]>().Produces(401);
+
         api.MapDelete("/characters/{id:guid}",async Task<IResult> (Guid id,int? version,HttpContext http,DeleteCharacter command)=>
         {
             if(UserId(http) is not {} actor)return Results.Unauthorized();

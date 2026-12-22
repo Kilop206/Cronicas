@@ -12,8 +12,19 @@ public sealed class ReadCharacterRules(ICharacterSheetReader store, RpgPluginReg
         if (character is null) return null;
         var system = character.System;
         var plugin = system is null ? null : registry.Resolve(system);
-        var engine = system is null ? null : registry.RulesFor(system);
+        var engine = system is null || CharacterAccessPolicy.IsIndividualGrant(character.Role) ? null : registry.RulesFor(system);
         var view = engine?.Describe(system!, character.State);
+        if (system?.CustomEffects is { Length: > 0 } effects && !CharacterAccessPolicy.IsIndividualGrant(character.Role))
+        {
+            var allowed = effects.Where(effect => !effect.MasterOnly || CharacterAccessPolicy.IsMaster(character.Role))
+                .Select(effect => new RuleChoice(effect.Id, effect.Label)).ToArray();
+            if (allowed.Length > 0)
+            {
+                var action = new RuleAction("declarative-effect", "Aplicar efeito definido no sistema", Options: allowed);
+                view = view is null ? new RuleView(system.RulesetVersion ?? "personalizado", [action], [], [], [])
+                    : view with { Actions = [.. view.Actions, action] };
+            }
+        }
         if (view is not null) view = view with { Actions = view.Actions.Where(a => !a.Hidden && (a.Options is null || a.Options.Length > 0)).ToArray() };
         return new(character, plugin, view);
     }

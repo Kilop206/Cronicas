@@ -22,6 +22,38 @@ namespace Chronicles.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Chronicles.Api.Models.AccountClosure", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PolicyVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasFilter("\"CancelledAt\" IS NULL AND \"CompletedAt\" IS NULL");
+
+                    b.ToTable("account_closures", (string)null);
+                });
+
             modelBuilder.Entity("Chronicles.Api.Models.Campaign", b =>
                 {
                     b.Property<Guid>("Id")
@@ -59,6 +91,9 @@ namespace Chronicles.Api.Migrations
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("WorldEra")
+                        .HasColumnType("text");
 
                     b.Property<Guid?>("WorldId")
                         .HasColumnType("uuid");
@@ -153,11 +188,14 @@ namespace Chronicles.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("BackgroundUrl")
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)");
 
-                    b.Property<Guid>("CampaignId")
+                    b.Property<Guid?>("CampaignId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("FieldsJson")
@@ -195,10 +233,21 @@ namespace Chronicles.Api.Migrations
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)");
 
+                    b.Property<string>("PublicBiography")
+                        .IsRequired()
+                        .HasMaxLength(3000)
+                        .HasColumnType("character varying(3000)");
+
+                    b.Property<bool>("Published")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("Sanity")
                         .HasColumnType("integer");
 
                     b.Property<Guid?>("SystemVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("TransferRecipientId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("UpdatedAt")
@@ -217,7 +266,13 @@ namespace Chronicles.Api.Migrations
 
                     b.HasIndex("SystemVersionId");
 
+                    b.HasIndex("TransferRecipientId")
+                        .HasFilter("\"TransferRecipientId\" IS NOT NULL");
+
                     b.HasIndex("CampaignId", "Name");
+
+                    b.HasIndex("OwnerId", "Name")
+                        .HasFilter("\"CampaignId\" IS NULL");
 
                     b.ToTable("characters", (string)null);
                 });
@@ -303,6 +358,50 @@ namespace Chronicles.Api.Migrations
                     b.HasIndex("CharacterId");
 
                     b.ToTable("character_favorites", (string)null);
+                });
+
+            modelBuilder.Entity("Chronicles.Api.Models.CharacterGrant", b =>
+                {
+                    b.Property<Guid>("CharacterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.HasKey("CharacterId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("character_grants", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_character_grant_role", "\"Role\" IN ('reader', 'editor')");
+                        });
+                });
+
+            modelBuilder.Entity("Chronicles.Api.Models.CharacterImage", b =>
+                {
+                    b.Property<Guid>("CharacterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<byte[]>("Png")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("CharacterId", "Kind");
+
+                    b.ToTable("character_images", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_character_image_kind", "\"Kind\" IN ('portrait', 'token')");
+                        });
                 });
 
             modelBuilder.Entity("Chronicles.Api.Models.CharacterInventoryItem", b =>
@@ -454,13 +553,44 @@ namespace Chronicles.Api.Migrations
                     b.ToTable("chat_messages", (string)null);
                 });
 
+            modelBuilder.Entity("Chronicles.Api.Models.DetachedCharacterNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CharacterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CharacterName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTime>("DetachedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("detached_character_notes", (string)null);
+                });
+
             modelBuilder.Entity("Chronicles.Api.Models.DiceRoll", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("CampaignId")
+                    b.Property<Guid?>("CampaignId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CreatedAt")
@@ -468,8 +598,8 @@ namespace Chronicles.Api.Migrations
 
                     b.Property<string>("Expression")
                         .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
 
                     b.Property<string>("KeptIndexesJson")
                         .IsRequired()
@@ -503,6 +633,13 @@ namespace Chronicles.Api.Migrations
                     b.HasIndex("UserId");
 
                     b.HasIndex("CampaignId", "CreatedAt");
+
+                    b.HasIndex("UserId", "CreatedAt")
+                        .HasFilter("\"CampaignId\" IS NULL");
+
+                    b.HasIndex("UserId", "RequestId")
+                        .IsUnique()
+                        .HasFilter("\"CampaignId\" IS NULL");
 
                     b.HasIndex("CampaignId", "UserId", "RequestId")
                         .IsUnique();
@@ -595,6 +732,122 @@ namespace Chronicles.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Chronicles.Api.Models.HomebrewRelease", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AllowCopy")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Compatibility")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.PrimitiveCollection<Guid[]>("Dependencies")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime?>("ModeratedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasMaxLength(3000)
+                        .HasColumnType("character varying(3000)");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SchemaJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Visibility")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorId");
+
+                    b.HasIndex("ProjectId", "Version")
+                        .IsUnique();
+
+                    b.HasIndex("Visibility", "PublishedAt");
+
+                    b.ToTable("homebrew_releases", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_homebrew_visibility", "\"Visibility\" IN ('public', 'link', 'withdrawn')");
+                        });
+                });
+
+            modelBuilder.Entity("Chronicles.Api.Models.HomebrewReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid>("ReleaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ReporterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Resolution")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ResolvedById")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReporterId");
+
+                    b.HasIndex("ResolvedById");
+
+                    b.HasIndex("ReleaseId", "ReporterId")
+                        .IsUnique();
+
+                    b.ToTable("homebrew_reports", (string)null);
+                });
+
             modelBuilder.Entity("Chronicles.Api.Models.NarrativeEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -632,6 +885,7 @@ namespace Chronicles.Api.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("Revision")
+                        .IsConcurrencyToken()
                         .HasColumnType("integer");
 
                     b.Property<string>("Title")
@@ -656,6 +910,24 @@ namespace Chronicles.Api.Migrations
                     b.HasIndex("CampaignId", "Kind", "UpdatedAt");
 
                     b.ToTable("narrative_entries", (string)null);
+                });
+
+            modelBuilder.Entity("Chronicles.Api.Models.NarrativeLink", b =>
+                {
+                    b.Property<Guid>("FirstId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SecondId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("FirstId", "SecondId");
+
+                    b.HasIndex("SecondId");
+
+                    b.ToTable("narrative_links", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_narrative_link_order", "\"FirstId\" < \"SecondId\"");
+                        });
                 });
 
             modelBuilder.Entity("Chronicles.Api.Models.Npc", b =>
@@ -886,6 +1158,9 @@ namespace Chronicles.Api.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1000,6 +1275,7 @@ namespace Chronicles.Api.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("Revision")
+                        .IsConcurrencyToken()
                         .HasColumnType("integer");
 
                     b.Property<string>("Title")
@@ -1037,6 +1313,13 @@ namespace Chronicles.Api.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("related");
 
                     b.Property<string>("Label")
                         .IsRequired()
@@ -1090,6 +1373,15 @@ namespace Chronicles.Api.Migrations
                         .HasFilter("\"ProcessedAt\" IS NULL");
 
                     b.ToTable("integration_outbox", (string)null);
+                });
+
+            modelBuilder.Entity("Chronicles.Api.Models.AccountClosure", b =>
+                {
+                    b.HasOne("Chronicles.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Chronicles.Api.Models.Campaign", b =>
@@ -1165,8 +1457,7 @@ namespace Chronicles.Api.Migrations
                     b.HasOne("Chronicles.Api.Models.Campaign", "Campaign")
                         .WithMany()
                         .HasForeignKey("CampaignId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("Chronicles.Api.Models.User", "Owner")
                         .WithMany()
@@ -1178,6 +1469,11 @@ namespace Chronicles.Api.Migrations
                         .WithMany()
                         .HasForeignKey("SystemVersionId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Chronicles.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("TransferRecipientId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Campaign");
 
@@ -1214,6 +1510,36 @@ namespace Chronicles.Api.Migrations
                     b.Navigation("Character");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Chronicles.Api.Models.CharacterGrant", b =>
+                {
+                    b.HasOne("Chronicles.Api.Models.Character", "Character")
+                        .WithMany("Grants")
+                        .HasForeignKey("CharacterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Chronicles.Api.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Character");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Chronicles.Api.Models.CharacterImage", b =>
+                {
+                    b.HasOne("Chronicles.Api.Models.Character", "Character")
+                        .WithMany("Images")
+                        .HasForeignKey("CharacterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Character");
                 });
 
             modelBuilder.Entity("Chronicles.Api.Models.CharacterInventoryItem", b =>
@@ -1276,13 +1602,21 @@ namespace Chronicles.Api.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Chronicles.Api.Models.DetachedCharacterNote", b =>
+                {
+                    b.HasOne("Chronicles.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Chronicles.Api.Models.DiceRoll", b =>
                 {
                     b.HasOne("Chronicles.Api.Models.Campaign", "Campaign")
                         .WithMany()
                         .HasForeignKey("CampaignId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("Chronicles.Api.Models.User", "User")
                         .WithMany()
@@ -1331,6 +1665,39 @@ namespace Chronicles.Api.Migrations
                     b.Navigation("Npc");
                 });
 
+            modelBuilder.Entity("Chronicles.Api.Models.HomebrewRelease", b =>
+                {
+                    b.HasOne("Chronicles.Api.Models.User", "Author")
+                        .WithMany()
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+                });
+
+            modelBuilder.Entity("Chronicles.Api.Models.HomebrewReport", b =>
+                {
+                    b.HasOne("Chronicles.Api.Models.HomebrewRelease", "Release")
+                        .WithMany()
+                        .HasForeignKey("ReleaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Chronicles.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReporterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Chronicles.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("ResolvedById")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Release");
+                });
+
             modelBuilder.Entity("Chronicles.Api.Models.NarrativeEntry", b =>
                 {
                     b.HasOne("Chronicles.Api.Models.User", "Author")
@@ -1348,6 +1715,25 @@ namespace Chronicles.Api.Migrations
                     b.Navigation("Author");
 
                     b.Navigation("Campaign");
+                });
+
+            modelBuilder.Entity("Chronicles.Api.Models.NarrativeLink", b =>
+                {
+                    b.HasOne("Chronicles.Api.Models.NarrativeEntry", "First")
+                        .WithMany()
+                        .HasForeignKey("FirstId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Chronicles.Api.Models.NarrativeEntry", "Second")
+                        .WithMany()
+                        .HasForeignKey("SecondId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("First");
+
+                    b.Navigation("Second");
                 });
 
             modelBuilder.Entity("Chronicles.Api.Models.Npc", b =>
@@ -1456,6 +1842,13 @@ namespace Chronicles.Api.Migrations
             modelBuilder.Entity("Chronicles.Api.Models.Campaign", b =>
                 {
                     b.Navigation("Memberships");
+                });
+
+            modelBuilder.Entity("Chronicles.Api.Models.Character", b =>
+                {
+                    b.Navigation("Grants");
+
+                    b.Navigation("Images");
                 });
 
             modelBuilder.Entity("Chronicles.Api.Models.Encounter", b =>

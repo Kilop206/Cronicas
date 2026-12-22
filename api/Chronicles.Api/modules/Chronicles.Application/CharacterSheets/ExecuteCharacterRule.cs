@@ -8,7 +8,7 @@ public sealed class ExecuteCharacterRule(ICharacterRuleStore store, RpgPluginReg
     {
         var current = await store.Load(id, actorId, ct);
         if (current is null) return new(Failure: RuleFailure.NotFound);
-        if (!CharacterAccessPolicy.CanEdit(current.OwnerId, actorId, current.Role))
+        if (!CharacterAccessPolicy.CanManage(current.OwnerId, actorId, current.Role))
             return new(Failure: RuleFailure.Forbidden, Message: "Você não pode alterar este personagem.");
         if (current.State.Version != expectedVersion)
             return new(Failure: RuleFailure.Conflict, Message: "A ficha mudou. Atualize antes de aplicar uma regra.");
@@ -18,10 +18,14 @@ public sealed class ExecuteCharacterRule(ICharacterRuleStore store, RpgPluginReg
             return new(Failure: RuleFailure.Forbidden, Message: "Esta ação exige permissão de mestre.");
         if (current.System is null) return Invalid("A campanha não tem sistema associado.");
         var engine = plugins.RulesFor(current.System);
-        if (engine is null) return Invalid("Atualize o modelo para usar as ações desta edição.");
+        var custom = command.Action == "declarative-effect";
+        var effect = custom ? current.System.CustomEffects?.FirstOrDefault(item => item.Id == command.Option) : null;
+        if (custom && effect is null) return Invalid("Efeito indisponível nesta versão da ficha.");
+        if (effect?.MasterOnly == true && !master) return new(Failure: RuleFailure.Forbidden, Message: "Este efeito exige permissão de mestre.");
+        if (!custom && engine is null) return Invalid("Atualize o modelo para usar as ações desta edição.");
         try
         {
-            var result = engine.Execute(current.System, current.State, command, random.Draw);
+            var result = effect is null ? engine!.Execute(current.System, current.State, command, random.Draw) : DeclarativeEffects.Apply(effect, current.State, master);
             var errors = CharacterSheetValidation.Validate(result.Character) ??
                 CharacterSheetValidation.ValidateFields(current.System, result.Character.Fields, current.State.Fields,
                     master, ruleExecution: true, ruleValidator: engine);

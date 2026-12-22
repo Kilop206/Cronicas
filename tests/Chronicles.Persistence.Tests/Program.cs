@@ -27,6 +27,9 @@ var settings = new NpgsqlConnectionStringBuilder(configured) { Database = databa
 AppDbContext Context() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(settings.ConnectionString).Options);
 const string previousMigration = "20261104120000_NpcThreatSheets";
 const string outboxMigration = "20261104172257_IntegrationOutbox";
+const string systemVersionsMigration = "20261109121911_CharacterSystemVersions";
+const string personalWorkspace = "20261221192227_PersonalWorkspace";
+const string characterSharing = "20261221201405_CharacterSharing";
 try
 {
     await using var db = Context();
@@ -38,9 +41,27 @@ try
     Check((await db.Database.GetAppliedMigrationsAsync()).Last() == previousMigration, "Production guard never applies schema changes.");
     var sentinel = Guid.NewGuid();
     await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO users (\"Id\",\"Email\",\"PasswordHash\",\"DisplayName\",\"CreatedAt\",\"Accent\") VALUES ({sentinel},'migration@example.test','fixture','Migration sentinel',now(),'gold')");
-    await db.Database.MigrateAsync();
+    await migrator.MigrateAsync(personalWorkspace);
+    var legacyCampaign = Guid.NewGuid();
+    var legacyCharacter = Guid.NewGuid();
+    const string legacyFields = "{\"nex\": 25}";
+    await db.Database.ExecuteSqlInterpolatedAsync($"""
+        INSERT INTO campaigns ("Id", "Name", "Description", "Status", "AccentColor", "OwnerId", "CreatedAt", "UpdatedAt")
+        VALUES ({legacyCampaign}, 'Campanha antes da publicação', '', 'active', '#b39a69', {sentinel}, now(), now());
+        INSERT INTO characters ("Id", "Name", "CampaignId", "OwnerId", "Health", "MaxHealth", "Sanity", "MaxSanity", "Mana", "MaxMana", "FieldsJson", "Version", "UpdatedAt")
+        VALUES ({legacyCharacter}, 'Ficha antes do compartilhamento', {legacyCampaign}, {sentinel}, 7, 10, 3, 8, 5, 9, CAST({legacyFields} AS jsonb), 2, now());
+        """);
+    var releaseMigrations = db.Database.GetMigrations().Last();
+    var sharingSql = migrator.GenerateScript(personalWorkspace, characterSharing, MigrationsSqlGenerationOptions.Idempotent);
+    var communitySql = migrator.GenerateScript(characterSharing, releaseMigrations, MigrationsSqlGenerationOptions.Idempotent);
+    await db.Database.ExecuteSqlRawAsync(sharingSql);
+    await db.Database.ExecuteSqlRawAsync(communitySql);
     await DatabaseStartup.EnsureReady(db, false);
     Check(await db.Users.AnyAsync(u => u.Id == sentinel), "Upgrade preserves existing users.");
+    var upgraded = await db.Characters.AsNoTracking().SingleAsync(c => c.Id == legacyCharacter);
+    Check(upgraded.CampaignId == legacyCampaign && upgraded.OwnerId == sentinel && upgraded.Health == 7 && upgraded.Version == 2 &&
+        !upgraded.Published && upgraded.ArchivedAt is null && JsonDocument.Parse(upgraded.FieldsJson).RootElement.GetProperty("nex").GetInt32() == 25,
+        "Idempotent SQL preserves legacy campaign character data and introduces private, active defaults.");
     Check(!(await db.Database.GetPendingMigrationsAsync()).Any(), "All migrations applied.");
     var latest = (await db.Database.GetAppliedMigrationsAsync()).Last();
     var sql = migrator.GenerateScript(previousMigration, latest, MigrationsSqlGenerationOptions.Idempotent);
@@ -56,8 +77,10 @@ try
     var output = Path.Combine(root!.FullName, "docs/architecture/releases"); Directory.CreateDirectory(output);
     await File.WriteAllTextAsync(Path.Combine(output, "integration-outbox-up.sql"), migrator.GenerateScript(previousMigration, outboxMigration, MigrationsSqlGenerationOptions.Idempotent).TrimEnd() + "\n");
     await File.WriteAllTextAsync(Path.Combine(output, "integration-outbox-down.sql"), migrator.GenerateScript(outboxMigration, previousMigration).TrimEnd() + "\n");
-    await File.WriteAllTextAsync(Path.Combine(output, "character-system-versions-up.sql"), migrator.GenerateScript(outboxMigration, latest, MigrationsSqlGenerationOptions.Idempotent).TrimEnd() + "\n");
-    await File.WriteAllTextAsync(Path.Combine(output, "character-system-versions-down.sql"), migrator.GenerateScript(latest, outboxMigration).TrimEnd() + "\n");
+    await File.WriteAllTextAsync(Path.Combine(output, "character-system-versions-up.sql"), migrator.GenerateScript(outboxMigration, systemVersionsMigration, MigrationsSqlGenerationOptions.Idempotent).TrimEnd() + "\n");
+    await File.WriteAllTextAsync(Path.Combine(output, "character-system-versions-down.sql"), migrator.GenerateScript(systemVersionsMigration, outboxMigration).TrimEnd() + "\n");
+    await File.WriteAllTextAsync(Path.Combine(output, "character-sharing-up.sql"), sharingSql.TrimEnd() + "\n");
+    await File.WriteAllTextAsync(Path.Combine(output, "community-and-privacy-up.sql"), communitySql.TrimEnd() + "\n");
 
     var user = new User { Email = "owner@example.test", PasswordHash = "fixture", DisplayName = "Owner" };
     var system = new RpgSystem { OwnerId = user.Id, Name = "Renamed campaign system", SchemaJson = JsonSerializer.Serialize(new SystemDefinition([

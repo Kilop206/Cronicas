@@ -8,9 +8,8 @@ namespace Chronicles.Infrastructure.Characters;
 internal static class CharacterAssetPersistence
 {
     internal static Task<CharacterAssetAccess?> LoadAccess(AppDbContext db, Guid character, Guid actor, CancellationToken ct) =>
-        db.Characters.AsNoTracking().Where(c => c.Id == character && c.Campaign.Memberships.Any(m => m.UserId == actor))
-            .Select(c => new CharacterAssetAccess(c.Id, c.CampaignId, c.OwnerId,
-                c.Campaign.Memberships.Where(m => m.UserId == actor).Select(m => m.Role).First())).SingleOrDefaultAsync(ct);
+        CharacterSheetPersistence.Access(db, actor).AsNoTracking().Where(x => x.Character.Id == character)
+            .Select(x => new CharacterAssetAccess(x.Character.Id, x.Character.CampaignId, x.Character.OwnerId, x.Role)).SingleOrDefaultAsync(ct);
 
     internal static async Task<CharacterAssetResult<T>> Write<T>(AppDbContext db, CharacterAssetAccess before, Guid actor,
         string denied, string changed, Func<Task<CharacterAssetResult<T>>> mutate, CancellationToken ct,
@@ -20,8 +19,9 @@ internal static class CharacterAssetPersistence
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, ct);
         try
         {
-            await db.CampaignMemberships.FromSqlInterpolated($"SELECT * FROM campaign_memberships WHERE \"CampaignId\" = {before.CampaignId} AND \"UserId\" = {actor} FOR SHARE")
-                .AsNoTracking().ToListAsync(ct);
+            if (before.CampaignId is { } campaignId)
+                await db.CampaignMemberships.FromSqlInterpolated($"SELECT * FROM campaign_memberships WHERE \"CampaignId\" = {campaignId} AND \"UserId\" = {actor} FOR SHARE")
+                    .AsNoTracking().ToListAsync(ct);
             await db.Characters.FromSqlInterpolated($"SELECT * FROM characters WHERE \"Id\" = {before.CharacterId} FOR UPDATE")
                 .AsNoTracking().ToListAsync(ct);
             var fresh = await LoadAccess(db, before.CharacterId, actor, ct);

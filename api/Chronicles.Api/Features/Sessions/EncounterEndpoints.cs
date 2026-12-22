@@ -43,15 +43,22 @@ public static class EncounterEndpoints
         api.MapPatch("/encounters/{id:guid}/status", async Task<IResult> (Guid id, StatusInput input, HttpContext http, AppDbContext db) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
-            var encounter = await Load(db, id); if (encounter is null) return Results.NotFound();
-            var role = await Role(db, encounter.CampaignId, userId); if (role is null) return Results.NotFound();
-            if (!Master(role)) return Results.Problem("Apenas mestres controlam encontros.", statusCode: 403);
             if (input.Status is not ("planning" or "active" or "completed")) return Results.ValidationProblem(new Dictionary<string, string[]> { ["status"] = ["Status inválido."] });
+            var ct = http.RequestAborted;
+            var campaignId = await db.Encounters.Where(x => x.Id == id).Select(x => (Guid?)x.CampaignId).SingleOrDefaultAsync(ct);
+            if (campaignId is null) return Results.NotFound();
+            var role = await Role(db, campaignId.Value, userId); if (role is null) return Results.NotFound();
+            if (!Master(role)) return Results.Problem("Apenas mestres controlam encontros.", statusCode: 403);
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await db.Campaigns.FromSqlInterpolated($"SELECT * FROM campaigns WHERE \"Id\" = {campaignId.Value} FOR UPDATE").AsNoTracking().ToListAsync(ct);
+            var encounter = await Load(db, id); if (encounter is null) return Results.NotFound();
             if (input.Status == "active" && await db.Encounters.AnyAsync(x => x.CampaignId == encounter.CampaignId && x.Id != id && x.Status == "active"))
                 return Results.Conflict(new { message = "Já existe um encontro ativo nesta campanha." });
             encounter.Status = input.Status; encounter.UpdatedAt = DateTime.UtcNow;
             if (input.Status == "active" && encounter.Round < 1) encounter.Round = 1;
-            await db.SaveChangesAsync(); return Results.NoContent();
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return Results.NoContent();
         });
 
         api.MapPost("/encounters/{id:guid}/participants", async Task<IResult> (Guid id, AddParticipantInput input, HttpContext http, AppDbContext db) =>
@@ -65,7 +72,7 @@ public static class EncounterEndpoints
             if ((input.CharacterId is null) == (input.NpcId is null))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["actor"] = ["Selecione um personagem ou NPC."] });
             Character? character = input.CharacterId is { } characterId
-                ? await db.Characters.AsNoTracking().SingleOrDefaultAsync(x => x.Id == characterId && x.CampaignId == encounter.CampaignId) : null;
+                ? await db.Characters.AsNoTracking().SingleOrDefaultAsync(x => x.Id == characterId && x.CampaignId == encounter.CampaignId && x.ArchivedAt == null) : null;
             Npc? npc = input.NpcId is { } npcId
                 ? await db.Npcs.AsNoTracking().SingleOrDefaultAsync(x => x.Id == npcId && x.CampaignId == encounter.CampaignId) : null;
             if (character is null && npc is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["actor"] = ["Participante indisponível."] });
@@ -130,7 +137,7 @@ public static class EncounterEndpoints
             await db.SaveChangesAsync(); return Results.NoContent();
         });
 
-        api.MapPost("/encounters/{id:guid}/advance", async Task<IResult> (Guid id, HttpContext http, AppDbContext db) =>
+        api.MapPost("/encounters/{id:guid}/advance", async Task<IResult> (Guid id, int? round, int? turn, HttpContext http, AppDbContext db) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
             await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
@@ -139,6 +146,8 @@ public static class EncounterEndpoints
             var role = await Role(db, encounter.CampaignId, userId); if (role is null) return Results.NotFound();
             if (!Master(role)) return Results.Problem("Apenas mestres controlam turnos.", statusCode: 403);
             if (encounter.Status != "active" || encounter.Participants.Count == 0) return Results.Conflict(new { message = "Ative o encontro e adicione participantes." });
+            if (round.HasValue && round != encounter.Round || turn.HasValue && turn != encounter.TurnIndex)
+                return Results.Conflict(new { message = "O turno já mudou. Atualize o encontro antes de avançar." });
             encounter.TurnIndex++;
             if (encounter.TurnIndex >= encounter.Participants.Count) { encounter.TurnIndex = 0; encounter.Round++; }
             encounter.UpdatedAt = DateTime.UtcNow;

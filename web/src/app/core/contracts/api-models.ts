@@ -4,11 +4,11 @@ export interface AccountSession { id: string; createdAt: string; expiresAt: stri
 export interface Campaign { id: string; name: string; description: string; status: string; accentColor: string; role: string; updatedAt: string; systemId: string | null; worldId: string | null; }
 export interface Dashboard { totalCampaigns: number; activeCampaigns: number; recentCampaigns: Campaign[]; favoriteCharacters: FavoriteCharacter[]; upcomingSessions: UpcomingSession[]; }
 export interface UpcomingSession { id: string; campaignId: string; title: string; eventAt: string; campaignName: string; }
-export interface FavoriteCharacter { characterId: string; name: string; portraitUrl: string | null; campaignId: string; campaignName: string; health: number; maxHealth: number; }
+export interface FavoriteCharacter { characterId: string; name: string; portraitUrl: string | null; campaignId: string | null; campaignName: string | null; health: number; maxHealth: number; }
 export interface Page<T> { items: T[]; total: number; page: number; }
 export type SheetCellValue = string | number | boolean;
 export type SheetFieldValue = SheetCellValue | string[] | Record<string, SheetCellValue>[];
-export interface Character { id: string; campaignId: string; ownerId: string; canEdit: boolean; name: string; portraitUrl: string | null; backgroundUrl: string | null; health: number; maxHealth: number; sanity: number; maxSanity: number; mana: number; maxMana: number; fields: Record<string, SheetFieldValue>; version: number; updatedAt: string; systemVersionId?: string | null; }
+export interface Character { id: string; campaignId: string | null; ownerId: string; canEdit: boolean; name: string; portraitUrl: string | null; backgroundUrl: string | null; health: number; maxHealth: number; sanity: number; maxSanity: number; mana: number; maxMana: number; fields: Record<string, SheetFieldValue>; version: number; updatedAt: string; systemVersionId?: string | null; archivedAt?: string | null; canManage?: boolean; }
 export type CharacterInput = Pick<Character, 'name' | 'portraitUrl' | 'backgroundUrl' | 'health' | 'maxHealth' | 'sanity' | 'maxSanity' | 'mana' | 'maxMana' | 'fields' | 'version'>;
 export interface OverlayResource { label: string; current: number; max: number; }
 export interface OverlayIndicator { label: string; value: string; }
@@ -36,12 +36,13 @@ export interface CthulhuOccupationSlot { id: string; label: string; skills?: str
 export interface CthulhuOccupation { id: string; name: string; points: string; creditMin: number; creditMax: number; slots: CthulhuOccupationSlot[]; }
 export interface CthulhuOccupationDefinition { skills: { key: string; formula: string }[]; occupations: CthulhuOccupation[]; skillCap?: number | null; personalCredit?: boolean; }
 export interface NpcTemplate { id: string; name: string; appearance: string; personality: string; motivation: string; relationships: string; location: string; status: Npc['status']; visibility: Npc['visibility']; health: number; maxHealth: number; sheet?:import('../models/paranormal-threat').ParanormalThreatSheet|null; }
-export interface RpgSystem { id: string; ownerId: string | null; name: string; description: string; fields: SystemField[]; layout: SheetLayout | null; templateId: string | null; templateVersion: number; rulesetVersion: string | null; rendererMode: 'specialized' | 'layout' | null; revision: number; revisions: SystemRevision[]; npcTemplates: NpcTemplate[]; cthulhuOccupations?: CthulhuOccupationDefinition | null; createdAt: string; updatedAt: string; }
+export interface DeclarativeEffect { id: string; label: string; resource: 'health' | 'sanity' | 'mana'; delta: number; masterOnly?: boolean; when?: { field: string; comparison: 'atLeast' | 'atMost' | 'equal'; value: number } | null; }
+export interface RpgSystem { customEffects?: DeclarativeEffect[] | null; id: string; ownerId: string | null; name: string; description: string; fields: SystemField[]; layout: SheetLayout | null; templateId: string | null; templateVersion: number; rulesetVersion: string | null; rendererMode: 'specialized' | 'layout' | null; revision: number; revisions: SystemRevision[]; npcTemplates: NpcTemplate[]; cthulhuOccupations?: CthulhuOccupationDefinition | null; createdAt: string; updatedAt: string; }
 export interface CampaignMember { userId: string; displayName: string; role: string; joinedAt: string; }
 export interface World { id: string; ownerId: string; name: string; description: string; createdAt: string; updatedAt: string; }
-export interface WorldDetail extends World { campaigns: { campaignId: string; name: string; role: string }[]; }
+export interface WorldDetail extends World { campaigns: { campaignId: string; name: string; role: string; era?: string | null }[]; }
 export interface WorldArticle { id: string; worldId: string; authorId: string; title: string; body: string; category: string; visibility: 'campaign' | 'private' | 'gm'; revision: number; createdAt: string; updatedAt: string; }
-export interface WorldArticleLink { id: string; label: string; direction: 'incoming' | 'outgoing'; article: Pick<WorldArticle, 'id' | 'title' | 'category' | 'visibility'>; }
+export interface WorldArticleLink { id: string; label: string; kind?: string; direction: 'incoming' | 'outgoing'; article: Pick<WorldArticle, 'id' | 'title' | 'category' | 'visibility'>; }
 export interface ChatMessage { id: string; campaignId: string; userId: string; userName: string; body: string; kind: 'chat' | 'announcement'; createdAt: string; }
 export interface EncounterParticipant { id: string; characterId: string | null; npcId: string | null; name: string; initiative: number; health: number; maxHealth: number; conditions: string; npcSheet?:boolean; }
 export interface Encounter { id: string; campaignId: string; title: string; status: 'planning' | 'active' | 'completed'; round: number; turnIndex: number; createdAt: string; updatedAt: string; participants: EncounterParticipant[]; }
@@ -49,19 +50,43 @@ export type EncounterSummary = Omit<Encounter, 'participants' | 'createdAt'>;
 export type WorldArticleInput = Pick<WorldArticle, 'title' | 'body' | 'category' | 'visibility' | 'revision'>;
 export interface InvitePreview { campaignId: string; campaignName: string; role: string; expiresAt: string; }
 export interface CampaignInvite { id: string; role: string; createdAt: string; expiresAt: string; }
-export type NarrativeKind = 'sessions' | 'documents' | 'wiki';
+export type NarrativeKind = 'sessions' | 'documents' | 'wiki' | 'journal' | 'timeline' | 'quests';
+export interface SheetManagement {
+  version: number; archivedAt: string | null; personal: boolean; published: boolean; biography: string; transferPending: boolean;
+  grants: { userId: string; displayName: string; role: 'reader' | 'editor' }[];
+}
+export interface SheetManagementInput {
+  action: string; version: number; mode?: string; email?: string; target?: string; biography?: string; confirmation?: string;
+}
+export interface SheetTransfer { id: string; name: string; version: number; owner: string; }
+export interface AccountClosure {
+  available: boolean; pending: { id: string; requestedAt: string; policyVersion: string } | null;
+  policy: { version: string; controller: string; contact: string; retention: string; campaigns: 'archive' | 'block'; community: 'withdraw' | 'keep' } | null;
+}
+export interface HomebrewRelease { id: string; name: string; description: string; version: string; compatibility: string; visibility: string; publishedAt: string; author: string; }
+export interface HomebrewDetails extends HomebrewRelease {
+  notes: string; owner: boolean; canCopy: boolean; moderated: boolean; unavailableDependencies: number;
+  dependencies: { id: string; name: string; version: string }[];
+}
+export interface HomebrewReport { id: string; releaseId: string; name: string; version: string; reason: string; createdAt: string; }
+export interface HomebrewInput { version: string; notes: string; visibility: 'public' | 'link'; allowCopy: boolean; declaredRights: boolean; compatibility: string; dependencies: string[]; }
+export interface PublicSheet { name: string; biography: string; portraitUrl: string | null; hasPortrait: boolean; hasToken: boolean; health: number; maxHealth: number; sanity: number; maxSanity: number; mana: number; maxMana: number; }
+export interface NarrativeReference { id: string; kind: NarrativeKind; title: string; }
 export interface NarrativeEntry { id: string; campaignId: string; authorId: string; kind: NarrativeKind; title: string; body: string; category: string; visibility: 'campaign' | 'private' | 'gm'; eventAt: string | null; revealedAt: string | null; createdAt: string; updatedAt: string; revision: number; }
 export type NarrativeInput = Pick<NarrativeEntry, 'title' | 'body' | 'category' | 'visibility' | 'eventAt' | 'revision'>;
-export interface DiceRoll { id: string; campaignId: string; userId: string; userName: string; expression: string; rolls: number[]; keptIndexes: number[]; modifier: number; total: number; visibility: 'campaign' | 'private' | 'gm'; createdAt: string; }
+export interface DiceRoll { id: string; campaignId: string | null; userId: string; userName: string; expression: string; rolls: number[]; keptIndexes: number[]; modifier: number; total: number; visibility: 'campaign' | 'private' | 'gm'; createdAt: string; }
 export interface DamagePart { type: string; amount: number; magical: boolean; silvered: boolean; adamantine: boolean; }
 export interface DamageEvent { parts: DamagePart[]; critical: boolean; attack: boolean; }
 export interface WeaponContext { reckless: boolean; outsideTurn: boolean; brutalDie: number; }
 export interface DamageResolution { raw: number; total: number; groups: {type: string; raw: number; applied: number; immune: boolean; resistant: boolean; vulnerable: boolean; sources: string[]}[]; }
 export interface SearchResults {
   campaigns: { id: string; name: string; status: string; updatedAt: string }[];
-  characters: { id: string; name: string; campaignId: string; campaignName: string; updatedAt: string }[];
+  characters: { id: string; name: string; campaignId: string | null; campaignName: string | null; updatedAt: string }[];
   npcs: { id: string; name: string; campaignId: string; campaignName: string; updatedAt: string }[];
   worlds: { id: string; name: string; updatedAt: string }[];
   articles: { id: string; worldId: string; title: string; category: string; worldName: string; updatedAt: string }[];
   entries: { id: string; campaignId: string; kind: NarrativeKind; title: string; category: string; campaignName: string; updatedAt: string }[];
+  systems?: { id: string; name: string; updatedAt: string }[];
+  items?: { id: string; name: string; characterId: string; characterName: string }[];
+  abilities?: { id: string; name: string; characterId: string; characterName: string }[];
 }

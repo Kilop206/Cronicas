@@ -11,7 +11,7 @@ public sealed class EfCharacterInventoryStore(AppDbContext db) : ICharacterInven
     private const string Denied = "Você não pode editar este inventário.";
     public Task<CharacterAssetAccess?> LoadAccess(Guid character, Guid actor, CancellationToken ct) => CharacterAssetPersistence.LoadAccess(db, character, actor, ct);
     private IQueryable<CharacterInventoryItem> Visible(Guid character, Guid actor) => db.CharacterInventoryItems.AsNoTracking()
-        .Where(i => i.CharacterId == character && i.Character.Campaign.Memberships.Any(m => m.UserId == actor));
+        .Where(i => i.CharacterId == character && CharacterSheetPersistence.Readable(db, actor).Any(c => c.Id == i.CharacterId));
 
     public async Task<InventoryItemDocument[]?> List(Guid character, Guid actor, CancellationToken ct)
     {

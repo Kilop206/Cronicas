@@ -46,7 +46,7 @@ export function numericColumnOptions(fields: SystemField[]): ColumnOptions {
 export class SheetCollectionFieldComponent {
   @Input({ required: true }) field!: SystemField;
   @Input({ required: true }) draft!: CharacterInput;
-  @Input() campaignId = '';
+  @Input() campaignId: string | null = null;
   @Input() mode: 'read' | 'edit' | 'print' = 'read';
   @Input() columnOptions: ColumnOptions = {};
   @Input() rowDefaults: SheetRow = {};

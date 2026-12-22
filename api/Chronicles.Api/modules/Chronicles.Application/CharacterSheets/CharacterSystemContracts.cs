@@ -6,7 +6,7 @@ public sealed record CharacterSystemRevisionSummary(int Revision, DateTime Saved
 public sealed record CharacterSystemDocument(Guid Id, Guid? OwnerId, string Name, string Description, SystemField[] Fields,
     SheetLayout? Layout, string? TemplateId, int TemplateVersion, string? RulesetVersion, string? RendererMode, int Revision,
     CharacterSystemRevisionSummary[] Revisions, NpcTemplate[] NpcTemplates, CthulhuOccupationDefinition? CthulhuOccupations,
-    DateTime CreatedAt, DateTime UpdatedAt, Guid? SystemVersionId);
+    DateTime CreatedAt, DateTime UpdatedAt, Guid? SystemVersionId, DeclarativeEffect[]? CustomEffects = null);
 public sealed record CharacterSystemRead(bool Accessible, CharacterSystemDocument? System);
 
 public interface ICharacterSystemStore : ICharacterSheetReader

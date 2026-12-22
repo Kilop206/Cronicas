@@ -5,7 +5,7 @@ import { Component, HostListener, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
-import { ApiService, CthulhuOccupationDefinition, NpcTemplate, RpgSystem, SheetLayout, SystemField, SystemRevision, apiError } from '../../api';
+import { ApiService, CthulhuOccupationDefinition, DeclarativeEffect, NpcTemplate, RpgSystem, SheetLayout, SystemField, SystemRevision, apiError } from '../../api';
 import { SheetLayoutDesignerComponent, SheetLayoutPreviewComponent } from '../sheets/editor/sheet-layout-designer.component';
 import { SHEET_TEMPLATES } from '../../system-templates';
 import { canAssociateTemplate } from '../sheets/rendering/sheet-renderer-registry';
@@ -33,7 +33,7 @@ function layoutFromFields(fields: SystemField[]): SheetLayout {
 }
 
 @Component({ standalone: true, imports: [CommonModule, RouterLink], template: `
-  <main class="page"><div class="page-heading"><div><span class="overline">REGRAS DO ARQUIVO</span><h1>Seus sistemas</h1><p>Crie fichas livres ou componha páginas, campos e recursos para a sua mesa.</p></div><a routerLink="/systems/new" class="button">Criar sistema</a></div>
+  <main class="page"><div class="page-heading"><div><span class="overline">REGRAS DO ARQUIVO</span><h1>Seus sistemas</h1><p>Crie fichas livres ou componha páginas, campos e recursos para a sua mesa.</p></div><div class="form-actions"><a routerLink="/homebrews" class="button secondary">Homebrews comunitários</a><a routerLink="/systems/new" class="button">Criar sistema</a></div></div>
     <section class="template-catalog"><div class="section-heading"><div><span class="overline">PONTOS DE PARTIDA</span><h2>Modelos prontos para editar</h2><p>Escolha um sistema, ajuste os campos e salve sua própria versão. Modelos não oficiais com visual do Crônicas.</p></div></div>
       <div class="system-grid"><a *ngFor="let template of templates" [routerLink]="['/systems', 'new']" [queryParams]="{ preset: template.id }" class="system-card"><span class="overline">MODELO NÃO OFICIAL</span><h2>{{ template.name }}</h2><p>{{ template.summary }}</p><small>{{ template.fields.length }} campos · usar modelo →</small></a></div>
     </section>
@@ -93,6 +93,25 @@ export class SystemsPage implements OnInit {
         <details *ngIf="!readonly()" class="layout-json"><summary>Modelos de NPCs e ameaças · {{ npcTemplates.length }}</summary><p>O mestre pode preencher um NPC a partir destes modelos. Modelos narrativos são compartilhados; fichas de ameaças e Enigmas ficam reservados aos mestres.</p><button type="button" class="button button-small secondary" [disabled]="npcTemplates.length >= 12" (click)="addNpcTemplate()">Adicionar modelo de NPC</button>
           <div *ngFor="let npc of npcTemplates; let n=index" class="editor-panel"><label>Nome do modelo<input [name]="'npcName' + n" [(ngModel)]="npc.name" required minlength="2" maxlength="80"></label><label>Aparência<textarea [name]="'npcAppearance' + n" [(ngModel)]="npc.appearance" maxlength="2000" rows="2"></textarea></label><label>Personalidade<textarea [name]="'npcPersonality' + n" [(ngModel)]="npc.personality" maxlength="2000" rows="2"></textarea></label><label>Motivação<textarea [name]="'npcMotivation' + n" [(ngModel)]="npc.motivation" maxlength="2000" rows="2"></textarea></label><label>Relações<textarea [name]="'npcRelations' + n" [(ngModel)]="npc.relationships" maxlength="2000" rows="2"></textarea></label><label>Localização<input [name]="'npcLocation' + n" [(ngModel)]="npc.location" maxlength="160"></label><div class="resource-fields"><label>Vida inicial<input type="number" [name]="'npcHealth' + n" [(ngModel)]="npc.health" min="0" [max]="npc.maxHealth"></label><label>Vida máxima<input type="number" [name]="'npcMaxHealth' + n" [(ngModel)]="npc.maxHealth" min="1" max="9999"></label></div><label>Visibilidade<select [name]="'npcVisibility' + n" [(ngModel)]="npc.visibility"><option value="gm">Somente mestres</option><option value="campaign">Campanha</option></select></label><button *ngIf="!npc.sheet && templateId==='ordem_paranormal' && rulesetVersion==='1.3'" type="button" class="text-link" (click)="addThreatToTemplate(npc)">Adicionar ficha de ameaça</button><app-paranormal-threat-editor *ngIf="npc.sheet as sheet" [sheet]="sheet" (changed)="saved.set(false)" /><button type="button" class="text-link danger" (click)="removeNpcTemplate(n)">Remover modelo</button></div>
         </details>
+        <details class="layout-json">
+          <summary>Efeitos mecânicos · {{ customEffects.length }}</summary>
+          <p>Defina alterações de recursos acionadas pela ficha. Uma condição pode comparar um recurso ou campo numérico.</p>
+          <button *ngIf="!readonly()" type="button" class="button button-small secondary" [disabled]="customEffects.length >= 32" (click)="addEffect()">Adicionar efeito</button>
+          <fieldset *ngFor="let effect of customEffects; let e=index" class="system-field-editor" [disabled]="readonly()">
+            <legend>{{ effect.label || 'Efeito' }}</legend>
+            <label>Nome<input [name]="'effectName' + e" [(ngModel)]="effect.label" required minlength="2" maxlength="80"></label>
+            <label>Recurso<select [name]="'effectResource' + e" [(ngModel)]="effect.resource"><option value="health">Vida</option><option value="sanity">Sanidade</option><option value="mana">Energia ou recurso</option></select></label>
+            <label>Alteração<input type="number" [name]="'effectDelta' + e" [(ngModel)]="effect.delta" min="-9999" max="9999" required></label>
+            <label><input type="checkbox" [name]="'effectMaster' + e" [(ngModel)]="effect.masterOnly"> Apenas mestres</label>
+            <label><input type="checkbox" [name]="'effectCondition' + e" [ngModel]="!!effect.when" (ngModelChange)="effect.when = $event ? { field: 'health', comparison: 'atLeast', value: 1 } : null"> Exigir condição</label>
+            <ng-container *ngIf="effect.when as condition">
+              <label>Campo<select [name]="'effectField' + e" [(ngModel)]="condition.field"><option value="health">Vida</option><option value="sanity">Sanidade</option><option value="mana">Energia ou recurso</option><option *ngFor="let field of conditionFields()" [value]="field.key">{{ field.label }}</option></select></label>
+              <label>Comparação<select [name]="'effectComparison' + e" [(ngModel)]="condition.comparison"><option value="atLeast">Maior ou igual</option><option value="atMost">Menor ou igual</option><option value="equal">Igual</option></select></label>
+              <label>Valor<input [name]="'effectValue' + e" [(ngModel)]="condition.value" type="number" min="-999999" max="999999" required></label>
+            </ng-container>
+            <button *ngIf="!readonly()" type="button" class="text-link danger" (click)="customEffects.splice(e, 1)">Remover efeito</button>
+          </fieldset>
+        </details>
         <p *ngIf="readonly()" class="room-note">Você pode consultar este sistema porque participa de uma campanha que o usa.</p>
         <div *ngIf="!readonly()" class="form-actions"><button type="button" class="button button-small secondary" (click)="exportTemplate()">Exportar modelo JSON</button><label class="button button-small secondary" style="cursor:pointer">Importar modelo JSON<input type="file" accept="application/json,.json" (change)="importTemplate($event)" hidden></label></div>
         <details *ngIf="!isNew && revisions.length" class="layout-json"><summary>Histórico do modelo · revisão {{ revision }}</summary><div *ngFor="let item of revisions" class="sheet-read-row"><span>Revisão {{ item.revision }} · {{ item.name }} · {{ item.savedAt | date:'short' }}</span><button type="button" class="button button-small secondary" [disabled]="busy() || readonly()" (click)="restoreRevision(item.revision)">Restaurar</button></div></details>
@@ -131,7 +150,7 @@ export class SystemsPage implements OnInit {
   `] })
 export class SystemEditorPage implements OnInit {
   private baseline: string | undefined; private departing = false;
-  private editorState() { return JSON.stringify({ name: this.name, description: this.description, mode: this.mode, fields: this.fields, layout: this.layout, templateId: this.templateId, templateVersion: this.templateVersion, rulesetVersion: this.rulesetVersion, rendererMode: this.rendererMode, npcTemplates: this.npcTemplates, cthulhuOccupations: this.cthulhuOccupations, fieldRenames: this.fieldRenames }); }
+  private editorState() { return JSON.stringify({ name: this.name, description: this.description, mode: this.mode, fields: this.fields, layout: this.layout, templateId: this.templateId, templateVersion: this.templateVersion, rulesetVersion: this.rulesetVersion, rendererMode: this.rendererMode, npcTemplates: this.npcTemplates, cthulhuOccupations: this.cthulhuOccupations, customEffects: this.customEffects, fieldRenames: this.fieldRenames }); }
   private pending() {
     if (this.departing || this.baseline === undefined) return false;
     if (this.busy() && !this.saved() || this.baseline !== this.editorState()) return true;
@@ -146,6 +165,9 @@ export class SystemEditorPage implements OnInit {
   name = ''; description = ''; preset = 'blank'; mode: 'free' | 'structured' = 'structured'; editorMode: 'visual' | 'json' = 'visual'; jsonDraft = '[]';
   templateId: string | null = null; templateVersion = 1; rulesetVersion: string | null = null;
   rulesUpgradeNotice = '';
+  customEffects: DeclarativeEffect[] = [];
+  conditionFields() { return this.fields.filter(field => field.type === 'number' && field.editRole !== 'gm' && !field.formula); }
+  addEffect() { if (!this.readonly() && this.customEffects.length < 32) this.customEffects.push({ id: 'efeito_' + crypto.randomUUID().replaceAll('-', ''), label: '', resource: 'mana', delta: -1, masterOnly: false }); }
   npcTemplates: NpcTemplate[] = [];
   cthulhuOccupations: CthulhuOccupationDefinition | null = null;
   rendererMode: 'specialized' | 'layout' = 'specialized'; revision = 1; revisions: SystemRevision[] = [];
@@ -154,7 +176,7 @@ export class SystemEditorPage implements OnInit {
   selectedPreviewPage = 'principal';
   fields: SystemField[] = []; loading = signal(!this.isNew); busy = signal(false); saved = signal(false); error = signal('');
   ngOnInit() { if (this.isNew) { const preset = this.route.snapshot.queryParamMap.get('preset'); if (preset) this.applyPreset(preset); this.baseline = this.editorState(); return; } this.api.system(this.id).pipe(finalize(() => this.loading.set(false))).subscribe({ next: system => this.useSystem(system), error: e => this.error.set(apiError(e)) }); }
-  private useSystem(system: RpgSystem) { this.name = system.name; this.description = system.description; this.fields = system.fields.map(f => ({ ...f, span: f.span || 6, options: f.options?.slice() || null })); this.layout = system.layout || layoutFromFields(this.fields); this.selectedPreviewPage = this.layout.pages[0].id; this.mode = (system.layout || this.fields.length) ? 'structured' : 'free'; this.ownerId = system.ownerId; this.templateId = system.templateId; this.templateVersion = system.templateVersion || 1; this.rulesetVersion = system.rulesetVersion; this.rendererMode = system.rendererMode || 'specialized'; this.revision = system.revision || 1; this.revisions = system.revisions || []; this.npcTemplates = structuredClone(system.npcTemplates || []); this.cthulhuOccupations = structuredClone(system.cthulhuOccupations || null); this.originalFieldKeys = new Set(system.fields.map(field => field.key)); this.fieldRenames = {}; this.rulesUpgradeNotice = ''; this.jsonDraft = JSON.stringify(this.fields, null, 2); this.baseline = this.editorState(); }
+  private useSystem(system: RpgSystem) { this.name = system.name; this.description = system.description; this.fields = system.fields.map(f => ({ ...f, span: f.span || 6, options: f.options?.slice() || null })); this.layout = system.layout || layoutFromFields(this.fields); this.selectedPreviewPage = this.layout.pages[0].id; this.mode = (system.layout || this.fields.length) ? 'structured' : 'free'; this.ownerId = system.ownerId; this.templateId = system.templateId; this.templateVersion = system.templateVersion || 1; this.rulesetVersion = system.rulesetVersion; this.rendererMode = system.rendererMode || 'specialized'; this.revision = system.revision || 1; this.revisions = system.revisions || []; this.npcTemplates = structuredClone(system.npcTemplates || []); this.customEffects = structuredClone(system.customEffects || []); this.cthulhuOccupations = structuredClone(system.cthulhuOccupations || null); this.originalFieldKeys = new Set(system.fields.map(field => field.key)); this.fieldRenames = {}; this.rulesUpgradeNotice = ''; this.jsonDraft = JSON.stringify(this.fields, null, 2); this.baseline = this.editorState(); }
   addNpcTemplate() { if (this.npcTemplates.length >= 12) return; let number = 1; while (this.npcTemplates.some(item => item.id === `npc_${number}`)) number++; this.npcTemplates.push({ id: `npc_${number}`, name: 'Novo modelo', appearance: '', personality: '', motivation: '', relationships: '', location: '', status: 'active', visibility: 'gm', health: 10, maxHealth: 10 }); }
   addThreatToTemplate(npc:NpcTemplate){npc.sheet=blankThreatSheet();this.saved.set(false);}
   removeNpcTemplate(index: number) { this.npcTemplates.splice(index, 1); }
@@ -235,6 +257,7 @@ export class SystemEditorPage implements OnInit {
       if (item.formula) item.formula = item.formula.replace(/\b[a-z][a-z0-9_]*\b/g, token => token === previous ? key : token);
       if (item.rollExpression) item.rollExpression = item.rollExpression.replaceAll(`{${previous}}`, `{${key}}`);
     }
+    for (const effect of this.customEffects) if (effect.when?.field === previous) effect.when.field = key;
     if (this.cthulhuOccupations) {
       for (const skill of this.cthulhuOccupations.skills) { if (skill.key === previous) skill.key = key; skill.formula = skill.formula.replace(/\b[a-z][a-z0-9_]*\b/g, token => token === previous ? key : token); }
       for (const profile of this.cthulhuOccupations.occupations) { profile.points = profile.points.replace(/\b[a-z][a-z0-9_]*\b/g, token => token === previous ? key : token); for (const slot of profile.slots) if (slot.skills) slot.skills = slot.skills.map(skill => skill === previous ? key : skill); }
@@ -275,14 +298,15 @@ export class SystemEditorPage implements OnInit {
     if (this.mode === 'structured' && this.editorMode === 'json' && !this.parseJson()) return;
     this.busy.set(true);
     const fields = this.mode === 'free' ? [] : this.fields.map(f => ({ ...f, options: f.type === 'select' ? f.options : null, min: f.type === 'number' ? f.min : null, max: f.type === 'number' ? f.max : null, columns: f.type === 'table' ? f.columns : null, defaultValue: f.formula ? null : f.defaultValue ?? null }));
-    const payload = { name: this.name, description: this.description, fields, layout: this.mode === 'structured' ? this.layout : null, templateId: this.mode === 'free' ? null : this.templateId, templateVersion: this.templateVersion, rulesetVersion: this.rulesetVersion, rendererMode: this.rendererMode, revision: this.revision, fieldRenames: this.fieldRenames, npcTemplates: this.npcTemplates, cthulhuOccupations: this.mode === 'free' ? null : this.cthulhuOccupations };
+    const payload = { name: this.name, description: this.description, fields, layout: this.mode === 'structured' ? this.layout : null, templateId: this.mode === 'free' ? null : this.templateId, templateVersion: this.templateVersion, rulesetVersion: this.rulesetVersion, rendererMode: this.rendererMode, revision: this.revision, fieldRenames: this.fieldRenames, npcTemplates: this.npcTemplates, customEffects: this.customEffects, cthulhuOccupations: this.mode === 'free' ? null : this.cthulhuOccupations };
     const request = this.isNew ? this.api.createSystem(payload) : this.api.updateSystem(this.id, payload);
     request.pipe(finalize(() => this.busy.set(false))).subscribe({ next: system => { this.useSystem(system); this.saved.set(true); this.id = system.id; this.isNew = false; void this.router.navigate(['/systems', system.id], { replaceUrl: true }); }, error: e => this.error.set(apiError(e)) });
   }
   exportTemplate() {
+    if (this.readonly() || this.mode === 'structured' && this.editorMode === 'json' && !this.parseJson()) return;
     const payload = { format: 'cronicas.sheet-template', formatVersion: 1, name: this.name, description: this.description,
       templateId: this.templateId, templateVersion: this.templateVersion, rulesetVersion: this.rulesetVersion,
-      rendererMode: this.rendererMode, fields: this.mode === 'free' ? [] : this.fields, npcTemplates: this.npcTemplates, cthulhuOccupations: this.mode === 'free' ? null : this.cthulhuOccupations,
+      rendererMode: this.rendererMode, fields: this.mode === 'free' ? [] : this.fields, npcTemplates: this.npcTemplates, customEffects: this.customEffects, cthulhuOccupations: this.mode === 'free' ? null : this.cthulhuOccupations,
       layout: this.mode === 'free' ? null : this.layout };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -292,7 +316,7 @@ export class SystemEditorPage implements OnInit {
   }
   async importTemplate(event: Event) {
     const input = event.target as HTMLInputElement; const file = input.files?.[0]; input.value = '';
-    if (!file) return;
+    if (!file || this.readonly() || this.busy()) return;
     if (file.size > 2_000_000) { this.error.set('O arquivo excede 2 MB.'); return; }
     try {
       const value: unknown = JSON.parse(await file.text());
@@ -311,6 +335,8 @@ export class SystemEditorPage implements OnInit {
           && typeof page.title === 'string' && Array.isArray(page.blocks) && page.blocks.length >= 1 && page.blocks.length <= 40
           && page.blocks.every(block => block && typeof block.id === 'string' && typeof block.kind === 'string'
             && typeof block.span === 'number' && block.span >= 1 && block.span <= 12)))) throw new Error();
+      const effects = model['customEffects'];
+      if (effects != null && (!Array.isArray(effects) || effects.length > 32 || effects.some(item => !item || typeof item.id !== 'string' || typeof item.label !== 'string' || !['health', 'sanity', 'mana'].includes(item.resource) || !Number.isInteger(item.delta)))) throw new Error();
       const occupations = model['cthulhuOccupations'];
       if (occupations != null && !isOccupationDefinition(occupations)) throw new Error();
       const npcModels=model['npcTemplates'];
@@ -324,6 +350,7 @@ export class SystemEditorPage implements OnInit {
       this.rulesetVersion = typeof model['rulesetVersion'] === 'string' ? model['rulesetVersion'] : null;
       this.rendererMode = model['rendererMode'] === 'specialized' && this.templateId ? 'specialized' : 'layout';
       this.npcTemplates = Array.isArray(model['npcTemplates']) && model['npcTemplates'].length <= 12 ? model['npcTemplates'] as NpcTemplate[] : [];
+      this.customEffects = Array.isArray(effects) ? effects as DeclarativeEffect[] : [];
       this.cthulhuOccupations = occupations as CthulhuOccupationDefinition | null || null;
       this.editorMode = 'visual'; this.saved.set(false); this.error.set('');
     } catch { this.error.set('Arquivo de modelo inválido. Importe um JSON exportado pelo Crônicas.'); }

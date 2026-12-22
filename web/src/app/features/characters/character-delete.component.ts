@@ -21,7 +21,7 @@ export class CharacterDeleteComponent {
   @Input({required:true}) character!:Character;
   @Input() available=false;
   @Output() working=new EventEmitter<boolean>();
-  @Output() deleted=new EventEmitter<{campaignId:string}>();
+  @Output() deleted=new EventEmitter<{campaignId:string | null}>();
   @ViewChild('confirmation') confirmation?:ElementRef<HTMLDialogElement>;
   @ViewChild('content') content?:ElementRef<HTMLElement>;
   @ViewChild('trigger') trigger?:ElementRef<HTMLButtonElement>;

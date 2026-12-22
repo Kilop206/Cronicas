@@ -5,7 +5,7 @@ namespace Chronicles.Application.Characters;
 public sealed record CharacterFavoriteDocument(bool Favorite);
 public sealed record CharacterSecretDocument(string Notes, int Revision, DateTime? UpdatedAt);
 public sealed record CharacterOverlayKey(string Key);
-public sealed record CharacterOverlaySource(CharacterSheetState State, SystemDefinition? System, DateTime UpdatedAt);
+public sealed record CharacterOverlaySource(CharacterSheetState State, SystemDefinition? System, DateTime UpdatedAt, bool HasPortraitUpload = false);
 public sealed record CharacterOverlayResource(string Label, int Current, int Max);
 public sealed record CharacterOverlayIndicator(string Label, string Value);
 public sealed record CharacterOverlayDocument(string Name, string? PortraitUrl, string? BackgroundUrl, int Health, int MaxHealth,

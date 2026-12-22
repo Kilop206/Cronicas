@@ -6,13 +6,13 @@ import { SheetValues, fieldRoll } from '../sheets/rules/sheet-rules';
 
 @Component({ selector: 'app-sheet-roll', standalone: true, imports: [CommonModule], template: `
   <div class="sheet-roll" [class.compact]="compact"><button type="button" class="button button-small secondary" (click)="roll()" [disabled]="busy()" [attr.aria-label]="'Rolar ' + label">{{ busy() ? 'Rolando...' : compact ? 'Rolar' : 'Rolar ' + label }}</button>
-    <select [value]="visibility()" (change)="visibility.set($any($event.target).value)" [attr.aria-label]="'Visibilidade da rolagem de ' + label"><option value="campaign">Mesa</option><option value="private">Privada</option></select>
+    <select *ngIf="campaignId" [value]="visibility()" (change)="visibility.set($any($event.target).value)" [attr.aria-label]="'Visibilidade da rolagem de ' + label"><option value="campaign">Mesa</option><option value="private">Privada</option></select>
     <select *ngIf="percentileTarget !== null" [value]="bonusDice()" (change)="bonusDice.set(+$any($event.target).value)" [attr.aria-label]="'Dados de bônus ou penalidade de ' + label"><option [value]="0">Normal</option><option [value]="1">1 bônus</option><option [value]="2">2 bônus</option><option [value]="-1">1 penalidade</option><option [value]="-2">2 penalidades</option></select>
     <span *ngIf="total() !== null" role="status">{{ resultLabel() }}</span><span *ngIf="error()" class="form-error" role="alert">{{ error() }}</span></div>`,
   styles: [`.sheet-roll { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; font-size: 13px; } .sheet-roll.compact { margin-top: 0; } .sheet-roll.compact button { min-height: 30px; padding: 5px 9px; } .sheet-roll select { width:auto; min-height:30px; margin:0; padding:3px 7px; border:1px solid var(--border,#777); background:var(--surface-raised,#fff); color:var(--text,#111); font-size:11px; } .sheet-roll select:focus-visible{outline:2px solid var(--text,#111);outline-offset:2px} @media print { .sheet-roll { display: none; } }`]
 })
 export class SheetRollComponent {
-  @Input({ required: true }) campaignId!: string;
+  @Input({ required: true }) campaignId!: string | null;
   @Input({ required: true }) expression!: string;
   @Input({ required: true }) values!: SheetValues;
   @Input() label = 'dados';

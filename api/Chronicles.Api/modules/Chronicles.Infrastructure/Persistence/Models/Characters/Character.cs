@@ -3,8 +3,8 @@ namespace Chronicles.Api.Models;
 public sealed class Character
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    public Guid CampaignId { get; set; }
-    public Campaign Campaign { get; set; } = null!;
+    public Guid? CampaignId { get; set; }
+    public Campaign? Campaign { get; set; }
     public Guid OwnerId { get; set; }
     public User Owner { get; set; } = null!;
     public Guid? SystemVersionId { get; set; }
@@ -22,4 +22,10 @@ public sealed class Character
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public string FieldsJson { get; set; } = "{}";
     public int Version { get; set; } = 1;
+    public DateTime? ArchivedAt { get; set; }
+    public bool Published { get; set; }
+    public string PublicBiography { get; set; } = "";
+    public Guid? TransferRecipientId { get; set; }
+    public List<CharacterGrant> Grants { get; set; } = [];
+    public List<CharacterImage> Images { get; set; } = [];
 }

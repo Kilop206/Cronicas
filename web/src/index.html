@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#101419">
     <title>Crônicas — Campanhas, fichas e mundos para RPG de mesa</title>
-    <meta name="description" content="Organize campanhas de RPG de mesa, crie fichas e mundos personalizados, registre sessões e jogue com seus amigos em um só lugar.">
+    <meta name="description" content="Prepare sessões de RPG de mesa, crie fichas digitais e consulte os registros da sua campanha.">
     <link rel="canonical" href="https://cronicas-bsy.pages.dev/">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="icon" href="/favicon.ico" sizes="any">
@@ -38,8 +38,14 @@
     <app-root>
       <main class="landing">
         <header class="landing-header"><a href="/" class="brand"><span class="brand-mark">C</span><span>crônicas</span></a><nav><a href="/login">Entrar</a><a href="/register" class="button button-small">Criar conta</a></nav></header>
-        <section class="hero"><div class="hero-copy"><span class="eyebrow"><span class="eyebrow-line"></span> SEU PRÓXIMO CAPÍTULO COMEÇA AQUI</span><h1>Histórias que<br><em>continuam vivas.</em></h1><p>Um lugar para guardar mundos, reunir sua mesa e acompanhar cada escolha que mudou a história.</p><div class="hero-actions"><a href="/register" class="button">Começar uma crônica <span aria-hidden="true">↗</span></a><a href="/login" class="text-link">Já tenho uma conta <span aria-hidden="true">→</span></a></div><div class="hero-note"><span class="fine-star">✦</span><span>Feito para mestres e jogadores construírem juntos.</span></div></div><div class="hero-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="art-glyph">C</div><div class="art-caption"><span>ARQUIVO DE MUNDOS</span><span>VOL. I · ∞</span></div></div></section>
-        <section class="landing-bottom"><span>UM LUGAR PARA CADA HISTÓRIA</span><div><b>01</b> Crie campanhas <b>02</b> Reúna sua mesa <b>03</b> Continue a aventura</div></section>
+        <section class="hero" aria-labelledby="home-heading">
+          <div class="hero-copy"><h1 id="home-heading">Seu caderno de campanha</h1><p>Prepare sessões, jogue com fichas digitais e registre as decisões da mesa.</p></div>
+          <dl class="archive-index">
+            <div><dt>Fichas</dt><dd>Crie personagens particulares ou reúna o elenco de uma campanha.</dd></div>
+            <div><dt>Registros</dt><dd>Ligue sessões, pistas e missões para consultar durante o jogo.</dd></div>
+            <div><dt>Escudo do mestre</dt><dd>Organize a iniciativa, role dados e revele pistas à mesa.</dd></div>
+          </dl>
+        </section>
       </main>
     </app-root>
     <div id="boot-failure" hidden role="alert"><p>Não foi possível iniciar o Crônicas. Verifique sua conexão e recarregue a página. Uma atualização pode estar disponível.</p><button type="button" id="boot-reload">Recarregar página</button></div>

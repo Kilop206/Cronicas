@@ -15,5 +15,6 @@ public sealed class Campaign
     public Guid? SystemId { get; set; }
     public RpgSystem? System { get; set; }
     public Guid? WorldId { get; set; }
+    public string? WorldEra { get; set; }
     public World? World { get; set; }
 }

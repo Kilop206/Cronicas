@@ -24,3 +24,13 @@ Outbox também deve ser mantida ao voltar um binário; não executar seu Down co
 ## Migração assistida de fichas
 
 A ADR 0005 usa o schema de versões já listado acima, sem outro SQL. Publicar a API com as três rotas `system-migrations` antes do frontend que as consome. Em staging, fixar uma ficha descartável, alterar seu modelo, revisar/aplicar a migração, confirmar o histórico e retornar por outra prévia. Não executar migrações de personagens em massa como parte do deploy. O backend mantém estado, captura, recibo e outbox na mesma transação; a autorização de publicação não substitui a revisão por ficha.
+
+## Fichas, comunidade e privacidade
+
+Confira a última entrada em `__EFMigrationsHistory` e execute somente os arquivos seguintes necessários, em ordem. Prepare e restaure um backup de teste antes de aplicar ao destino autorizado.
+
+1. [`personal-workspace-up.sql`](personal-workspace-up.sql) até `20261221192227_PersonalWorkspace`.
+2. [`character-sharing-up.sql`](character-sharing-up.sql) até `20261221201405_CharacterSharing`.
+3. [`community-and-privacy-up.sql`](community-and-privacy-up.sql) até `20261221203348_CommunityAndPrivacy`.
+
+Publique uma API compatível com as permissões e as contas encerradas antes do frontend. As duas últimas migrations adicionam colunas e tabelas. As fichas existentes começam privadas e ativas. As versões publicadas guardam a definição utilizada na publicação. Os Downs abortam se o novo schema já contiver dados que seriam descartados. Para rollback após uso, mantenha o schema e use um binário que respeite as novas autorizações. Se for necessário voltar a um binário anterior às permissões, interrompa as escritas e restaure um backup verificado com a perda pós-backup aprovada pela operação.

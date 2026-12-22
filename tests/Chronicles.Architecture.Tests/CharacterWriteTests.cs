@@ -83,7 +83,7 @@ public static class CharacterWriteTests
         public CharacterSheetSnapshot Current = null!;
         public bool Conflict;
         public int Writes;
-        public Task<CharacterCreationContext?> LoadCreationContext(Guid campaignId, Guid userId, CancellationToken ct) =>
+        public Task<CharacterCreationContext?> LoadCreationContext(Guid? campaignId, Guid userId, CancellationToken ct, Guid? personalSystemId = null) =>
             Task.FromResult<CharacterCreationContext?>(userId == actor && campaignId == Context.CampaignId ? Context : null);
         public Task<CharacterSheetSnapshot?> Load(Guid id, Guid userId, CancellationToken ct) => Task.FromResult<CharacterSheetSnapshot?>(userId == actor && Current.Id == id ? Current : null);
         public Task<CharacterWriteResponse> Create(CharacterCreationContext creation, CharacterSheetState state, Guid actorId, CancellationToken ct)

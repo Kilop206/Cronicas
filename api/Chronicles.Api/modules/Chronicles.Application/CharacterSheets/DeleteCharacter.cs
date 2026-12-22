@@ -13,7 +13,7 @@ public sealed class DeleteCharacter(ICharacterDeletionStore store)
     {
         var current=await store.Load(id,actor,ct);
         if(current is null||current.Role=="spectator")return new(Failure:CharacterWriteFailure.NotFound);
-        if(!CharacterAccessPolicy.CanEdit(current.OwnerId,actor,current.Role))return new(Failure:CharacterWriteFailure.Forbidden,Message:"Você não pode excluir esta ficha.");
+        if(!CharacterAccessPolicy.CanManage(current.OwnerId,actor,current.Role))return new(Failure:CharacterWriteFailure.Forbidden,Message:"Você não pode excluir esta ficha.");
         if(expectedVersion is null or <1)return new(Failure:CharacterWriteFailure.Invalid,Errors:new(){["version"]=["Informe a versão da ficha confirmada para exclusão."]});
         if(current.State.Version!=expectedVersion)return new(Failure:CharacterWriteFailure.Conflict,Message:"A ficha mudou. Recarregue e confirme novamente antes de excluir.");
         return await store.Delete(current,actor,ct);

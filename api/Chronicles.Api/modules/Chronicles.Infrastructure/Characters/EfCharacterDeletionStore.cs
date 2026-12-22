@@ -18,7 +18,7 @@ public sealed class EfCharacterDeletionStore(AppDbContext db) : ICharacterDeleti
             var row=await db.Characters.FromSqlInterpolated($"SELECT * FROM characters WHERE \"Id\" = {before.Id} FOR UPDATE").SingleOrDefaultAsync(ct);
             var fresh=await Load(before.Id,actor,ct);
             if(row is null||fresh is null||fresh.Role=="spectator")return new(Failure:CharacterWriteFailure.NotFound);
-            if(!CharacterAccessPolicy.CanEdit(fresh.OwnerId,actor,fresh.Role))return new(Failure:CharacterWriteFailure.Forbidden,Message:"Você não pode excluir esta ficha.");
+            if(!CharacterAccessPolicy.CanManage(fresh.OwnerId,actor,fresh.Role))return new(Failure:CharacterWriteFailure.Forbidden,Message:"Você não pode excluir esta ficha.");
             if(fresh.State.Version!=before.State.Version||fresh.CampaignId!=before.CampaignId||fresh.OwnerId!=before.OwnerId||fresh.Role!=before.Role)return Conflict();
             if(await db.EncounterParticipants.AnyAsync(p=>p.CharacterId==before.Id,ct))return Linked();
             // Database cascades remove private notes, history, inventory, abilities and favorites.

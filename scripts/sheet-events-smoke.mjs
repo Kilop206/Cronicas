@@ -80,5 +80,15 @@ try {
   assert.equal(revokedMessages, 0, 'Membership revocation prevents delivery on an already connected socket');
   await connections[0].stop(); await connections[0].start(); await connections[0].invoke('Subscribe', characterId);
   assert.equal((await request(read, owner.cookie)).body.revision, 3, 'Reconnection can resync authoritative state');
-  console.log('Sheet API v1 and SignalR: auth, IDOR, versioned metadata, ETag/correlation, plugin catalog, authoritative OP rules, conflict, notification privacy, revocation and resync passed.');
+  const personal = await request('/api/characters', owner.cookie, 'POST', { character: {
+    name: 'Personal events', health: 10, maxHealth: 10, sanity: 10, maxSanity: 10, mana: 10, maxMana: 10, fields: {}
+  } });
+  assert.equal(personal.status, 201, JSON.stringify(personal.body));
+  assert.equal(personal.body.campaignId, null);
+  await connections[0].invoke('Subscribe', personal.body.id);
+  await assert.rejects(connections[1].invoke('Subscribe', personal.body.id), /negado/i);
+  const personalNotice = next(connections[0], 'SheetInvalidated', event => event.characterId === personal.body.id);
+  assert.equal((await request(`/api/characters/${personal.body.id}`, owner.cookie, 'PUT', { ...personal.body, health: 9 })).status, 200);
+  assert.equal((await personalNotice).revision, 2);
+  console.log('Sheet API v1 and SignalR: auth, IDOR, versioned metadata, ETag/correlation, plugin catalog, authoritative OP rules, conflict, notification privacy, revocation, resync and personal sheets passed.');
 } finally { await Promise.allSettled(connections.map(c => c.stop())); }
