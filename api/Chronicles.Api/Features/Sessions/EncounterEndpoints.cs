@@ -72,7 +72,7 @@ public static class EncounterEndpoints
             if ((input.CharacterId is null) == (input.NpcId is null))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["actor"] = ["Selecione um personagem ou NPC."] });
             Character? character = input.CharacterId is { } characterId
-                ? await db.Characters.AsNoTracking().SingleOrDefaultAsync(x => x.Id == characterId && x.CampaignId == encounter.CampaignId) : null;
+                ? await db.Characters.AsNoTracking().SingleOrDefaultAsync(x => x.Id == characterId && x.CampaignId == encounter.CampaignId && x.ArchivedAt == null) : null;
             Npc? npc = input.NpcId is { } npcId
                 ? await db.Npcs.AsNoTracking().SingleOrDefaultAsync(x => x.Id == npcId && x.CampaignId == encounter.CampaignId) : null;
             if (character is null && npc is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["actor"] = ["Participante indisponível."] });

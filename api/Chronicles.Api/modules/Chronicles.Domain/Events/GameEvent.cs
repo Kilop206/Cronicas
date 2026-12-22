@@ -14,6 +14,9 @@ public static class GameEventTypes
     public const string CampaignMemberLeft = "CampaignMemberLeft";
     public const string DiceRolled = "DiceRolled";
     public const string RPGSystemRegistered = "RPGSystemRegistered";
+    public const string EncounterChanged = "EncounterChanged";
+    public const string NarrativeChanged = "NarrativeChanged";
+    public const string NpcChanged = "NpcChanged";
 }
 
 // Integration-safe invalidation envelope. Never carries fields, secrets, roll results or session tokens.

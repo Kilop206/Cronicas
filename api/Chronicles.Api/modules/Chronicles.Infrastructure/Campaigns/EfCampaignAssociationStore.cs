@@ -33,7 +33,7 @@ public sealed class EfCampaignAssociationStore(AppDbContext db, IRpgSystemCampai
             if (current == change.TargetId) return new(false);
             var campaign = rows.Single();
             if (change.Kind == CampaignAssociationKind.System) campaign.SystemId = change.TargetId;
-            else campaign.WorldId = change.TargetId;
+            else { campaign.WorldId = change.TargetId; campaign.WorldEra = null; }
             campaign.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
             return new(true);

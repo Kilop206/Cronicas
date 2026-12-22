@@ -40,6 +40,9 @@ internal static class LegacyDomainEvents
                 case CampaignMembership m when deleted: Add(GameEventTypes.CampaignMemberLeft, m.UserId, m.CampaignId); break;
                 case DiceRoll d when added: Add(GameEventTypes.DiceRolled, d.Id, d.CampaignId); break;
                 case RpgSystem s when added: Add(GameEventTypes.RPGSystemRegistered, s.Id); break;
+                case Encounter e when added || changed || deleted: Add(GameEventTypes.EncounterChanged, e.Id, e.CampaignId); break;
+                case NarrativeEntry n when added || changed || deleted: Add(GameEventTypes.NarrativeChanged, n.Id, n.CampaignId); break;
+                case Npc n when added || changed || deleted: Add(GameEventTypes.NpcChanged, n.Id, n.CampaignId); break;
             }
         }
         foreach (var message in events) db.OutboxMessages.Add(new() { Id = message.EventId, OccurredAt = message.OccurredAt,
