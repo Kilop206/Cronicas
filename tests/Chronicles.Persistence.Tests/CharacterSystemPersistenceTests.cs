@@ -87,6 +87,7 @@ public static class CharacterSystemPersistenceTests
             catch (PostgresException error) when (error.SqlState == "P0001") { }
             try { await db.GetService<IMigrator>().MigrateAsync("20261104172257_IntegrationOutbox"); throw new Exception("Destructive downgrade accepted."); }
             catch (PostgresException error) when (error.SqlState == "P0001") { }
+            await db.Database.MigrateAsync();
             Check(await db.RpgSystemVersions.AnyAsync(v => v.Id == versionId) && await db.Characters.AnyAsync(c => c.Id == first.Id && c.SystemVersionId == versionId), "immutability and rollback guards preserve captured data");
         }
         var rollbackCampaign = new Campaign { Name = "Rollback pin", OwnerId = master.Id, SystemId = otherSystem.Id };

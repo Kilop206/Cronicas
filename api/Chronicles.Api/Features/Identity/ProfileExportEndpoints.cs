@@ -67,7 +67,7 @@ public static class ProfileExportEndpoints
             var messages = await db.ChatMessages.AsNoTracking().Where(x => x.UserId == userId)
                 .Select(x => new { x.Id, x.CampaignId, x.Body, x.Kind, x.CreatedAt }).ToListAsync();
             var communityReleases = await db.HomebrewReleases.AsNoTracking().Where(x => x.AuthorId == userId)
-                .Select(x => new { x.Id, x.ProjectId, x.Name, x.Description, x.Version, x.Changelog, x.Visibility, x.PublishedAt }).ToListAsync();
+                .Select(x => new { x.Id, x.ProjectId, x.Name, x.Description, x.Version, changelog = x.Notes, x.Visibility, x.PublishedAt }).ToListAsync();
             var accountClosure = await db.AccountClosures.AsNoTracking().Where(x => x.UserId == userId)
                 .Select(x => new { x.Id, x.PolicyVersion, x.RequestedAt, x.CancelledAt }).ToListAsync();
 
