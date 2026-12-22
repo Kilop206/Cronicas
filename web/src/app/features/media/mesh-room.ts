@@ -18,6 +18,9 @@ export class MeshRoom {
   private tracks: Partial<Record<MediaKind, MediaStreamTrack>> = {};
   private closed = false;
   private selfId = '';
+  private iceServers: RTCIceServer[] = [];
+  private expiresAt = 0;
+  private iceRequest?: Promise<void>;
 
   constructor(private campaignId: string, private mode: 'room' | 'obs', private callbacks: RoomCallbacks, private characterId: string | null = null) {
     this.hub = new HubConnectionBuilder().withUrl('/api/hubs/campaign', { withCredentials: true })
@@ -45,6 +48,8 @@ export class MeshRoom {
 
   private async join() {
     if (this.closed) return;
+    await this.refreshIce();
+    if (this.closed) return;
     this.clearPeers();
     const existing = await this.hub.invoke<RoomPeer[]>('JoinCampaign', this.campaignId, this.mode, this.characterId);
     this.selfId = this.hub.connectionId ?? '';
@@ -54,7 +59,9 @@ export class MeshRoom {
 
   private async addPeer(info: RoomPeer) {
     if (this.closed || info.connectionId === this.selfId || this.peers.has(info.connectionId)) return;
-    const connection = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] });
+    if (Date.now() >= this.expiresAt - 60_000) await this.refreshIce();
+    if (this.closed || this.peers.has(info.connectionId)) return;
+    const connection = new RTCPeerConnection({ iceServers: this.iceServers });
     const obsLink = this.mode === 'obs' || info.mode === 'obs';
     const audio = connection.addTransceiver('audio', { direction: obsLink ? 'inactive' : 'sendrecv' });
     const camera = connection.addTransceiver('video', { direction: this.mode === 'obs' ? 'recvonly' : info.mode === 'obs' ? 'sendonly' : 'sendrecv' });
@@ -67,8 +74,14 @@ export class MeshRoom {
       this.callbacks.track(info.connectionId, kind, new MediaStream([event.track]));
       event.track.onended = () => this.callbacks.track(info.connectionId, kind, null);
     };
+    let restarted = false;
     connection.onconnectionstatechange = () => {
-      if (connection.connectionState === 'failed') this.callbacks.status(`Conexão direta com ${info.displayName} falhou nesta rede.`);
+      if (connection.connectionState === 'connected') restarted = false;
+      if (connection.connectionState !== 'failed') return;
+      if (!restarted && this.selfId.localeCompare(info.connectionId) < 0) {
+        restarted = true;
+        void this.restartIce(remote).catch(() => this.callbacks.status(`Não foi possível reconectar a mídia com ${info.displayName}.`));
+      } else this.callbacks.status(`A conexão de mídia com ${info.displayName} falhou.`);
     };
     for (const kind of ['audio', 'camera', 'screen'] as const)
       if (!obsLink || kind === 'camera' && this.mode === 'room') await remote.senders[kind].replaceTrack(this.tracks[kind] ?? null);
@@ -79,6 +92,27 @@ export class MeshRoom {
       try { await connection.setLocalDescription(await connection.createOffer()); await this.signal(info.connectionId, 'offer', JSON.stringify(connection.localDescription)); }
       catch { this.callbacks.status(`Não foi possível negociar mídia com ${info.displayName}.`); }
     }
+  }
+
+  private refreshIce() {
+    this.iceRequest ??= this.fetchIce().finally(() => { this.iceRequest = undefined; });
+    return this.iceRequest;
+  }
+
+  private async fetchIce() {
+    const response = await fetch(`/api/campaigns/${this.campaignId}/ice`, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(12000) });
+    if (!response.ok) throw new Error('Configuração de áudio e vídeo indisponível.');
+    const model: { iceServers: RTCIceServer[]; expiresAt: string | null } = await response.json();
+    this.iceServers = model.iceServers.map(server => ({ urls: server.urls, ...(server.username ? { username: server.username, credential: server.credential } : {}) }));
+    this.expiresAt = model.expiresAt ? Date.parse(model.expiresAt) : Infinity;
+  }
+
+  private async restartIce(peer: RemoteConnection) {
+    await this.refreshIce();
+    if (this.closed || this.peers.get(peer.info.connectionId) !== peer) return;
+    peer.connection.setConfiguration({ iceServers: this.iceServers });
+    await peer.connection.setLocalDescription(await peer.connection.createOffer({ iceRestart: true }));
+    await this.signal(peer.info.connectionId, 'offer', JSON.stringify(peer.connection.localDescription));
   }
 
   private async receive(from: string, kind: string, payload: string) {

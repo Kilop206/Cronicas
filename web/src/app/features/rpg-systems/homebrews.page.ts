@@ -1,0 +1,180 @@
+import { DatePipe } from '@angular/common';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { finalize } from 'rxjs';
+import { ApiService, HomebrewDetails, HomebrewInput, HomebrewRelease, HomebrewReport, RpgSystem, apiError } from '../../api';
+
+@Component({ imports: [FormsModule, RouterLink], template: `
+  <main class="page narrow">
+    <div class="page-heading"><h1>Homebrews</h1><a routerLink="/systems" class="button secondary">Meus projetos privados</a></div>
+    <form class="form-actions" (ngSubmit)="load(1)">
+      <label>Buscar por título ou autor<input name="query" type="search" maxlength="120" [(ngModel)]="query"></label>
+      <label>Sistema e edição<input name="compatibility" maxlength="80" placeholder="ordem_paranormal@1.3" [(ngModel)]="system"></label>
+      <label><input name="mine" type="checkbox" [(ngModel)]="mine"> Minhas publicações</label>
+      <button class="button" type="submit" [disabled]="loading()">Buscar</button>
+    </form>
+    @if (loading()) { <p role="status">Consultando catálogo…</p> }
+    <div class="campaign-list">
+      @for (item of releases(); track item.id) {
+        <a [routerLink]="['/homebrews', item.id]" class="search-result"><strong>{{ item.name }}</strong><small>{{ item.author }} · {{ item.version }} · {{ item.compatibility }}</small></a>
+      } @empty { @if (!loading()) { <p>Nenhuma publicação encontrada.</p> } }
+    </div>
+    <div class="form-actions" aria-label="Páginas do catálogo">
+      @if (page > 1) { <button class="button secondary" type="button" [disabled]="loading()" (click)="load(page - 1)">Anterior</button> }
+      @if (more()) { <button class="button secondary" type="button" [disabled]="loading()" (click)="load(page + 1)">Próxima</button> }
+    </div>
+    <details class="editor-panel">
+      <summary>Publicar uma versão</summary>
+      <form (ngSubmit)="publish()" #releaseForm="ngForm">
+        <label>Projeto<select name="project" [(ngModel)]="project" required><option value="">Selecione</option>@for (item of systems(); track item.id) { <option [value]="item.id">{{ item.name }}</option> }</select></label>
+        <div class="resource-fields">
+          <label>Versão<input name="version" [(ngModel)]="draft.version" required maxlength="32" placeholder="1.0.0"></label>
+          <label>Compatibilidade de sistema próprio<input name="ownCompatibility" maxlength="80" placeholder="meu-sistema@1" [(ngModel)]="draft.compatibility"></label>
+        </div>
+        <label>Changelog<textarea rows="4" name="notes" [(ngModel)]="draft.notes" required minlength="2" maxlength="3000"></textarea></label>
+        <label>IDs das versões dependentes, um por linha<textarea rows="3" name="dependencies" [(ngModel)]="dependencyText" maxlength="480"></textarea></label>
+        <label>Visibilidade<select name="visibility" [(ngModel)]="draft.visibility"><option value="public">Catálogo público</option><option value="link">Acesso por link</option></select></label>
+        <label><input name="copy" type="checkbox" [(ngModel)]="draft.allowCopy"> Permito importar e duplicar esta versão</label>
+        <label><input name="rights" type="checkbox" [(ngModel)]="draft.declaredRights" required> Tenho autorização para compartilhar este conteúdo</label>
+        <button class="button" type="submit" [disabled]="releaseForm.invalid || busy() || !draft.declaredRights">Publicar versão</button>
+      </form>
+    </details>
+    @if (moderator()) {
+      <section class="editor-panel"><h2>Denúncias pendentes</h2>
+        @for (report of reports(); track report.id) {
+          <article><a [routerLink]="['/homebrews', report.releaseId]">{{ report.name }} · {{ report.version }}</a><p>{{ report.reason }}</p>
+            <button class="button button-small secondary" type="button" [disabled]="busy()" (click)="resolve(report, 'dismiss')">Encerrar denúncia</button>
+            <button class="button button-small" type="button" [disabled]="busy()" (click)="resolve(report, 'withdraw')">Retirar publicação</button>
+          </article>
+        } @empty { <p>Nenhuma denúncia pendente.</p> }
+      </section>
+    }
+    @if (error()) { <p role="alert" class="form-error">{{ error() }}</p> }
+  </main>
+` })
+export class HomebrewsPage {
+  readonly releases = signal<HomebrewRelease[]>([]);
+  readonly systems = signal<RpgSystem[]>([]);
+  readonly reports = signal<HomebrewReport[]>([]);
+  readonly moderator = signal(false);
+  readonly error = signal('');
+  readonly loading = signal(false);
+  readonly busy = signal(false);
+  readonly more = signal(false);
+  private readonly destroy = inject(DestroyRef);
+  private readonly api = inject(ApiService);
+  private readonly router = inject(Router);
+  query = ''; system = ''; mine = false; page = 1; project = ''; dependencyText = '';
+  draft: HomebrewInput = { version: '', notes: '', visibility: 'public', allowCopy: false, declaredRights: false, compatibility: '', dependencies: [] };
+
+  ngOnInit() {
+    this.load(1);
+    this.api.systems().pipe(takeUntilDestroyed(this.destroy)).subscribe({ next: systems => this.systems.set(systems), error: error => this.error.set(apiError(error)) });
+    this.loadReports();
+  }
+
+  load(page: number) {
+    if (this.loading()) return;
+    this.loading.set(true); this.error.set(''); this.page = page;
+    this.api.homebrews(this.query.trim(), this.system.trim(), this.mine, page)
+      .pipe(takeUntilDestroyed(this.destroy), finalize(() => this.loading.set(false))).subscribe({
+        next: result => { this.releases.set(result.items); this.more.set(result.more); }, error: error => this.error.set(apiError(error))
+      });
+  }
+
+  publish() {
+    if (this.busy() || !this.project) return;
+    const dependencies = this.dependencyText.split(/[\s,]+/).filter(Boolean);
+    if (dependencies.some(id => !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))) { this.error.set('Confira os IDs das versões dependentes.'); return; }
+    this.busy.set(true); this.error.set('');
+    this.api.publishHomebrew(this.project, { ...this.draft, dependencies }).pipe(takeUntilDestroyed(this.destroy), finalize(() => this.busy.set(false))).subscribe({
+      next: result => void this.router.navigate(['/homebrews', result.id]), error: error => this.error.set(apiError(error))
+    });
+  }
+
+  resolve(report: HomebrewReport, decision: 'withdraw' | 'dismiss') {
+    if (this.busy() || !confirm('Confirmar decisão de moderação?')) return;
+    this.busy.set(true); this.error.set('');
+    this.api.resolveHomebrewReport(report.id, decision).pipe(takeUntilDestroyed(this.destroy), finalize(() => this.busy.set(false))).subscribe({
+      next: () => { this.loadReports(); this.load(this.page); }, error: error => this.error.set(apiError(error))
+    });
+  }
+
+  private loadReports() {
+    this.api.homebrewReports().pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: reports => { this.moderator.set(true); this.reports.set(reports); },
+      error: error => { if (error?.status !== 404) this.error.set(apiError(error)); }
+    });
+  }
+}
+
+@Component({ imports: [FormsModule, RouterLink, DatePipe], template: `
+  <main class="page narrow">
+    <a routerLink="/homebrews" class="back-link">← Catálogo de homebrews</a>
+    @if (release(); as item) {
+      <div class="page-heading"><div><h1>{{ item.name }}</h1><p>{{ item.author }} · {{ item.version }} · {{ item.compatibility }} · {{ item.publishedAt | date:'dd/MM/yyyy' }}</p></div></div>
+      <p class="narrative-body">{{ item.description }}</p>
+      <h2>Changelog</h2><p class="narrative-body">{{ item.notes }}</p>
+      @if (item.dependencies.length || item.unavailableDependencies) {
+        <h2>Dependências</h2>
+        <ul>@for (dep of item.dependencies; track dep.id) { <li><a [routerLink]="['/homebrews', dep.id]">{{ dep.name }} · {{ dep.version }}</a></li> }
+          @if (item.unavailableDependencies) { <li>{{ item.unavailableDependencies }} versão(ões) indisponível(is)</li> }</ul>
+      }
+      <div class="form-actions">
+        @if (item.canCopy) {
+          <button type="button" class="button" [disabled]="busy() || !!item.unavailableDependencies" (click)="copy(item.id)">Copiar para meus sistemas</button>
+          <a [href]="'/api/homebrews/' + item.id + '/export'" class="button secondary">Exportar JSON</a>
+        }
+        @if (item.owner && !item.moderated) {
+          <label>Visibilidade<select [(ngModel)]="visibility"><option value="public">Catálogo público</option><option value="link">Acesso por link</option><option value="withdrawn">Despublicado</option></select></label>
+          <button type="button" class="button secondary" [disabled]="busy() || visibility === item.visibility" (click)="change(item.id)">Salvar visibilidade</button>
+        }
+      </div>
+      @if (item.visibility !== 'withdrawn') {
+        <details><summary>Denunciar publicação</summary>
+          <form (ngSubmit)="report(item.id)" #reportForm="ngForm"><label>Motivo<textarea name="reason" [(ngModel)]="reason" required minlength="10" maxlength="1000" rows="3"></textarea></label>
+            <button class="button secondary" type="submit" [disabled]="busy() || reportForm.invalid">Enviar denúncia</button>
+          </form>
+        </details>
+      }
+    }
+    @if (feedback()) { <p role="status">{{ feedback() }}</p> }
+    @if (error()) { <p role="alert" class="form-error">{{ error() }}</p> }
+  </main>
+` })
+export class HomebrewDetailPage {
+  readonly release = signal<HomebrewDetails | null>(null);
+  readonly error = signal(''); readonly feedback = signal(''); readonly busy = signal(false);
+  private readonly destroy = inject(DestroyRef);
+  private readonly api = inject(ApiService);
+  private readonly router = inject(Router);
+  visibility = ''; reason = '';
+  constructor() { inject(ActivatedRoute).paramMap.pipe(takeUntilDestroyed(this.destroy)).subscribe(params => this.load(params.get('id')!)); }
+  private load(id: string) {
+    this.release.set(null); this.error.set('');
+    this.api.homebrew(id).pipe(takeUntilDestroyed(this.destroy)).subscribe({ next: item => { this.release.set(item); this.visibility = item.visibility; }, error: error => this.error.set(apiError(error)) });
+  }
+  copy(id: string) {
+    if (this.busy()) return;
+    this.busy.set(true); this.error.set('');
+    this.api.copyHomebrew(id).pipe(takeUntilDestroyed(this.destroy), finalize(() => this.busy.set(false))).subscribe({
+      next: result => void this.router.navigate(['/systems', result.id]), error: error => this.error.set(apiError(error))
+    });
+  }
+  change(id: string) {
+    if (this.busy()) return;
+    this.busy.set(true); this.error.set('');
+    this.api.homebrewVisibility(id, this.visibility).pipe(takeUntilDestroyed(this.destroy), finalize(() => this.busy.set(false))).subscribe({
+      next: () => { this.feedback.set('Visibilidade atualizada.'); this.load(id); }, error: error => this.error.set(apiError(error))
+    });
+  }
+  report(id: string) {
+    if (this.busy()) return;
+    this.busy.set(true); this.error.set('');
+    this.api.reportHomebrew(id, this.reason.trim()).pipe(takeUntilDestroyed(this.destroy), finalize(() => this.busy.set(false))).subscribe({
+      next: () => { this.reason = ''; this.feedback.set('Denúncia registrada para análise.'); }, error: error => this.error.set(apiError(error))
+    });
+  }
+}

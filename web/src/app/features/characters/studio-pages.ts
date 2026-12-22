@@ -6,6 +6,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize, of, Subscription, timer } from 'rxjs';
 import { ApiService, apiError, Character, CharacterInput, CharacterSecret, OverlayCharacter, OverlayIndicator, OverlayResource, RpgSystem, SheetFieldValue, SystemField } from '../../api';
 import { CharacterHistoryPanelComponent } from './character-history.component';
+import { CharacterImagesComponent } from './character-images.component';
+import { CharacterManagementComponent, SheetTransfersComponent } from './character-management.component';
 import { CharacterDeleteComponent } from './character-delete.component';
 import { CharacterSystemMigrationComponent } from './character-system-migration.component';
 import { CharacterInventoryComponent } from './character-inventory.component';
@@ -22,15 +24,16 @@ import { calculateSheet } from '../sheets/rules/sheet-rules';
 
 const emptyCharacter = (): CharacterInput => ({ name: '', portraitUrl: null, backgroundUrl: null, health: 10, maxHealth: 10, sanity: 10, maxSanity: 10, mana: 10, maxMana: 10, fields: {}, version: 1 });
 
-@Component({ standalone: true, imports: [CommonModule, FormsModule, RouterLink], template: `
+@Component({ standalone: true, imports: [CommonModule, FormsModule, RouterLink, SheetTransfersComponent], template: `
   <main class="page narrow"><a *ngIf="campaignId" [routerLink]="['/campaigns', campaignId]" class="back-link">← Voltar à campanha</a>
-    <div class="page-heading"><div><h1>{{ campaignId ? 'Personagens da campanha' : 'Minhas fichas' }}</h1><p *ngIf="!campaignId">Fichas privadas, independentes de campanha.</p></div></div>
+    <div class="page-heading"><div><h1>{{ campaignId ? 'Personagens da campanha' : 'Minhas fichas' }}</h1><p *ngIf="!campaignId">Fichas pessoais e compartilhadas com você.</p></div></div>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div>
     <div *ngIf="loading()" class="loading">Carregando personagens...</div>
+    <app-sheet-transfers *ngIf="!campaignId" (accepted)="load()" />
     <p *ngIf="deletedNotice" class="notice" role="status">Ficha excluída.</p>
-    <div *ngIf="!loading() &amp;&amp; characters().length" class="character-list-tools"><label>Buscar personagens<input type="search" [(ngModel)]="query" placeholder="Buscar pelo nome" maxlength="120"></label><label>Ordenar por<select aria-label="Ordenar por" [(ngModel)]="sort"><option value="name">Nome</option><option value="recent">Atualizados recentemente</option><option value="oldest">Atualizados há mais tempo</option></select></label><button *ngIf="query" type="button" class="button secondary" (click)="query=''">Limpar busca</button><small role="status">{{filteredCharacters().length}} de {{characters().length}} personagens</small></div>
+    <div *ngIf="!loading() &amp;&amp; characters().length" class="character-list-tools"><label>Buscar personagens<input type="search" [(ngModel)]="query" placeholder="Buscar pelo nome" maxlength="120"></label><label>Estado<select [(ngModel)]="status"><option value="active">Ativas</option><option value="archived">Arquivadas</option><option value="all">Todas</option></select></label><label>Ordenar por<select aria-label="Ordenar por" [(ngModel)]="sort"><option value="name">Nome</option><option value="recent">Atualizados recentemente</option><option value="oldest">Atualizados há mais tempo</option></select></label><button *ngIf="query" type="button" class="button secondary" (click)="query=''">Limpar busca</button><small role="status">{{filteredCharacters().length}} de {{characters().length}} personagens</small></div>
     <div *ngIf="!loading()" class="character-list"><a *ngFor="let item of filteredCharacters()" [routerLink]="['/characters', item.id]" class="character-list-item">
-      <span class="character-thumb"><img *ngIf="item.portraitUrl" [src]="item.portraitUrl" alt=""></span><span><strong>{{ item.name }}</strong><small>Vida {{ item.health }}/{{ item.maxHealth }} · Atualizado em {{item.updatedAt|date:'dd/MM/yyyy HH:mm'}}</small></span><span aria-hidden="true">↗</span>
+      <span class="character-thumb"><img *ngIf="item.portraitUrl" [src]="item.portraitUrl" alt=""></span><span><strong>{{ item.name }}</strong><small *ngIf="!campaignId && item.ownerId !== api.user()?.id">Compartilhada com você</small><small>Vida {{ item.health }}/{{ item.maxHealth }} · Atualizado em {{item.updatedAt|date:'dd/MM/yyyy HH:mm'}}</small></span><span aria-hidden="true">↗</span>
     </a><p *ngIf="!error() &amp;&amp; characters().length === 0" class="muted">{{ campaignId ? 'Esta campanha ainda não tem fichas.' : 'Você ainda não tem fichas pessoais.' }}</p><p *ngIf="characters().length &amp;&amp; !filteredCharacters().length" class="muted">Nenhum personagem encontrado. Tente outro nome ou limpe a busca.</p><button *ngIf="error()" type="button" class="button secondary" (click)="load()">Tentar carregar novamente</button></div>
     <form *ngIf="role() && role() !== 'spectator'" class="editor-panel character-create" (ngSubmit)="create()" #form="ngForm"><div class="panel-heading"><h2>Nova ficha</h2></div>
       <label>Nome<input name="name" [(ngModel)]="newName" required minlength="2" maxlength="120" placeholder="Nome do personagem"></label>
@@ -40,12 +43,12 @@ const emptyCharacter = (): CharacterInput => ({ name: '', portraitUrl: null, bac
     </form>
   </main>` })
 export class CharactersPage {
-  private api = inject(ApiService); private route = inject(ActivatedRoute); private router=inject(Router);
+  api = inject(ApiService); private route = inject(ActivatedRoute); private router=inject(Router);
   campaignId = this.route.snapshot.paramMap.get('id');
   personalSystems = signal<RpgSystem[]>([]); systemId = '';
   characters = signal<Character[]>([]); role = signal<string | null>(null); loading = signal(true); saving = signal(false); error = signal(''); newName = '';
-  query='';sort='name';deletedNotice=this.route.snapshot.queryParamMap.get('deleted')==='1';
-  filteredCharacters(){const normalized=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');const query=normalized(this.query.trim());return this.characters().filter(item=>normalized(item.name).includes(query)).sort((a,b)=>this.sort==='name'?a.name.localeCompare(b.name,'pt-BR'):this.sort==='recent'?Date.parse(b.updatedAt)-Date.parse(a.updatedAt):Date.parse(a.updatedAt)-Date.parse(b.updatedAt));}
+  query='';sort='name';status='active';deletedNotice=this.route.snapshot.queryParamMap.get('deleted')==='1';
+  filteredCharacters(){const normalized=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');const query=normalized(this.query.trim());return this.characters().filter(item=>(this.status === 'all' || !!item.archivedAt === (this.status === 'archived')) && normalized(item.name).includes(query)).sort((a,b)=>this.sort==='name'?a.name.localeCompare(b.name,'pt-BR'):this.sort==='recent'?Date.parse(b.updatedAt)-Date.parse(a.updatedAt):Date.parse(a.updatedAt)-Date.parse(b.updatedAt));}
   constructor() {
     this.load();
     if (!this.campaignId) this.api.systems().subscribe({ next: systems => this.personalSystems.set(systems), error: error => this.error.set(apiError(error)) });
@@ -72,10 +75,12 @@ export class SheetFieldsViewComponent {
   }
 }
 
-@Component({ standalone: true, imports: [CommonModule, FormsModule, RouterLink, SheetFieldsViewComponent, SheetLayoutComponent, SheetPluginHostComponent, SheetRuleControlsComponent, SheetCollectionFieldComponent, SheetRollComponent, forwardRef(() => OverlayCardComponent), CharacterDeleteComponent, CharacterHistoryPanelComponent, CharacterInventoryComponent, CharacterAbilitiesComponent, CharacterSystemMigrationComponent], template: `
+@Component({ standalone: true, imports: [CommonModule, FormsModule, RouterLink, SheetFieldsViewComponent, SheetLayoutComponent, SheetPluginHostComponent, SheetRuleControlsComponent, SheetCollectionFieldComponent, SheetRollComponent, forwardRef(() => OverlayCardComponent), CharacterDeleteComponent, CharacterManagementComponent, CharacterImagesComponent, CharacterHistoryPanelComponent, CharacterInventoryComponent, CharacterAbilitiesComponent, CharacterSystemMigrationComponent], template: `
   <main class="page" [class.narrow]="!renderer()" [class.immersive-sheet-page]="renderer()" *ngIf="!loading() && !systemLoading() && !systemFailed() && character() as item"><a [routerLink]="item.campaignId ? ['/campaigns', item.campaignId, 'characters'] : ['/characters']" class="back-link">{{ item.campaignId ? '← Personagens' : '← Minhas fichas' }}</a>
     <div *ngIf="!renderer()" class="page-heading"><div><h1>{{ item.name }}</h1></div></div>
     <div class="character-management"><button type="button" class="text-link character-favorite" [attr.aria-pressed]="favorite()" [disabled]="favoriteBusy()" (click)="toggleFavorite()">{{ favorite() ? 'Remover dos favoritos' : 'Adicionar aos favoritos' }}</button><app-character-delete [character]="item" [available]="canDuplicate()" (working)="deleting.set($event)" (deleted)="onDeleted($event.campaignId)" /></div>
+    <app-character-management *ngIf="item.canManage" [item]="item" [available]="canDuplicate()" (changed)="reloadManagement(item.id)" />
+    <app-character-images [item]="item" [editable]="item.ownerId === api.user()?.id && item.canEdit" [available]="!pendingChanges()" (changed)="reloadManagement(item.id)" />
     <p *ngIf="realtimeOffline()" class="form-hint" role="status">Sincronização em tempo real indisponível. Salvamento e revisão do servidor continuam ativos.</p>
     <div *ngIf="remoteRevision()" class="form-error" role="alert">A ficha foi alterada em outra sessão. Seu rascunho foi preservado e o salvamento foi pausado. Copie ou exporte suas alterações antes de recarregar. <button type="button" class="button button-small secondary" (click)="reloadRemoteSheet()">Recarregar ficha</button></div>
     <details *ngIf="!renderer()" class="obs-actions"><summary>Dados estruturados</summary><p>Exporte ou importe os campos da ficha em JSON.</p><button type="button" class="button button-small secondary" (click)="exportCharacter()">Exportar JSON</button><label *ngIf="item.canEdit" class="button button-small secondary">Importar JSON<input type="file" accept="application/json,.json" (change)="importCharacter($event)" [disabled]="saving()" hidden></label></details>
@@ -113,11 +118,12 @@ export class SheetFieldsViewComponent {
         <ng-template #customLayout><app-sheet-layout *ngIf="system()?.layout as layout" [layout]="layout" [isMaster]="master()" [fields]="system()?.fields || []" [draft]="draft" [character]="item" [mode]="item.canEdit && editingSheet() ? 'edit' : 'read'" (changed)="scheduleSave()" (restored)="onRestored($event)" /></ng-template>
         <div *ngIf="item.canEdit && editingSheet()" class="form-actions"><button type="button" class="button" [disabled]="saving()" (click)="save()">{{ saving() ? 'Salvando...' : 'Salvar ficha' }}</button></div>
       </div>
-      <app-sheet-rule-controls *ngIf="system()?.fields?.length" [character]="item" [draft]="draft" [system]="system()!" (changed)="scheduleSave()" [ready]="rulesReady()" [isMaster]="master()" (working)="ruleBusy.set($event)" (applied)="onRestored($event)" />
+      <app-sheet-rule-controls *ngIf="system()?.fields?.length || system()?.customEffects?.length" [character]="item" [draft]="draft" [system]="system()!" (changed)="scheduleSave()" [ready]="rulesReady()" [isMaster]="master()" (working)="ruleBusy.set($event)" (applied)="onRestored($event)" />
       <details class="character-preview sheet-utilities"><summary>Ferramentas da ficha e OBS</summary><details class="obs-actions"><summary>Dados estruturados</summary><p>Exporte ou importe os campos da ficha em JSON.</p><button type="button" class="button button-small secondary" (click)="exportCharacter()">Exportar JSON</button><label *ngIf="item.canEdit" class="button button-small secondary">Importar JSON<input type="file" accept="application/json,.json" (change)="importCharacter($event)" [disabled]="saving()" hidden></label></details><app-overlay-card [character]="draft" [system]="system()" /><div class="character-actions"><button type="button" class="button button-small print-action" (click)="printSheet()">Imprimir / salvar PDF</button><button *ngIf="item.canEdit" type="button" class="button button-small secondary" [disabled]="!canDuplicate()" (click)="duplicate()">Duplicar ficha</button></div>
         <details *ngIf="item.ownerId === api.user()?.id" class="obs-actions"><summary>Fontes para OBS</summary><p role="status" *ngIf="copyMessage()">{{ copyMessage() }}</p><p>Gere uma URL de retrato para a fonte de navegador ou use a câmera junto à ficha. Qualquer pessoa com o link do retrato pode ver seus recursos. Gerar outra URL revoga a anterior.</p><button class="button button-small" type="button" (click)="createOverlayKey()" [disabled]="saving()">Gerar nova URL</button><p *ngIf="overlayUrl()" class="obs-url"><code>{{ overlayUrl() }}</code><button type="button" (click)="copyUrl()">Copiar</button></p><p *ngIf="item.campaignId" class="obs-url"><code>{{ cameraUrl(item) }}</code><button type="button" (click)="copyCameraUrl(item)">Copiar câmera</button></p></details>
       </details>
     </div>
+    <app-sheet-rule-controls *ngIf="activeTab === 'sheet' && !renderer() && !system()?.layout && system()?.customEffects?.length" [character]="item" [draft]="draft" [system]="system()!" [ready]="rulesReady()" [isMaster]="master()" (working)="ruleBusy.set($event)" (applied)="onRestored($event)" />
     <section class="print-sheet"><app-sheet-plugin-host *ngIf="renderer(); else printCustom" [system]="system()!" [isMaster]="master()" [draft]="draft" [character]="item" mode="print" /><ng-template #printCustom><app-sheet-layout *ngIf="system()?.layout as layout; else legacyPrint" [layout]="layout" [isMaster]="master()" [fields]="system()?.fields || []" [draft]="draft" [character]="item" mode="print" /></ng-template>
       <ng-template #legacyPrint><h2>{{ draft.name }}</h2><p>Vida {{ draft.health }}/{{ draft.maxHealth }} · Sanidade {{ draft.sanity }}/{{ draft.maxSanity }} · Mana {{ draft.mana }}/{{ draft.maxMana }}</p><app-sheet-fields-view *ngIf="system()?.fields?.length" [fields]="system()?.fields || []" [values]="draft.fields" /><div *ngIf="!system()?.fields?.length"><div *ngFor="let field of manualFields(); trackBy: trackManualField" class="sheet-read-row"><span>{{ manualLabel(field.key) }}</span><strong>{{ field.value }}</strong></div></div></ng-template>
     </section>
@@ -178,9 +184,9 @@ export class CharacterEditorPage implements OnDestroy {
       next: item => {
         this.character.set(item); this.draft = { ...item, fields: { ...item.fields } };
         this.updates = new SheetUpdates();
-        this.updates.watch(id, event => this.refreshFromServer(event), () => this.realtimeOffline.set(true));
+        this.updates.watch(id, event => this.refreshFromServer(event), () => this.realtimeOffline.set(true), () => this.loadCharacter(id));
         this.api.characterFavorite(id).subscribe({ next: value => this.favorite.set(value.favorite), error: e => this.error.set(apiError(e)) });
-        (item.campaignId ? this.api.campaign(item.campaignId) : of({ role: 'owner' })).subscribe({
+        (item.campaignId ? this.api.campaign(item.campaignId) : of({ role: item.ownerId === this.api.user()?.id ? 'owner' : 'shared' })).subscribe({
           next: campaign => {
             const master = ['owner', 'gm', 'co-gm'].includes(campaign.role); this.master.set(master);
             if (master) this.api.characterSecret(id).subscribe({ next: secret => { this.secret.set(secret); this.secretDraft = secret.notes; }, error: e => this.error.set(apiError(e)) });
@@ -204,7 +210,7 @@ export class CharacterEditorPage implements OnDestroy {
     const revision = this.editRevision;
     this.api.character(current.id).subscribe({ next: item => {
       if (this.character()?.id !== current.id || this.editRevision !== revision || this.saving() || this.ruleBusy()) return;
-      if ((current.systemVersionId ?? null) !== (item.systemVersionId ?? null)) { this.loadCharacter(current.id); return; }
+      if (current.campaignId !== item.campaignId || current.canEdit !== item.canEdit || (current.systemVersionId ?? null) !== (item.systemVersionId ?? null)) { this.loadCharacter(current.id); return; }
       this.character.set(item); this.draft = { ...item, fields: { ...item.fields } }; this.remoteRevision.set(false);
     }, error: error => this.error.set(apiError(error)) });
   }
@@ -263,7 +269,8 @@ export class CharacterEditorPage implements OnDestroy {
       this.scheduleSave();
     } catch (error) { this.error.set(error instanceof Error ? error.message : 'Não foi possível importar a ficha.'); }
   }
-  canDuplicate() { return !!this.character()?.canEdit&&!this.pendingChanges()&&!this.remoteRevision()&&!this.systemBusy()&&!this.deleting(); }
+  reloadManagement(id: string) { if (id === this.character()?.id) this.refreshFromServer(null); }
+  canDuplicate() { return (this.character()?.canManage ?? this.character()?.canEdit) === true&&!this.pendingChanges()&&!this.remoteRevision()&&!this.systemBusy()&&!this.deleting(); }
   canPinSystemVersion() { return this.master() && !this.character()?.systemVersionId && !this.systemBusy() && this.canDuplicate() && (!this.secret() || this.secretDraft.trim() === this.secret()?.notes); }
   canMigrateSystemVersion() { return this.master() && !this.systemBusy() && !this.ruleBusy() && !this.secretBusy() && this.canDuplicate() && (!this.secret() || this.secretDraft.trim() === this.secret()?.notes); }
   onSystemMigrated(item: Character) { this.loadCharacter(item.id); }
@@ -273,7 +280,7 @@ export class CharacterEditorPage implements OnDestroy {
   saveSecret() { const current = this.character(), secret = this.secret(); if (!current || !secret) return; this.error.set(''); this.secretSaved.set(false); this.secretBusy.set(true); this.api.updateCharacterSecret(current.id, this.secretDraft, secret.revision, secret.updatedAt !== null).pipe(finalize(() => this.secretBusy.set(false))).subscribe({ next: result => { this.secret.set(result); this.secretSaved.set(true); }, error: e => this.error.set(apiError(e)) }); }
   toggleFavorite() { const current = this.character(); if (!current) return; this.error.set(''); this.favoriteBusy.set(true); const request = this.favorite() ? this.api.removeCharacterFavorite(current.id) : this.api.addCharacterFavorite(current.id); request.pipe(finalize(() => this.favoriteBusy.set(false))).subscribe({ next: () => this.favorite.update(value => !value), error: e => this.error.set(apiError(e)) }); }
   ngOnDestroy() { clearTimeout(this.saveTimer); this.updates?.stop(); this.routeSubscription.unsubscribe(); }
-  private pendingChanges() { return this.saving() || this.ruleBusy() || this.secretBusy() || !!this.secret() && this.secretDraft.trim() !== this.secret()?.notes || this.editRevision > 0 && !this.saved(); }
+  protected pendingChanges() { return this.saving() || this.ruleBusy() || this.secretBusy() || !!this.secret() && this.secretDraft.trim() !== this.secret()?.notes || this.editRevision > 0 && !this.saved(); }
   canLeave() { return !this.deleting()&&(!this.pendingChanges() || !!this.document.defaultView?.confirm('Há alterações não salvas na ficha. Sair e descartar o rascunho?')); }
   @HostListener('window:beforeunload', ['$event']) preventUnsavedUnload(event: BeforeUnloadEvent) {
     if (this.pendingChanges()) { event.preventDefault(); event.returnValue = ''; }

@@ -5,7 +5,7 @@ const pages: Record<string, string> = {
   '/login': 'Entrar', '/register': 'Criar conta', '/forgot-password': 'Recuperar acesso',
   '/reset-password': 'Redefinir senha', '/dashboard': 'Visão geral', '/search': 'Pesquisa',
   '/characters': 'Minhas fichas', '/campaigns': 'Campanhas', '/campaigns/new': 'Nova campanha', '/worlds': 'Universos',
-  '/systems': 'Sistemas', '/systems/new': 'Novo sistema', '/profile': 'Meu perfil', '/settings': 'Preferências',
+  '/systems': 'Sistemas', '/systems/new': 'Novo sistema', '/profile': 'Meu perfil', '/settings': 'Preferências', '/settings/privacidade': 'Privacidade da conta',
   '/privacy': 'Política de Privacidade', '/terms': 'Termos de Uso', '/cookies': 'Cookies e privacidade',
   '/error': 'Não foi possível abrir a página'
 };
@@ -21,6 +21,8 @@ export function pageMetadata(path: string) {
   let label = pages[path];
   const campaign = /^\/campaigns\/[^/]+(?:\/([^/]+))?$/.exec(path);
   if (campaign && !label) label = campaign[1] ? sections[campaign[1]] : 'Campanha';
+  if (/^\/homebrews(?:\/[^/]+)?$/.test(path)) label = 'Homebrews';
+  if (/^\/fichas-publicas\/[^/]+$/.test(path)) label = 'Ficha pública';
   if (/^\/characters\/[^/]+$/.test(path)) label = 'Ficha de personagem';
   if (/^\/worlds\/[^/]+$/.test(path)) label = 'Universo';
   if (!label && /^\/systems\/[^/]+$/.test(path)) label = 'Editar sistema';

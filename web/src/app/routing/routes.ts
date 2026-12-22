@@ -37,6 +37,7 @@ export const routes: Routes = [
   { path: 'terms', loadComponent: () => import('../features/legal/legal.page').then(m => m.LegalPage), data: { document: 'terms' } },
   { path: 'cookies', loadComponent: () => import('../features/legal/legal.page').then(m => m.LegalPage), data: { document: 'cookies' } },
   { path: 'error', loadComponent: () => import('../features/errors/error.page').then(m => m.ErrorPage) },
+  { path: 'fichas-publicas/:id', loadComponent: () => import('../features/characters/character-management.component').then(m => m.PublicSheetPage) },
   { path: 'obs/:key', loadComponent: () => import('../features/characters/studio-pages').then(m => m.ObsOverlayPage) },
   { path: 'obs-camera/:campaignId/:characterId', loadComponent: () => import('../features/media/obs-camera.page').then(m => m.ObsCameraPage), canActivate: [protectedRoute] },
   { path: '', component: ShellComponent, canActivate: [protectedRoute], children: [
@@ -59,9 +60,12 @@ export const routes: Routes = [
     { path: 'characters/:id', loadComponent: () => import('../features/characters/studio-pages').then(m => m.CharacterEditorPage), canDeactivate: [(component: CharacterEditorPage) => component.canLeave()] },
     { path: 'worlds', component: WorldsPage },
     { path: 'worlds/:id', component: WorldDetailPage, canDeactivate: [(component: WorldDetailPage) => component.canLeave()] },
+    { path: 'homebrews', loadComponent: () => import('../features/rpg-systems/homebrews.page').then(m => m.HomebrewsPage) },
+    { path: 'homebrews/:id', loadComponent: () => import('../features/rpg-systems/homebrews.page').then(m => m.HomebrewDetailPage) },
     { path: 'systems', loadComponent: () => import('../features/rpg-systems/systems.page').then(m => m.SystemsPage) },
     { path: 'systems/:id', loadComponent: () => import('../features/rpg-systems/systems.page').then(m => m.SystemEditorPage), canDeactivate: [(component: SystemEditorPage) => component.canLeave()] },
     { path: 'profile', component: ProfilePage, canDeactivate: [(component: ProfilePage) => component.canLeave()] },
+    { path: 'settings/privacidade', loadComponent: () => import('../features/auth/account-closure.page').then(m => m.AccountClosurePage) },
     { path: 'settings', component: PreferencesPage }
   ] },
   { path: '**', component: NotFoundPage }

@@ -2,9 +2,10 @@ import { CommonModule, DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, OnDestroy, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { EMPTY, catchError, exhaustMap, finalize, forkJoin, of, switchMap, timer } from 'rxjs';
+import { EMPTY, Subject, auditTime, catchError, filter, finalize, forkJoin, fromEvent, merge, of, switchMap, timer } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DicePanelComponent } from '../dice/dice-panel.component';
+import { ScreenUpdates } from '../sheets/data-access/sheet-updates';
 import { SessionNotesComponent } from './session-notes.component';
 import { confirmDiscard } from '../../core/unsaved-changes';
 import { ApiService, Character, Encounter, EncounterParticipant, EncounterSummary, Npc, apiError } from '../../api';
@@ -49,37 +50,44 @@ export class EncountersPage implements OnInit, OnDestroy {
   master = signal(false); busy = signal(false); error = signal(''); newTitle = ''; newActor = ''; newInitiative = 0; npcSearch = '';
   @ViewChild(SessionNotesComponent) private notes?: SessionNotesComponent;
   canLeave() { return confirmDiscard(this.notes?.pending() ?? false); }
+  private screenUpdates?: ScreenUpdates;
   private npcTimer?: ReturnType<typeof setTimeout>;
   ngOnInit() {
-    if (this.screen) this.watchScreen();
-    this.api.campaign(this.campaignId).subscribe({ next: c => { const master = ['owner', 'gm', 'co-gm'].includes(c.role); this.master.set(master); this.ready.set(true); if (master) this.loadNpcs(); }, error: e => this.error.set(apiError(e)) }); this.api.characters(this.campaignId).subscribe({ next: items => this.characters.set(items), error: e => this.error.set(apiError(e)) }); this.load(); }
+    this.api.campaign(this.campaignId).subscribe({ next: c => { const master = ['owner', 'gm', 'co-gm'].includes(c.role); this.master.set(master); this.ready.set(true); if (master) { this.loadNpcs(); if (this.screen) this.watchScreen(); } }, error: e => this.error.set(apiError(e)) }); this.api.characters(this.campaignId).subscribe({ next: items => this.characters.set(items), error: e => this.error.set(apiError(e)) }); this.load(); }
   private watchScreen() {
-    timer(5000, 5000).pipe(exhaustMap(() => {
-      if (this.document.hidden || this.busy()) return EMPTY;
+    const refresh = new Subject<void>();
+    let connected = false;
+    this.screenUpdates = new ScreenUpdates();
+    void this.screenUpdates.start(this.campaignId, () => refresh.next(), online => { connected = online; }, () => this.master.set(false));
+    merge(refresh, timer(15000, 15000).pipe(filter(() => !connected)), fromEvent(this.document, 'visibilitychange'))
+      .pipe(auditTime(150), filter(() => !this.document.hidden), switchMap(() => {
+      if (!this.master()) return EMPTY;
       const selectedId = this.selected()?.id;
       return this.api.campaign(this.campaignId).pipe(switchMap(campaign => {
         const master = ['owner', 'gm', 'co-gm'].includes(campaign.role);
         if (master !== this.master()) this.master.set(master);
         if (!master) return EMPTY;
-        return forkJoin({ characters: this.api.characters(this.campaignId),
-          selected: selectedId && !this.editing() ? this.api.encounter(selectedId) : of(null) });
+        return forkJoin({ characters: this.api.characters(this.campaignId), encounters: this.api.encounters(this.campaignId),
+          selected: selectedId && !this.editing() && !this.busy() ? this.api.encounter(selectedId).pipe(catchError(() => of(null))) : of(null) });
       }), catchError(error => {
         if (error?.status === 401 || error?.status === 403 || error?.status === 404) this.master.set(false);
         return EMPTY;
       }));
-    }), takeUntilDestroyed(this.destroy)).subscribe(({ characters, selected }) => {
-      this.characters.set(characters);
+    }), takeUntilDestroyed(this.destroy)).subscribe(({ characters, encounters, selected }) => {
+      this.characters.set(characters); this.encounters.set(encounters);
+      if (this.selected() && !this.editing() && !this.busy() && !encounters.some(item => item.id === this.selected()?.id)) this.selected.set(null);
+      if (!this.selected() && !this.busy()) { const active = encounters.find(item => item.status === 'active'); if (active) this.select(active.id); }
       if (selected && selected.id === this.selected()?.id && !this.busy() && !this.editing() && selected.updatedAt >= this.selected()!.updatedAt)
         this.selected.set(selected);
     });
   }
-  ngOnDestroy() { clearTimeout(this.npcTimer); }
+  ngOnDestroy() { clearTimeout(this.npcTimer); this.screenUpdates?.stop(); }
   loadNpcs() { this.api.npcs(this.campaignId, 1, this.npcSearch).subscribe({ next: page => this.npcs.set(page.items), error: e => this.error.set(apiError(e)) }); }
   searchNpcs() { clearTimeout(this.npcTimer); this.npcTimer = setTimeout(() => this.loadNpcs(), 250); }
   load() { this.api.encounters(this.campaignId).subscribe({ next: items => { this.encounters.set(items); const active = items.find(item => item.status === 'active'); if (this.screen && active && !this.selected()) this.select(active.id); }, error: e => this.error.set(apiError(e)) }); }
   select(id: string) { this.editing.set(null); this.api.encounter(id).subscribe({ next: value => this.selected.set(value), error: e => this.error.set(apiError(e)) }); }
   statusLabel(status: Encounter['status']) { return status === 'active' ? 'Em andamento' : status === 'completed' ? 'Concluído' : 'Em preparação'; }
-  availableCharacters() { return this.characters().filter(x => !this.selected()?.participants.some(p => p.characterId === x.id)); }
+  availableCharacters() { return this.characters().filter(x => !x.archivedAt && !this.selected()?.participants.some(p => p.characterId === x.id)); }
   availableNpcs() { return this.npcs().filter(x => !this.selected()?.participants.some(p => p.npcId === x.id)); }
   create() { if (this.busy()) return; this.busy.set(true); this.error.set(''); this.api.createEncounter(this.campaignId, this.newTitle).pipe(finalize(() => this.busy.set(false))).subscribe({ next: encounter => { this.newTitle = ''; this.selected.set(encounter); this.load(); }, error: e => this.error.set(apiError(e)) }); }
   setStatus(status: Encounter['status']) { const item = this.selected(); if (!item || this.busy()) return; this.busy.set(true); this.error.set(''); this.api.setEncounterStatus(item.id, status).pipe(finalize(() => this.busy.set(false))).subscribe({ next: () => { this.select(item.id); this.load(); }, error: e => this.error.set(apiError(e)) }); }
