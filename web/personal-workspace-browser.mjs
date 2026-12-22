@@ -37,10 +37,25 @@ try {
   assert.equal(exported.systemId, null);
   assert.equal(exported.character.name, 'Investigadora revisada');
   exported.character.name = 'Investigadora importada';
-  await page.locator('input[type="file"]').setInputFiles({
+  await page.locator('input[type="file"][accept="application/json,.json"]').setInputFiles({
     name: 'ficha.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(exported))
   });
   await page.getByRole('heading', { name: 'Investigadora importada', level: 1 }).waitFor();
+
+  await page.getByText('Acesso e arquivamento', { exact: true }).click();
+  await page.getByLabel('Visibilidade', { exact: true }).selectOption('public');
+  await page.getByLabel('Descrição pública').fill('Biografia visível no arquivo público.');
+  await page.getByRole('button', { name: 'Salvar visibilidade' }).click();
+  const publicLink = page.getByRole('link', { name: 'Abrir ficha pública' });
+  await publicLink.waitFor();
+  const guest = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const publicPage = await guest.newPage();
+  const publicUrl = new URL(await publicLink.getAttribute('href'), base).href;
+  assert.equal((await publicPage.goto(publicUrl)).status(), 200);
+  await publicPage.getByRole('heading', { name: 'Investigadora importada' }).waitFor();
+  await publicPage.getByText('Biografia visível no arquivo público.').waitFor();
+  assert.equal(await publicPage.getByRole('button', { name: 'Salvar ficha' }).count(), 0);
+  await guest.close();
 
   const campaignResponse = await context.request.post(new URL('/api/campaigns', base).href, { data: {
     name: 'Campanha de navegador', description: '', accentColor: '#b39a69'
@@ -60,7 +75,7 @@ try {
 
   for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(viewport);
-    for (const path of ['/', sheetUrl, `/campaigns/${campaign.id}/screen`]) {
+    for (const path of ['/', '/dashboard', sheetUrl, publicUrl, '/homebrews', '/settings/privacidade', `/campaigns/${campaign.id}/screen`]) {
       await page.goto(new URL(path, base).href);
       await page.locator('app-root main').first().waitFor();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `Overflow em ${path} a ${viewport.width}px`);
@@ -70,7 +85,7 @@ try {
   assert.equal(missing.status(), 404);
   await page.getByRole('heading', { name: 'Página não encontrada', exact: true }).waitFor();
   assert.deepEqual(errors, []);
-  console.log('Cadastro, ficha pessoal, autosave, JSON, diário, escudo e layout móvel/desktop verificados com API real.');
+  console.log('Cadastro, ficha pessoal, autosave, JSON, publicação anônima, diário, escudo e layout móvel/desktop verificados com API real.');
 } finally {
   await browser.close();
 }
