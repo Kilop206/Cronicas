@@ -42,8 +42,10 @@ try {
   });
   await page.getByRole('heading', { name: 'Investigadora importada', level: 1 }).waitFor();
 
+  const managementLoaded = page.waitForResponse(response => response.url().endsWith('/management') && response.request().method() === 'GET');
   await page.getByText('Acesso e arquivamento', { exact: true }).click();
-  await page.getByLabel('Visibilidade', { exact: true }).selectOption('public');
+  assert.equal((await managementLoaded).status(), 200);
+  await page.getByRole('combobox', { name: /Visibilidade/ }).selectOption('public');
   await page.getByLabel('Descrição pública').fill('Biografia visível no arquivo público.');
   await page.getByRole('button', { name: 'Salvar visibilidade' }).click();
   const publicLink = page.getByRole('link', { name: 'Abrir ficha pública' });
