@@ -8,7 +8,9 @@ public sealed class ManageCharacterOverlay(ICharacterOverlayStore store, IOverla
     {
         if (!OverlayCapability.IsValid(key)) return null;
         var source = await store.ReadOverlay(OverlayCapability.Hash(key), ct);
-        return source is null ? null : CharacterOverlayProjection.Document(source, plugins);
+        if (source is null) return null;
+        var document = CharacterOverlayProjection.Document(source, plugins);
+        return source.HasPortraitUpload ? document with { PortraitUrl = $"/api/overlay/{key}/portrait?v={source.UpdatedAt.Ticks}" } : document;
     }
 
     public async Task<CharacterAssetResult<CharacterOverlayKey>> Rotate(Guid character, Guid actor, CancellationToken ct = default)

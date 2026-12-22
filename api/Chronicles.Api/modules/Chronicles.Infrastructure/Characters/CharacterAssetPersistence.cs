@@ -8,9 +8,8 @@ namespace Chronicles.Infrastructure.Characters;
 internal static class CharacterAssetPersistence
 {
     internal static Task<CharacterAssetAccess?> LoadAccess(AppDbContext db, Guid character, Guid actor, CancellationToken ct) =>
-        CharacterSheetPersistence.Readable(db, actor).AsNoTracking().Where(c => c.Id == character)
-            .Select(c => new CharacterAssetAccess(c.Id, c.CampaignId, c.OwnerId,
-                c.CampaignId == null ? "owner" : c.Campaign!.Memberships.Where(m => m.UserId == actor).Select(m => m.Role).First())).SingleOrDefaultAsync(ct);
+        CharacterSheetPersistence.Access(db, actor).AsNoTracking().Where(x => x.Character.Id == character)
+            .Select(x => new CharacterAssetAccess(x.Character.Id, x.Character.CampaignId, x.Character.OwnerId, x.Role)).SingleOrDefaultAsync(ct);
 
     internal static async Task<CharacterAssetResult<T>> Write<T>(AppDbContext db, CharacterAssetAccess before, Guid actor,
         string denied, string changed, Func<Task<CharacterAssetResult<T>>> mutate, CancellationToken ct,

@@ -14,10 +14,9 @@ public sealed class EfCharacterSystemStore(AppDbContext db) : ICharacterSystemSt
 
     public async Task<CharacterSystemRead> ReadSystem(Guid character, Guid actor, CancellationToken ct)
     {
-        var row = await CharacterSheetPersistence.Readable(db, actor).AsNoTracking().Where(c => c.Id == character)
-            .Select(c => new { Current = c.Campaign!.System, Frozen = c.SystemVersion,
-                FrozenOwner = c.SystemVersion == null ? null : c.SystemVersion.System.OwnerId,
-                Role = c.CampaignId == null ? "owner" : c.Campaign!.Memberships.Where(m => m.UserId == actor).Select(m => m.Role).First() }).SingleOrDefaultAsync(ct);
+        var row = await CharacterSheetPersistence.Access(db, actor).AsNoTracking().Where(x => x.Character.Id == character)
+            .Select(x => new { Current = x.Character.Campaign!.System, Frozen = x.Character.SystemVersion,
+                FrozenOwner = x.Character.SystemVersion == null ? null : x.Character.SystemVersion.System.OwnerId, x.Role }).SingleOrDefaultAsync(ct);
         if (row is null) return new(false, null);
         var version = row.Frozen; var system = row.Current;
         if (version is null && system is null) return new(true, null);
@@ -27,8 +26,10 @@ public sealed class EfCharacterSystemStore(AppDbContext db) : ICharacterSystemSt
             version?.Description ?? system!.Description, definition.Fields, definition.Layout, definition.TemplateId,
             definition.TemplateVersion, definition.RulesetVersion, definition.RendererMode, definition.Revision,
             (definition.History ?? []).Select(r => new CharacterSystemRevisionSummary(r.Revision, r.SavedAt, r.Name)).ToArray(),
-            (definition.NpcTemplates ?? []).Where(t => owner == actor || CharacterAccessPolicy.IsMaster(row.Role) || t.Sheet is null).ToArray(),
-            definition.CthulhuOccupations, version?.CreatedAt ?? system!.CreatedAt, version?.CreatedAt ?? system!.UpdatedAt, version?.Id));
+            (definition.NpcTemplates ?? []).Where(t => owner == actor || CharacterAccessPolicy.IsMaster(row.Role) ||
+                !CharacterAccessPolicy.IsIndividualGrant(row.Role) && t.Sheet is null).ToArray(),
+            definition.CthulhuOccupations, version?.CreatedAt ?? system!.CreatedAt, version?.CreatedAt ?? system!.UpdatedAt, version?.Id,
+            CharacterAccessPolicy.IsIndividualGrant(row.Role) ? null : definition.CustomEffects));
     }
 
     public async Task<CharacterWriteResponse> Pin(CharacterSheetSnapshot before, Guid actor, CancellationToken ct)

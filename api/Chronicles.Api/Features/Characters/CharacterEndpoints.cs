@@ -12,6 +12,8 @@ public static partial class CharacterEndpoints
         MapCharacterLifecycle(api);
         MapCharacterCompanions(api);
         MapCharacterSystems(api);
+        MapCharacterSharing(api);
+        MapCharacterImages(api);
     }
 
     private static Guid? UserId(HttpContext http) => Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;

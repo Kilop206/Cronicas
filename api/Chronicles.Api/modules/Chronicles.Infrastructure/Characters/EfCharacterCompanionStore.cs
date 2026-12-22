@@ -22,7 +22,7 @@ public sealed class EfCharacterCompanionStore(AppDbContext db) : ICharacterFavor
             return new CharacterAssetResult<CharacterFavoriteDocument>(new(favorite));
         }, ct, CharacterAccessRequirement.Member);
 
-    private IQueryable<Guid> MasterCharacters(Guid actor) => CharacterSheetPersistence.Readable(db, actor).Where(c => c.CampaignId == null || c.Campaign!.Memberships.Any(m => m.UserId == actor &&
+    private IQueryable<Guid> MasterCharacters(Guid actor) => CharacterSheetPersistence.Readable(db, actor).Where(c => c.CampaignId == null && c.OwnerId == actor || c.Campaign!.Memberships.Any(m => m.UserId == actor &&
         (m.Role == "owner" || m.Role == "gm" || m.Role == "co-gm"))).Select(c => c.Id);
 
     public async Task<CharacterSecretDocument?> ReadSecret(Guid character, Guid actor, CancellationToken ct)
@@ -51,8 +51,9 @@ public sealed class EfCharacterCompanionStore(AppDbContext db) : ICharacterFavor
     public async Task<CharacterOverlaySource?> ReadOverlay(string keyHash, CancellationToken ct)
     {
         var row = await db.Characters.AsNoTracking().Where(c => c.OverlayKeyHash == keyHash)
-            .Select(c => new { Character = c, Schema = c.SystemVersion == null ? c.Campaign!.System == null ? null : c.Campaign!.System.SchemaJson : c.SystemVersion.DefinitionJson }).SingleOrDefaultAsync(ct);
-        return row is null ? null : new(CharacterSheetPersistence.State(row.Character), row.Schema is null ? null : SystemDefinition.Read(row.Schema), row.Character.UpdatedAt);
+            .Select(c => new { Character = c, Schema = c.SystemVersion == null ? c.Campaign!.System == null ? null : c.Campaign!.System.SchemaJson : c.SystemVersion.DefinitionJson,
+                HasPortrait = c.Images.Any(x => x.Kind == "portrait") }).SingleOrDefaultAsync(ct);
+        return row is null ? null : new(CharacterSheetPersistence.State(row.Character), row.Schema is null ? null : SystemDefinition.Read(row.Schema), row.Character.UpdatedAt, row.HasPortrait);
     }
 
     public Task<CharacterAssetResult<bool>> RotateOverlay(CharacterAssetAccess access, string keyHash, Guid actor, CancellationToken ct) =>

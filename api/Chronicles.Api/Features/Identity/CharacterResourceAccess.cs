@@ -15,9 +15,9 @@ internal static class CharacterResourceAccess
     // Null means the campaign or character is inaccessible; false means a member may read but not edit.
     internal static async Task<bool?> CanEdit(AppDbContext db, Guid characterId, Guid userId)
     {
-        var member = await CharacterSheetPersistence.Readable(db, userId).AsNoTracking()
-            .Where(x => x.Id == characterId)
-            .Select(x => new { x.OwnerId, Role = x.CampaignId == null ? "owner" : x.Campaign!.Memberships.Where(m => m.UserId == userId).Select(m => m.Role).First() })
+        var member = await CharacterSheetPersistence.Access(db, userId).AsNoTracking()
+            .Where(x => x.Character.Id == characterId)
+            .Select(x => new { x.Character.OwnerId, x.Role })
             .SingleOrDefaultAsync();
         return member is null ? null : CharacterAccessPolicy.CanEdit(member.OwnerId, userId, member.Role);
     }
