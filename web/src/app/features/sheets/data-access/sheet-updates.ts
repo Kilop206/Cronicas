@@ -48,7 +48,7 @@ export class ScreenUpdates {
     .withAutomaticReconnect().configureLogging(LogLevel.Error).build();
   private stopped = false;
 
-  async start(campaignId: string, change: () => void, state: (connected: boolean) => void, revoked: () => void) {
+  async start(campaignId: string, change: (type?: string) => void, state: (connected: boolean) => void, revoked: () => void) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const seen = new Set<string>();
     const subscribe = async () => {
@@ -61,11 +61,11 @@ export class ScreenUpdates {
       catch { state(false); if (!this.stopped) { await this.connection.stop(); retry(); } }
     };
     const retry = () => { clearTimeout(timer); if (!this.stopped) timer = setTimeout(() => void connect(), 15000); };
-    this.connection.on('ScreenInvalidated', (event: { eventId: string }) => {
+    this.connection.on('ScreenInvalidated', (event: { eventId: string; type: string }) => {
       if (seen.has(event.eventId)) return;
       seen.add(event.eventId);
       if (seen.size > 200) seen.delete(seen.values().next().value!);
-      change();
+      change(event.type);
     });
     this.connection.on('ScreenAccessRevoked', () => { this.stop(); state(false); revoked(); });
     this.connection.onreconnecting(() => state(false));

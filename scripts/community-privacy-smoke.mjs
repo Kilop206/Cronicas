@@ -148,15 +148,25 @@ assert.ok(ice.headers.get('cache-control').includes('no-store'));
 expect(await call(`${campaignPath}/ice`, player.cookie), 404);
 
 const hub = new signalR.HubConnectionBuilder().withUrl(new URL('/api/hubs/sheets', base).href, { headers: { Cookie: owner.cookie }, withCredentials: true }).build();
+async function screenChange(type, action) {
+  let timer;
+  let observed;
+  const invalidated = new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`ScreenInvalidated timeout: ${type}`)), 12000);
+    observed = event => { if (event.type === type) resolve(event); };
+    hub.on('ScreenInvalidated', observed);
+  });
+  try {
+    const [event, result] = await Promise.all([invalidated, action()]);
+    expect(result, 201);
+    assert.deepEqual(Object.keys(event).sort(), ['eventId', 'type']);
+  } finally { clearTimeout(timer); hub.off('ScreenInvalidated', observed); }
+}
 try {
   await hub.start(); await hub.invoke('SubscribeScreen', campaign.id);
-  let timeout;
-  const updated = new Promise((resolve, reject) => {
-    timeout = setTimeout(() => reject(new Error('ScreenInvalidated timeout')), 12000);
-    hub.on('ScreenInvalidated', event => { if (event.type === 'EncounterChanged') { clearTimeout(timeout); resolve(event); } });
-  });
-  expect(await call(`${campaignPath}/encounters`, owner.cookie, 'POST', { title: 'Cena de teste' }), 201);
-  assert.deepEqual(Object.keys(await updated).sort(), ['eventId', 'type']);
+  await screenChange('EncounterChanged', () => call(`${campaignPath}/encounters`, owner.cookie, 'POST', { title: 'Cena de teste' }));
+  await screenChange('NarrativeChanged', () => call(`${campaignPath}/entries/documents`, owner.cookie, 'POST',
+    { title: 'Documento da sessão', body: 'Segredo do mestre', category: 'general', visibility: 'gm' }));
 } finally { await hub.stop(); }
 
 const policy = expect(await call('/api/profile/closure', editor.cookie), 200);

@@ -34,7 +34,7 @@ import { ApiService, Character, Encounter, EncounterParticipant, EncounterSummar
         <a *ngFor="let character of characters()" class="character-list-item" [routerLink]="['/characters', character.id]"><strong>{{ character.name }}</strong><small>Vida {{ character.health }}/{{ character.maxHealth }} · Sanidade {{ character.sanity }}/{{ character.maxSanity }} · Recurso {{ character.mana }}/{{ character.maxMana }}</small></a>
       </section>
       <app-dice-panel [campaignId]="campaignId" />
-      <app-session-notes [campaignId]="campaignId" />
+      <app-session-notes [campaignId]="campaignId" [refresh]="documentsRefresh()" />
     </div>
   </main>`, styles: [`
     .gm-session-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; margin-block-start: 1.5rem; }
@@ -48,6 +48,7 @@ export class EncountersPage implements OnInit, OnDestroy {
   screen = this.route.snapshot.data['screen'] === true;
   ready = signal(false); encounters = signal<EncounterSummary[]>([]); selected = signal<Encounter | null>(null); characters = signal<Character[]>([]); npcs = signal<Npc[]>([]); editing = signal<EncounterParticipant | null>(null);
   master = signal(false); busy = signal(false); error = signal(''); newTitle = ''; newActor = ''; newInitiative = 0; npcSearch = '';
+  readonly documentsRefresh = signal(0);
   @ViewChild(SessionNotesComponent) private notes?: SessionNotesComponent;
   canLeave() { return confirmDiscard(this.notes?.pending() ?? false); }
   private screenUpdates?: ScreenUpdates;
@@ -56,10 +57,18 @@ export class EncountersPage implements OnInit, OnDestroy {
     this.api.campaign(this.campaignId).subscribe({ next: c => { const master = ['owner', 'gm', 'co-gm'].includes(c.role); this.master.set(master); this.ready.set(true); if (master) { this.loadNpcs(); if (this.screen) this.watchScreen(); } }, error: e => this.error.set(apiError(e)) }); this.api.characters(this.campaignId).subscribe({ next: items => this.characters.set(items), error: e => this.error.set(apiError(e)) }); this.load(); }
   private watchScreen() {
     const refresh = new Subject<void>();
+    const documents = new Subject<void>();
     let connected = false;
     this.screenUpdates = new ScreenUpdates();
-    void this.screenUpdates.start(this.campaignId, () => refresh.next(), online => { connected = online; }, () => this.master.set(false));
-    merge(refresh, timer(15000, 15000).pipe(filter(() => !connected)), fromEvent(this.document, 'visibilitychange'))
+    const recovering = merge(timer(15000, 15000).pipe(filter(() => !connected)), fromEvent(this.document, 'visibilitychange'));
+    merge(documents, recovering).pipe(auditTime(150), filter(() => this.master() && !this.document.hidden), takeUntilDestroyed(this.destroy))
+      .subscribe(() => this.documentsRefresh.update(count => count + 1));
+    void this.screenUpdates.start(this.campaignId, type => {
+      if (!type || type === 'NarrativeChanged') documents.next();
+      if ((!type || type === 'NpcChanged') && !this.document.hidden) this.searchNpcs();
+      if (type !== 'NarrativeChanged') refresh.next();
+    }, online => { connected = online; }, () => this.master.set(false));
+    merge(refresh, recovering)
       .pipe(auditTime(150), filter(() => !this.document.hidden), switchMap(() => {
       if (!this.master()) return EMPTY;
       const selectedId = this.selected()?.id;

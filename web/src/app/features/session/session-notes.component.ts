@@ -1,4 +1,4 @@
-import { Component, DestroyRef, HostListener, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, effect, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -40,6 +40,7 @@ import { preventUnsavedUnload } from '../../core/unsaved-changes';
 })
 export class SessionNotesComponent {
   readonly campaignId = input.required<string>();
+  readonly refresh = input(0);
   readonly documents = signal<NarrativeEntry[]>([]);
   readonly busy = signal(false);
   readonly feedback = signal('');
@@ -52,9 +53,13 @@ export class SessionNotesComponent {
   pending() { return !!(this.title.trim() || this.body.trim()) || this.busy(); }
   @HostListener('window:beforeunload', ['$event']) beforeUnload(event: BeforeUnloadEvent) { preventUnsavedUnload(event, this.pending()); }
 
-  ngOnInit() {
-    this.api.entries(this.campaignId(), 'documents').pipe(takeUntilDestroyed(this.destroy)).subscribe({
-      next: page => this.documents.set(page.items), error: error => this.error.set(apiError(error))
+  constructor() {
+    effect(onCleanup => {
+      this.refresh();
+      const request = this.api.entries(this.campaignId(), 'documents').subscribe({
+        next: page => this.documents.set(page.items), error: error => this.error.set(apiError(error))
+      });
+      onCleanup(() => request.unsubscribe());
     });
   }
 

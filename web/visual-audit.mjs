@@ -62,6 +62,8 @@ const cases=[
   {name:'threat-create',url:`/campaigns/${campaign.id}/npcs`,after:async p=>{await p.getByRole('button',{name:'Novo inimigo',exact:true}).click();}},
   ...['sessions','documents','wiki'].map(kind=>({name:kind,url:`/campaigns/${campaign.id}/${kind}?entry=entry-${kind}`})),
   {name:'encounters',url:`/campaigns/${campaign.id}/encounters`,after:async p=>{await p.locator('.narrative-row').first().click();await p.locator('.initiative-row').first().waitFor();}},
+  {name:'gm-screen',url:`/campaigns/${campaign.id}/screen`,after:async p=>{await p.getByRole('heading',{name:'Escudo do mestre'}).waitFor();await p.getByRole('region',{name:'Notas e documentos da sessão'}).waitFor();}},
+  {name:'homebrew-catalog',url:'/homebrews',after:async p=>{await p.getByRole('heading',{name:'Homebrews'}).waitFor();}},
   {name:'worlds',url:'/worlds'},{name:'world',url:`/worlds/${world.id}?article=${article.id}`},{name:'systems',url:'/systems'},{name:'system-editor',url:'/systems/new?preset=ordem_paranormal'},
   {name:'search',url:'/search?q=caminhos'},{name:'profile',url:'/profile'},{name:'settings',url:'/settings'},{name:'invite',url:'/invites/'+'a'.repeat(48),after:async p=>{await p.locator('.invite-accept').getByText(/vários participantes/).waitFor();for(let attempt=0;attempt<2;attempt++){await p.getByRole('button',{name:'Entrar na campanha',exact:true}).click();await p.waitForURL('**/campaigns/'+campaign.id);await p.locator('.campaign-title').waitFor();await p.goBack();await p.locator('.invite-accept').waitFor();}}},{name:'room',url:`/campaigns/${campaign.id}/room`},
   {name:'navigation-open',url:'/dashboard',after:async p=>{const menu=p.locator('.mobile-site-menu');if(await menu.isVisible())await menu.locator('summary').click();else await p.locator('.collapse').click();}},
@@ -101,6 +103,7 @@ try{
       }
       else if(p==='/api/systems')body=systems;else if(p.startsWith('/api/systems/'))body=systems.find(s=>p.endsWith(s.id))||systems[0];
       else if(p==='/api/worlds')body=[world];else if(p==='/api/worlds/'+world.id)body=world;else if(p.endsWith('/articles'))body=pageOf([article]);else if(p==='/api/world-articles/'+article.id)body=article;
+      else if(p==='/api/homebrews')body=pageOf([]);
       else if(p.startsWith('/api/entries/entry-'))body=entry(p.slice('/api/entries/entry-'.length));else if(p.includes('/entries/'))body=pageOf([entry(p.split('/').at(-1))]);
       else if(p.endsWith('/npcs'))body=pageOf([npc]);else if(p==='/api/npcs/'+npc.id)body=npc;else if(p.endsWith('/encounters'))body=[encounter];else if(p==='/api/encounters/'+encounter.id)body=encounter;
       else if(p==='/api/search')body={campaigns:[campaign],characters:[{...characters[0],campaignName:title}],npcs:[{...npc,campaignName:title}],worlds:[world],articles:[{...article,worldName:title}],entries:[{...entry('sessions'),campaignName:title}]};
