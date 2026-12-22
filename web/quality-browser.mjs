@@ -88,7 +88,7 @@ try {
 
   const owner = await account('Quality Owner'), outsider = await account('Quality Outsider');
   const ownerContext = await context(owner); const ownerPage = await ownerContext.newPage();
-  await open(ownerPage, '/dashboard'); await ownerPage.getByRole('heading', { name: /Boa jornada/ }).waitFor();
+  await open(ownerPage, '/dashboard'); await ownerPage.getByRole('heading', { name: 'Minha mesa' }).waitFor();
   assert.equal(await ownerPage.locator('link[rel="canonical"]').count(), 0);
   assert.match(await ownerPage.locator('meta[name="robots"]').getAttribute('content'), /noindex/);
   assert.equal(await ownerPage.locator('.side-nav [aria-current="page"]').count(), 1);
