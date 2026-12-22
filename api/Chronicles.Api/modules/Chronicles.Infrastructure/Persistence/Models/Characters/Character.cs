@@ -22,4 +22,10 @@ public sealed class Character
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public string FieldsJson { get; set; } = "{}";
     public int Version { get; set; } = 1;
+    public DateTime? ArchivedAt { get; set; }
+    public bool Published { get; set; }
+    public string PublicBiography { get; set; } = "";
+    public Guid? TransferRecipientId { get; set; }
+    public List<CharacterGrant> Grants { get; set; } = [];
+    public List<CharacterImage> Images { get; set; } = [];
 }

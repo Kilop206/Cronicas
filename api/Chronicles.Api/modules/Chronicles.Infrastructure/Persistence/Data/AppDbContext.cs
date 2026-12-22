@@ -22,11 +22,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
     public DbSet<User> Users => Set<User>();
+    public DbSet<AccountClosure> AccountClosures => Set<AccountClosure>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<PasswordResetCode> PasswordResetCodes => Set<PasswordResetCode>();
     public DbSet<Campaign> Campaigns => Set<Campaign>();
     public DbSet<CampaignMembership> CampaignMemberships => Set<CampaignMembership>();
     public DbSet<Character> Characters => Set<Character>();
+    public DbSet<CharacterGrant> CharacterGrants => Set<CharacterGrant>();
+    public DbSet<CharacterImage> CharacterImages => Set<CharacterImage>();
+    public DbSet<DetachedCharacterNote> DetachedCharacterNotes => Set<DetachedCharacterNote>();
     public DbSet<CharacterSecret> CharacterSecrets => Set<CharacterSecret>();
     public DbSet<Npc> Npcs => Set<Npc>();
     public DbSet<CharacterFavorite> CharacterFavorites => Set<CharacterFavorite>();
@@ -37,6 +41,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<NarrativeLink> NarrativeLinks => Set<NarrativeLink>();
     public DbSet<DiceRoll> DiceRolls => Set<DiceRoll>();
     public DbSet<RpgSystem> RpgSystems => Set<RpgSystem>();
+    public DbSet<HomebrewRelease> HomebrewReleases => Set<HomebrewRelease>();
+    public DbSet<HomebrewReport> HomebrewReports => Set<HomebrewReport>();
     public DbSet<RpgSystemVersion> RpgSystemVersions => Set<RpgSystemVersion>();
 
     private void EnsureImmutableSystemVersions()
@@ -66,6 +72,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.Property(x => x.Bio).HasMaxLength(1000);
             entity.Property(x => x.AvatarUrl).HasMaxLength(2048);
             entity.Property(x => x.Accent).HasMaxLength(20).HasDefaultValue("gold");
+        });
+        model.Entity<AccountClosure>(entity =>
+        {
+            entity.ToTable("account_closures");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.PolicyVersion).HasMaxLength(64);
+            entity.HasIndex(x => x.UserId).IsUnique().HasFilter("\"CancelledAt\" IS NULL AND \"CompletedAt\" IS NULL");
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<UserSession>(entity =>
         {
@@ -121,9 +135,36 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.Property(x => x.OverlayKeyHash).HasMaxLength(64);
             entity.Property(x => x.FieldsJson).HasColumnType("jsonb");
             entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.Property(x => x.PublicBiography).HasMaxLength(3000);
+            entity.HasIndex(x => x.TransferRecipientId).HasFilter("\"TransferRecipientId\" IS NOT NULL");
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.TransferRecipientId).OnDelete(DeleteBehavior.SetNull);
             entity.HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.SystemVersion).WithMany().HasForeignKey(x => x.SystemVersionId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<CharacterGrant>(entity =>
+        {
+            entity.ToTable("character_grants", table => table.HasCheckConstraint("CK_character_grant_role", "\"Role\" IN ('reader', 'editor')"));
+            entity.HasKey(x => new { x.CharacterId, x.UserId });
+            entity.HasIndex(x => x.UserId);
+            entity.Property(x => x.Role).HasMaxLength(12);
+            entity.HasOne(x => x.Character).WithMany(x => x.Grants).HasForeignKey(x => x.CharacterId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+        model.Entity<CharacterImage>(entity =>
+        {
+            entity.ToTable("character_images", table => table.HasCheckConstraint("CK_character_image_kind", "\"Kind\" IN ('portrait', 'token')"));
+            entity.HasKey(x => new { x.CharacterId, x.Kind });
+            entity.Property(x => x.Kind).HasMaxLength(12);
+            entity.HasOne(x => x.Character).WithMany(x => x.Images).HasForeignKey(x => x.CharacterId).OnDelete(DeleteBehavior.Cascade);
+        });
+        model.Entity<DetachedCharacterNote>(entity =>
+        {
+            entity.ToTable("detached_character_notes");
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => x.UserId);
+            entity.Property(x => x.CharacterName).HasMaxLength(120);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
         model.Entity<RpgSystemVersion>(entity =>
         {
@@ -260,6 +301,32 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         });
+        model.Entity<HomebrewRelease>(entity =>
+        {
+            entity.ToTable("homebrew_releases", table => table.HasCheckConstraint("CK_homebrew_visibility", "\"Visibility\" IN ('public', 'link', 'withdrawn')"));
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => new { x.ProjectId, x.Version }).IsUnique();
+            entity.HasIndex(x => new { x.Visibility, x.PublishedAt });
+            entity.Property(x => x.Name).HasMaxLength(120);
+            entity.Property(x => x.Description).HasMaxLength(2000);
+            entity.Property(x => x.Version).HasMaxLength(32);
+            entity.Property(x => x.Compatibility).HasMaxLength(80);
+            entity.Property(x => x.Notes).HasMaxLength(3000);
+            entity.Property(x => x.Visibility).HasMaxLength(12);
+            entity.Property(x => x.SchemaJson).HasColumnType("jsonb");
+            entity.HasOne(x => x.Author).WithMany().HasForeignKey(x => x.AuthorId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<HomebrewReport>(entity =>
+        {
+            entity.ToTable("homebrew_reports");
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => new { x.ReleaseId, x.ReporterId }).IsUnique();
+            entity.Property(x => x.Reason).HasMaxLength(1000);
+            entity.Property(x => x.Resolution).HasMaxLength(12);
+            entity.HasOne(x => x.Release).WithMany().HasForeignKey(x => x.ReleaseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.ReporterId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.ResolvedById).OnDelete(DeleteBehavior.SetNull);
+        });
         model.Entity<RpgSystem>(entity =>
         {
             entity.ToTable("rpg_systems");
@@ -281,6 +348,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         });
         model.Entity<WorldArticle>(entity =>
         {
+            entity.Property(x => x.Revision).IsConcurrencyToken();
             entity.ToTable("world_articles");
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => new { x.WorldId, x.Category, x.Title });
@@ -294,6 +362,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         });
         model.Entity<WorldArticleLink>(entity =>
         {
+            entity.Property(x => x.Kind).HasMaxLength(20).HasDefaultValue("related");
             entity.ToTable("world_article_links", table => table.HasCheckConstraint("CK_world_article_links_distinct", "\"SourceId\" <> \"TargetId\""));
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => new { x.SourceId, x.TargetId, x.Label }).IsUnique();

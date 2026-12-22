@@ -8,5 +8,6 @@ public sealed class WorldArticleLink
     public Guid TargetId { get; set; }
     public WorldArticle Target { get; set; } = null!;
     public required string Label { get; set; }
+    public string Kind { get; set; } = "related";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
