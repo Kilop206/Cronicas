@@ -22,4 +22,6 @@ node scripts/paranormal-rules-smoke.mjs
 
 O smoke usa uma API em execução no endereço informado e cria contas, sistemas e campanhas locais. Ele verifica permissões, revisões obsoletas, limite de criação, NEX e nível separados, referências de VD, históricos de dados, rolagens sem efeitos sobre fichas, isolamento das instâncias e visibilidade de relógios. Os testes determinísticos incluem as 1.001 entradas de VD possíveis, exemplos das tabelas do Guia e danos com modificadores e críticos.
 
+Para verificar a interface, instale o Chromium do Playwright em `web`, inicie o preview com `QUALITY_API_URL` apontando para a API de teste e defina `ORDEM_SMOKE_WEB_URL` com a origem do preview ao executar o mesmo smoke. `ORDEM_CHROMIUM` aceita o caminho de um Chromium instalado. O navegador testa ataque sem campo de alvo, acesso à ficha da instância e exibição de relógios.
+
 O fluxo de CI e os testes de navegador existentes estão em [Desenvolvimento e testes](development/TESTING.md).

@@ -122,3 +122,38 @@ const unaffected = (await request(instance(second.id),'GET',gm)).body;
 assert.deepEqual([unaffected.health, unaffected.sheet.effort, unaffected.sheet.state.cond_caido], [25, 5, undefined]);
 assert.equal((await request(npcPath,'GET',gm)).body.health, 25);
 console.log('Ordem: configuração, permissões, rolagens sem efeitos, histórico e estados independentes validados.');
+
+if (process.env.ORDEM_SMOKE_WEB_URL) {
+  const uiUrl = new URL(process.env.ORDEM_SMOKE_WEB_URL);
+  assert.ok(['127.0.0.1', 'localhost'].includes(uiUrl.hostname), 'Use um frontend local descartável.');
+  const { createRequire } = await import('node:module');
+  const require = createRequire(new URL('../web/package.json',import.meta.url));
+  const { chromium } = require('playwright');
+  await request(`/api/encounters/${encounter.id}/status`,'PATCH',gm,{status:'active'},204);
+  const browser = await chromium.launch({ executablePath:process.env.ORDEM_CHROMIUM, headless:true });
+  try {
+    const uiOrigin = uiUrl.origin;
+    const context = await browser.newContext();
+    const separator = gm.indexOf('=');
+    await context.addCookies([{name:gm.slice(0,separator),value:gm.slice(separator+1),url:uiOrigin}]);
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(`${uiOrigin}/campaigns/${campaign.id}/npcs?npc=${npc.id}`);
+    const threatSheet = page.locator('app-paranormal-threat-sheet');
+    await threatSheet.getByRole('button',{name:'Rolar ataque',exact:true}).waitFor({timeout:12000});
+    assert.equal(await threatSheet.getByRole('button',{name:'Rolar dano crítico',exact:true}).count(),1);
+    assert.equal(await threatSheet.getByLabel('Defesa do alvo da ameaça').count(),0);
+    const response = page.waitForResponse(item => item.url().endsWith(`/api/npcs/${npc.id}/rules`) && item.request().method() === 'POST');
+    await threatSheet.getByRole('button',{name:'Rolar ataque',exact:true}).click();
+    const attack = await (await response).json();
+    assert.equal(attack.npc.health,25);
+    assert.equal(attack.rolls.length,1);
+    await page.goto(`${uiOrigin}/campaigns/${campaign.id}/screen`);
+    await page.getByRole('heading',{name:'Relógios narrativos',exact:true}).waitFor({timeout:12000});
+    await page.getByRole('button',{name:'Ficha da instância',exact:true}).first().click();
+    await page.getByRole('region',{name:'Instância de ameaça'}).getByRole('button',{name:'Rolar ataque',exact:true}).waitFor({timeout:12000});
+    assert.deepEqual(errors,[]);
+    console.log('Chromium: rolagem sem alvo, ficha de instância e relógios verificados na interface.');
+  } finally { await browser.close(); }
+}
