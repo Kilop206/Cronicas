@@ -13,4 +13,6 @@ public sealed class EncounterParticipant
     public int Health { get; set; }
     public int MaxHealth { get; set; }
     public string Conditions { get; set; } = "";
+    public string? ThreatInstanceJson { get; set; }
+    public int Revision { get; set; }
 }

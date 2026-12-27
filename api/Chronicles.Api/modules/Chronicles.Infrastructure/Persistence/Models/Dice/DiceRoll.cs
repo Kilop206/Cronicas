@@ -13,6 +13,9 @@ public sealed class DiceRoll
     public required string KeptIndexesJson { get; set; }
     public int Modifier { get; set; }
     public int Total { get; set; }
+    public Guid? SubjectId { get; set; }
+    public string? SubjectName { get; set; }
+    public string? Source { get; set; }
     public string Visibility { get; set; } = "campaign";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

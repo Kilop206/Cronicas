@@ -3,8 +3,9 @@ import { Component, Input, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService, RpgSystem, apiError } from '../../api';
+import { ParanormalCampaignRulesComponent } from './paranormal-campaign-rules.component';
 
-@Component({ selector: 'app-campaign-system-panel', standalone: true, imports: [CommonModule, FormsModule, RouterLink], template: `
+@Component({ selector: 'app-campaign-system-panel', standalone: true, imports: [CommonModule, FormsModule, RouterLink, ParanormalCampaignRulesComponent], template: `
   <section class="editor-panel campaign-system-panel"><div class="panel-heading"><span>REGRAS DA CAMPANHA</span><h2>Sistema de fichas</h2></div>
     <p class="room-note">Sem sistema, cada ficha aceita campos livres. Um sistema seu pode definir campos, seções e layout. Dados existentes são preservados ao trocar a definição.</p>
     <label *ngIf="role === 'owner'">Sistema<select [(ngModel)]="selectedSystemId" name="system"><option value="">Ficha livre, sem sistema</option><option *ngFor="let item of systems()" [value]="item.id">{{ item.name }}</option></select></label>
@@ -12,7 +13,9 @@ import { ApiService, RpgSystem, apiError } from '../../api';
     <p *ngIf="role !== 'owner'">{{ current()?.name || 'Ficha livre' }}</p>
     <div class="form-actions"><button *ngIf="role === 'owner'" type="button" class="button button-small" [disabled]="busy() || selectedSystemId === (systemId || '')" (click)="save()">{{ busy() ? 'Salvando...' : 'Aplicar sistema' }}</button><a routerLink="/systems" class="text-link">Criar ou editar sistemas</a></div>
     <p *ngIf="error()" class="form-error" role="alert">{{ error() }}</p><p *ngIf="saved()" class="form-success" role="status">Sistema da campanha atualizado.</p>
-  </section>` })
+  </section>
+  <app-paranormal-campaign-rules *ngIf="current()?.templateId === 'ordem_paranormal' && current()?.rulesetVersion === '1.3'"
+    [campaignId]="campaignId" [canEdit]="['owner','gm','co-gm'].includes(role)" />` })
 export class CampaignSystemPanelComponent implements OnInit {
   @Input({ required: true }) campaignId = ''; @Input() systemId: string | null = null; @Input() role = 'player';
   private api = inject(ApiService); systems = signal<RpgSystem[]>([]); current = signal<RpgSystem | null>(null); selectedSystemId = ''; busy = signal(false); saved = signal(false); error = signal('');

@@ -26,6 +26,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<PasswordResetCode> PasswordResetCodes => Set<PasswordResetCode>();
     public DbSet<Campaign> Campaigns => Set<Campaign>();
+    public DbSet<ParanormalClock> ParanormalClocks => Set<ParanormalClock>();
     public DbSet<CampaignMembership> CampaignMemberships => Set<CampaignMembership>();
     public DbSet<Character> Characters => Set<Character>();
     public DbSet<CharacterGrant> CharacterGrants => Set<CharacterGrant>();
@@ -103,6 +104,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             entity.ToTable("campaigns");
             entity.HasKey(x => x.Id);
+            entity.Property(x => x.ParanormalRulesJson).HasColumnType("jsonb");
+            entity.Property(x => x.ParanormalRulesRevision).IsConcurrencyToken();
             entity.HasIndex(x => x.UpdatedAt);
             entity.Property(x => x.Name).HasMaxLength(120);
             entity.Property(x => x.Description).HasMaxLength(2000);
@@ -111,6 +114,18 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.HasOne(x => x.System).WithMany().HasForeignKey(x => x.SystemId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.World).WithMany().HasForeignKey(x => x.WorldId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<ParanormalClock>(entity =>
+        {
+            entity.ToTable("paranormal_clocks");
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => x.CampaignId);
+            entity.Property(x => x.Name).HasMaxLength(120);
+            entity.Property(x => x.Visibility).HasMaxLength(12);
+            entity.Property(x => x.Hint).HasMaxLength(300);
+            entity.Property(x => x.Trigger).HasMaxLength(1000);
+            entity.Property(x => x.Revision).IsConcurrencyToken();
+            entity.HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
         });
         model.Entity<CampaignMembership>(entity =>
         {
@@ -288,14 +303,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         model.Entity<DiceRoll>(entity =>
         {
             entity.ToTable("dice_rolls");
+            entity.Property(x => x.Source).HasMaxLength(160);
+            entity.Property(x => x.SubjectName).HasMaxLength(120);
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => new { x.CampaignId, x.CreatedAt });
             entity.HasIndex(x => new { x.CampaignId, x.UserId, x.RequestId }).IsUnique();
             entity.HasIndex(x => x.UserId);
             entity.HasIndex(x => new { x.UserId, x.RequestId }).IsUnique().HasFilter("\"CampaignId\" IS NULL");
             entity.HasIndex(x => new { x.UserId, x.CreatedAt }).HasFilter("\"CampaignId\" IS NULL");
-            entity.Property(x => x.Expression).HasMaxLength(DiceExpression.MaximumLength);
-            entity.Property(x => x.RollsJson).HasMaxLength(300);
+            entity.Property(x => x.Expression).HasMaxLength(240);
+            entity.Property(x => x.RollsJson).HasMaxLength(400);
             entity.Property(x => x.KeptIndexesJson).HasMaxLength(300);
             entity.Property(x => x.Visibility).HasMaxLength(20);
             entity.HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
@@ -396,8 +413,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.ToTable("encounter_participants", table => table.HasCheckConstraint("CK_encounter_actor", "(\"CharacterId\" IS NOT NULL AND \"NpcId\" IS NULL) OR (\"CharacterId\" IS NULL AND \"NpcId\" IS NOT NULL)"));
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => new { x.EncounterId, x.CharacterId }).IsUnique();
-            entity.HasIndex(x => new { x.EncounterId, x.NpcId }).IsUnique();
+            entity.HasIndex(x => new { x.EncounterId, x.NpcId }).IsUnique().HasFilter("\"ThreatInstanceJson\" IS NULL");
             entity.Property(x => x.Conditions).HasMaxLength(1000);
+            entity.Property(x => x.ThreatInstanceJson).HasColumnType("jsonb");
+            entity.Property(x => x.Revision).IsConcurrencyToken();
             entity.HasOne(x => x.Encounter).WithMany(x => x.Participants).HasForeignKey(x => x.EncounterId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(x => x.Character).WithMany().HasForeignKey(x => x.CharacterId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.Npc).WithMany().HasForeignKey(x => x.NpcId).OnDelete(DeleteBehavior.Restrict);

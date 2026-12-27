@@ -18,6 +18,9 @@ public sealed class ExecuteCharacterRule(ICharacterRuleStore store, RpgPluginReg
             return new(Failure: RuleFailure.Forbidden, Message: "Esta ação exige permissão de mestre.");
         if (current.System is null) return Invalid("A campanha não tem sistema associado.");
         var engine = plugins.RulesFor(current.System);
+        var paranormal = engine is CompiledRulesPlugin && ParanormalThreatSchema.CampaignSupports(current.System);
+        if (paranormal && !master && command.Action is "experience-level" or "nex-exposure")
+            return new(Failure: RuleFailure.Forbidden, Message: "O mestre confirma a progressão de nível e as exposições.");
         var custom = command.Action == "declarative-effect";
         var effect = custom ? current.System.CustomEffects?.FirstOrDefault(item => item.Id == command.Option) : null;
         if (custom && effect is null) return Invalid("Efeito indisponível nesta versão da ficha.");
@@ -25,12 +28,15 @@ public sealed class ExecuteCharacterRule(ICharacterRuleStore store, RpgPluginReg
         if (!custom && engine is null) return Invalid("Atualize o modelo para usar as ações desta edição.");
         try
         {
-            var result = effect is null ? engine!.Execute(current.System, current.State, command, random.Draw) : DeclarativeEffects.Apply(effect, current.State, master);
+            var result = effect is not null ? DeclarativeEffects.Apply(effect, current.State, master)
+                : paranormal ? SheetRuleActions.Apply(current.System, current.State, command, random.Draw, current.CampaignRules)
+                : engine!.Execute(current.System, current.State, command, random.Draw);
             var errors = CharacterSheetValidation.Validate(result.Character) ??
                 CharacterSheetValidation.ValidateFields(current.System, result.Character.Fields, current.State.Fields,
                     master, ruleExecution: true, ruleValidator: engine);
             if (errors is not null) return new(Failure: RuleFailure.Invalid, Errors: errors);
-            var saved = await store.Commit(new(current, result, actorId, command.Visibility), ct);
+            var source = command.Action + (command.Option is { Length: > 0 and <= 80 } option ? $" / {option}" : "");
+            var saved = await store.Commit(new(current, result, actorId, command.Visibility, source[..Math.Min(source.Length, 160)]), ct);
             return saved is null
                 ? new(Failure: RuleFailure.Conflict, Message: "A ficha mudou. A ação não foi aplicada; atualize a página.")
                 : new(saved, result);

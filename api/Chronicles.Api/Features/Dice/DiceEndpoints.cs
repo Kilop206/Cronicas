@@ -12,9 +12,9 @@ public static class DiceEndpoints
 {
     public static void MapDiceEndpoints(this RouteGroupBuilder api)
     {
-        api.MapGet("/campaigns/{campaignId:guid}/rolls", (Guid campaignId, long? after, HttpContext http, AppDbContext db) =>
-            History(campaignId, after, http, db));
-        api.MapGet("/rolls", (HttpContext http, AppDbContext db) => History(null, null, http, db));
+        api.MapGet("/campaigns/{campaignId:guid}/rolls", (Guid campaignId, long? after, Guid? subject, HttpContext http, AppDbContext db) =>
+            History(campaignId, after, subject, http, db));
+        api.MapGet("/rolls", (Guid? subject, HttpContext http, AppDbContext db) => History(null, null, subject, http, db));
 
         api.MapPost("/campaigns/{campaignId:guid}/rolls", (Guid campaignId, RollInput input, HttpContext http, AppDbContext db) =>
             Roll(campaignId, input, http, db)).RequireRateLimiting("rolls");
@@ -27,11 +27,12 @@ public static class DiceEndpoints
             Percentile(null, input with { Visibility = "private" }, http, db)).RequireRateLimiting("rolls");
     }
 
-    private static async Task<IResult> History(Guid? campaignId, long? after, HttpContext http, AppDbContext db)
+    private static async Task<IResult> History(Guid? campaignId, long? after, Guid? subject, HttpContext http, AppDbContext db)
     {
         if (UserId(http) is not { } actor) return Results.Unauthorized();
         var ct = http.RequestAborted;
         var query = db.DiceRolls.AsNoTracking().Where(roll => roll.CampaignId == campaignId);
+        if (subject is { } id) query = query.Where(roll => roll.SubjectId == id);
         if (campaignId is null) query = query.Where(roll => roll.UserId == actor);
         else
         {
@@ -117,7 +118,7 @@ public static class DiceEndpoints
     private static Guid? UserId(HttpContext http) => Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
     private static object View(DiceRoll roll) => new { roll.Id, roll.CampaignId, roll.UserId, userName = roll.User.DisplayName,
         roll.Expression, rolls = JsonSerializer.Deserialize<int[]>(roll.RollsJson), keptIndexes = JsonSerializer.Deserialize<int[]>(roll.KeptIndexesJson),
-        roll.Modifier, roll.Total, roll.Visibility, roll.CreatedAt };
+        roll.Modifier, roll.Total, roll.Visibility, roll.CreatedAt, roll.SubjectId, roll.SubjectName, roll.Source };
     public sealed record RollInput(Guid RequestId, string Expression, string Visibility);
     public sealed record PercentileRollInput(Guid RequestId, int Target, int BonusDice, string Visibility);
 }

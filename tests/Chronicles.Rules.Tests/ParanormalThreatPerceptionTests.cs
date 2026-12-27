@@ -43,9 +43,9 @@ public static class ParanormalThreatPerceptionTests
         var visionOnly=scent with{State=new(){{"sentido_percepcao",1}}};Check(Apply(visionOnly,new("check","percepcao")).Rolls.Length==0,"scent is not accepted for a specifically visual task");
         Check(Apply(scent,new("check","percepcao")).Rolls.Length>0,"general perception can use the configured alternate sense");
         Check(Apply(blindsight with{State=new(){{"sentido_percepcao",2},{"cond_surdo",1}}},new("check","percepcao")).Rolls.Length==0,"blindsight does not arbitrarily cure deafness or identify sound");
-        var missed=Apply(scent,new("attack","teste",10),sides=>sides==10?2:sides);Check(missed.Attacks is [{Hit:false,MissChance:20,ConcealmentRoll:2}],"scent's twenty percent chance has an actual inclusive failure threshold");
-        var hit=Apply(scent,new("attack","teste",10),sides=>sides==10?3:sides);Check(hit.Attacks is [{Hit:true,MissChance:20,ConcealmentRoll:3}],"third d10 face succeeds against twenty percent chance");
-        Check(Apply(blindsight,new("attack","teste",10)).Attacks is [{Hit:true,MissChance:0,ConcealmentRoll:null}],"no pointless miss-chance die after eligible blindsight");
+        var separate=Apply(scent,new("camouflage"),_=>2);
+        Check(separate.Rolls is [{Expression:"1d10",Total:2}] && separate.Perception?.MissChance==20 && separate.Sheet==scent,"camouflage die is recorded separately without resolving an attack");
+        Check(Apply(blindsight,new("attack","teste")).Rolls is [{Expression:"3d20kh1+10"}],"attack contains only its independent test");
         Check(Apply(ordinary with{State=new(){{"ignora_camuflagem",1}}},new("attack","teste",10)).Perception is {MissChance:0,PerceivesOpponent:false},"ignoring concealment alone does not grant perception or remove unpreparedness");
         var saved=Apply(ordinary,new("perception-context",PerceptionContext:context with{Distance=4.5m}));Check(saved.Sheet.SensoryContext.Distance==4.5m,"context command persists fractional distance");
         Reject(()=>Apply(ordinary,new("perception-context")));

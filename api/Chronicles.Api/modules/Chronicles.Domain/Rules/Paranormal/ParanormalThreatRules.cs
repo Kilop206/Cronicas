@@ -2,48 +2,64 @@ namespace Chronicles.Domain;
 
 public sealed record ThreatCommand(string Action, string? Option = null, int Amount = 0, string Visibility = "gm",
     bool Half = false, bool IgnoreResistance = false, string Source = "normal", bool Critical = false, int? NormalAmount = null,
-    Guid? TargetId = null, int? TargetVersion = null, int AdditionalCreatures = 0, int SneakDamage = 0, ThreatSensoryContext? PerceptionContext = null);
-public sealed record ThreatAttackOutcome(int Index, int Total, int Natural, bool? Hit, bool Critical, int Damage, string DamageType, int ExtraDamage, string ExtraType, int MissChance = 0, int? ConcealmentRoll = null);
+    int AdditionalCreatures = 0, int SneakDamage = 0, ThreatSensoryContext? PerceptionContext = null, int Circumstance = 0);
 public sealed record ThreatDamageResult(int Raw, int AfterSave, int Multiplier, int Reduction, int Applied, bool Immune, string[] Sources, bool CriticalPrevented = false, int? FortificationRoll = null, bool SneakPrevented = false);
-public sealed record ThreatResult(ParanormalThreatSheet Sheet,int Health,string Message,RuleRoll[] Rolls,ThreatAttackOutcome[]? Attacks=null,ThreatDamageResult? Damage=null,ThreatPerceptionView? Perception=null);
+public sealed record ThreatResult(ParanormalThreatSheet Sheet,int Health,string Message,RuleRoll[] Rolls,ThreatDamageResult? Damage=null,ThreatPerceptionView? Perception=null);
 
 public static class ParanormalThreatRules
 {
+    public static bool IsRoll(string action) => action is "attack" or "attack-damage" or "attack-critical" or "camouflage" or
+        "presence" or "maneuver" or "check" or "damage-preview" or "ability";
+
     public static ThreatResult Apply(ParanormalThreatSheet sheet,int health,int maximum,ThreatCommand command,Func<int,int> draw)
     {
         if(ParanormalThreatSchema.Validate(sheet) is {} error) throw new ArgumentException(error);
-        RuleState.Require(command.Amount is >=0 and <=9999 && command.Visibility is "gm" or "private" or "campaign", "Valor ou privacidade inválidos.");
+        RuleState.Require(command.Amount is >= 0 and <= 9999 && command.Circumstance is >= -999 and <= 999 &&
+            command.Visibility is "gm" or "private" or "campaign", "Valor ou privacidade inválidos.");
         var s=ParanormalThreatSchema.ToState(sheet,health,maximum,draw);
-        var perception=command.Action is "attack" or "check"?ParanormalThreatPerception.Prepare(sheet,s):ParanormalThreatPerception.Resolve(sheet,s);
+        var perception=command.Action is "attack" or "check" or "maneuver"?ParanormalThreatPerception.Prepare(sheet,s):ParanormalThreatPerception.Resolve(sheet,s);
         var attacks=sheet.Attacks.ToArray();var abilities=sheet.Abilities.ToArray();
         string message;
-        void Spend(int cost) { if(cost>0) s.SpendMana(cost+D20Conditions.CostIncrease(s)); }
-        ThreatResult Result(string text,ThreatAttackOutcome[]? outcomes=null,ThreatDamageResult? damage=null) => new(sheet with{Attacks=attacks,Abilities=abilities,Effort=s.Mana,State=new(s.State)},s.Health,text,s.Rolls.ToArray(),outcomes,damage,perception);
+        ThreatResult Result(string text,ThreatDamageResult? damage=null) => new(IsRoll(command.Action) ? sheet : sheet with
+            { Attacks = attacks, Abilities = abilities, Effort = s.Mana, State = new(s.State) }, s.Health, text, s.Rolls.ToArray(), damage, perception);
         switch(command.Action)
         {
             case "attack":
-                RuleState.Require(!D20Conditions.CannotAct(s),"As condições atuais impedem atacar.");
-                var index=Array.FindIndex(attacks,a=>a.Id==command.Option);RuleState.Require(index>=0,"Ataque não encontrado.");
-                var attack=attacks[index];
-                RuleState.Require(!D20Conditions.Has(s,"agarrado") || s.Get("arma_leve")==1,"Agarrado só permite arma leve; confirme a arma no contexto.");
-                RuleState.Require(attack.Ammunition==-1 || attack.Ammunition>=attack.Count,"Munição insuficiente para a sequência completa.");
-                Spend(attack.Cost);var outcomes=new List<ThreatAttackOutcome>();
-                for(int i=0;i<attack.Count;i++)
+            case "attack-damage":
+            case "attack-critical":
+                var attack = attacks.SingleOrDefault(a => a.Id == command.Option) ?? throw new ArgumentException("Ataque não encontrado.");
+                var totals = new List<int>();
+                for (var i = 0; i < attack.Count; i++)
                 {
-                    var attackAttribute=sheet.Incorporeal?"agilidade":attack.Attribute;
-                    var severity=D20Conditions.Severity(s,attackAttribute,attack.Style=="ranged"?"per_pontaria":"per_luta",true,attack.Style=="ranged",true);
-                    var expression=D20Checks.ParanormalExpression(s,attackAttribute,attack.Bonus,severity);
-                    var total=s.Roll(expression);var roll=s.Rolls[^1];var natural=roll.Rolls[roll.KeptIndexes[0]];
-                    var hit=natural==20 || command.Amount==0 || total>=command.Amount;
-                    int? camouflageRoll=null;
-                    if(hit && perception.MissChance>0){camouflageRoll=s.Die(10);if(camouflageRoll<=perception.MissChance/10)hit=false;}
-                    var critical=hit && natural>=attack.Margin;
-                    var damage=hit?Math.Max(0,DamageFormula.Evaluate(attack.Damage,s,critical?attack.Multiplier:1)):0;
-                    var extra=hit?Math.Max(0,DamageFormula.Evaluate(attack.ExtraDamage,s)):0;
-                    outcomes.Add(new(i+1,total,natural,command.Amount==0&&hit?null:hit,critical,damage,attack.DamageType,extra,attack.ExtraType,perception.MissChance,camouflageRoll));
+                    if (command.Action == "attack")
+                    {
+                        var attributeKey = sheet.Incorporeal ? "agilidade" : attack.Attribute;
+                        var ranged = attack.Style == "ranged";
+                        var severity = D20Conditions.Severity(s, attributeKey, ranged ? "per_pontaria" : "per_luta", true, ranged, true);
+                        totals.Add(s.Roll(D20Checks.ParanormalExpression(s, attributeKey, attack.Bonus + command.Circumstance, severity)));
+                    }
+                    else
+                    {
+                        var multiplier = command.Action == "attack-critical" ? attack.Multiplier : 1;
+                        totals.Add(DamageFormula.Roll(attack.Damage, s, multiplier, attack.ExtraDamage, command.Circumstance));
+                    }
                 }
-                if(attack.Ammunition>=0) attacks[index]=attack with{Ammunition=attack.Ammunition-attack.Count};
-                return Result($"{attack.Name}: {attack.Count} ataque(s) resolvido(s), custo e munição registrados. {(command.Amount==0?"Confirme os acertos; Defesa não informada.":"Aplique cada acerto ao alvo separadamente, após as defesas dele.")}",outcomes.ToArray());
+                return Result($"{attack.Name}: {string.Join(" / ", totals)}.");
+            case "camouflage":
+                return Result($"Camuflagem: d10 = {s.Die(10)}. Chance configurada: {perception.MissChance}%.");
+            case "presence":
+                RuleState.Require(sheet.Kind == "paranormal" && sheet.Presence.Enabled && command.AdditionalCreatures is >= 0 and <= 20,
+                    "Configure a Presença e informe de zero a vinte criaturas adicionais.");
+                var mentalDamage = DamageFormula.Roll(sheet.Presence.Damage, s, extra: command.AdditionalCreatures > 0 ? $"{command.AdditionalCreatures}d6" : "0");
+                return Result($"Presença Perturbadora: {mentalDamage} de dano mental. Vontade DT {sheet.Presence.Difficulty}.");
+            case "maneuver":
+                var profile = sheet.ManeuverProfile;
+                RuleState.Require(profile.Configured, "Configure Luta em manobras na ficha.");
+                var maneuverAttribute = sheet.Incorporeal ? "agilidade" : profile.Attribute;
+                var maneuverBonus = profile.Bonus + command.Circumstance + (profile.IncludesSize ? 0 : ParanormalThreatManeuvers.SizeModifier(sheet.Size));
+                var maneuverSeverity = D20Conditions.Severity(s, maneuverAttribute, "per_luta", true, false, true);
+                var maneuverRoll = s.Roll(D20Checks.ParanormalExpression(s, maneuverAttribute, maneuverBonus, maneuverSeverity));
+                return Result($"Luta para manobra: {maneuverRoll}.");
             case "check":
                 var attribute=command.Option is not null && ParanormalThreatSchema.Attributes.Contains(command.Option)?command.Option:null;
                 var skill=sheet.Skills.SingleOrDefault(x=>x.Id==command.Option);
@@ -56,20 +72,33 @@ public static class ParanormalThreatRules
                 var checkedTotal=s.Roll(check);message=$"{skill?.Name??attribute}: {check} = {checkedTotal}";
                 if(command.Amount>0) message+=$" / DT {command.Amount}: {(D20Checks.Passed(s,checkedTotal,command.Amount,true)?"sucesso":"falha")}";
                 return Result(message+".");
-            case "damage":
-                var resolved=ResolveDamage(sheet,s,command);
-                var before=s.Health;s.Health-=resolved.Applied;
-                if(s.Health<before && (sheet.FastHealing.Except?.Contains(command.Option!)==true || command.Source is "hunger" or "thirst" or "suffocation")) s.Set("cura_impedida",Math.Min(maximum,s.Get("cura_impedida")+before-s.Health));
-                return Result($"Dano {resolved.Raw} → {resolved.Applied}; {(resolved.Immune?"imunidade aplicada":$"multiplicador ×{resolved.Multiplier}, RD {resolved.Reduction}")}. {(resolved.FortificationRoll is {} fortification?$"Fortificação: d100 = {fortification}. ":"")}{(resolved.CriticalPrevented?"Crítico impedido; usado o dano normal. ":"")}{(resolved.SneakPrevented?"Dano furtivo impedido. ":"")}{s.Health}/{maximum} PV.",damage:resolved);
-            case "heal":
-                var old=s.Health;s.Health+=command.Amount;s.Set("cura_impedida",Math.Max(0,s.Get("cura_impedida")-(s.Health-old)));return Result("Cura comum aplicada; não executa uma ressurreição nem remove condições automaticamente.");
+            case "damage-preview":
+                var resolved = ResolveDamage(sheet, s, command);
+                return Result($"Dano estimado: {resolved.Applied}; RD {resolved.Reduction}; multiplicador ×{resolved.Multiplier}.", damage: resolved);
+            case "health":
+                RuleState.Require(command.Amount <= maximum, "Os PV informados excedem o máximo da ficha.");
+                s.Set("cura_impedida", Math.Clamp(s.Get("cura_impedida") - Math.Max(0, command.Amount - s.Health), 0, maximum - command.Amount));
+                s.Health = command.Amount;
+                return Result($"PV atualizados: {s.Health}/{maximum}.");
+            case "effort":
+                RuleState.Require(command.Amount <= sheet.MaxEffort, "Os PE informados excedem o máximo da ficha.");
+                s.Mana = command.Amount;
+                return Result($"PE atualizados: {s.Mana}/{sheet.MaxEffort}.");
             case "ability":
-                var abilityIndex=Array.FindIndex(abilities,a=>a.Id==command.Option);RuleState.Require(abilityIndex>=0,"Habilidade não encontrada.");
-                var ability=abilities[abilityIndex];RuleState.Require(!D20Conditions.CannotAct(s,physical:!ability.MentalOnly),"As condições atuais impedem usar esta ação.");RuleState.Require(ability.Action!="passive","Uma habilidade passiva não consome uma ação de uso.");
-                RuleState.Require(ability.MaximumUses==0 || ability.RemainingUses>0,"Sem usos disponíveis.");Spend(ability.Cost);
-                if(ability.MaximumUses>0)abilities[abilityIndex]=ability with{RemainingUses=ability.RemainingUses-1};
-                var value=ability.Roll.Length==0?null:(int?)DamageFormula.Evaluate(ability.Roll,s);
-                return Result($"{ability.Name}: uso e custo registrados{(value is null?"":$"; resultado {value}")}. Consulte o efeito e selecione os alvos; descrições não executam regras automaticamente.");
+                var ability = abilities.SingleOrDefault(a => a.Id == command.Option) ?? throw new ArgumentException("Habilidade não encontrada.");
+                RuleState.Require(ability.Roll.Length > 0, "Esta habilidade não tem uma fórmula de rolagem.");
+                return Result($"{ability.Name}: {DamageFormula.Roll(ability.Roll, s)}.");
+            case "ability-use":
+                var useIndex = Array.FindIndex(abilities, a => a.Id == command.Option);
+                RuleState.Require(useIndex >= 0 && abilities[useIndex].RemainingUses > 0, "Sem usos para registrar.");
+                abilities[useIndex] = abilities[useIndex] with { RemainingUses = abilities[useIndex].RemainingUses - 1 };
+                return Result("Uso registrado pelo mestre.");
+            case "ammunition-use":
+                var ammoIndex = Array.FindIndex(attacks, a => a.Id == command.Option);
+                RuleState.Require(ammoIndex >= 0 && command.Amount > 0 && attacks[ammoIndex].Ammunition >= command.Amount,
+                    "Quantidade de munição indisponível.");
+                attacks[ammoIndex] = attacks[ammoIndex] with { Ammunition = attacks[ammoIndex].Ammunition - command.Amount };
+                return Result("Munição registrada pelo mestre.");
             case "ability-reset":
                 var resetIndex=Array.FindIndex(abilities,a=>a.Id==command.Option);RuleState.Require(resetIndex>=0,"Habilidade não encontrada.");abilities[resetIndex]=abilities[resetIndex] with{RemainingUses=abilities[resetIndex].MaximumUses};return Result("Usos restaurados por confirmação do mestre.");
             case "condition":
@@ -83,35 +112,11 @@ public static class ParanormalThreatRules
                 return Result(message);
             case "round": message=D20Conditions.Apply(s,new("condition-round"));return Result(message);
             case "scene":
-                D20Conditions.EndScene(s);if(sheet.SensoryContext.Active){s.Set("camuflagem_alvo",0);s.Set("ignora_camuflagem",0);}sheet=sheet with{PresenceTargets=[],SensoryContext=new()};perception=ParanormalThreatPerception.Resolve(sheet,s);abilities=abilities.Select(a=>a.Recharge=="scene"?a with{RemainingUses=a.MaximumUses}:a).ToArray();return Result("Nova cena confirmada; durações de cena, contexto do oponente e registro de presença encerrados; habilidades configuradas recuperadas.");
-            case "turn":
-                message=D20Conditions.StartTurn(s);abilities=abilities.Select(a=>a.Recharge=="turn"?a with{RemainingUses=a.MaximumUses}:a).ToArray();
-                var recover=s.Health>0?Math.Max(0,Math.Min(sheet.FastHealing.Amount,maximum-s.Health-s.Get("cura_impedida"))):0;s.Health+=recover;
-                if(recover>0)message+=$"Cura Acelerada recuperou {recover} PV. ";
-                if(D20Conditions.Has(s,"em_chamas"))
-                {
-                    var fireOrigin=s.Get("chamas_origem");var fireSource=fireOrigin is >=1 and <=5?ParanormalThreatDefenses.EffectSources[fireOrigin-1]:"normal";
-                    var fire=ResolveDamage(sheet,s,new("damage","fogo",s.Die(6),Source:fireSource));var oldFireHealth=s.Health;s.Health-=fire.Applied;
-                    if(sheet.FastHealing.Except?.Contains("fogo")==true)s.Set("cura_impedida",Math.Min(maximum,s.Get("cura_impedida")+oldFireHealth-s.Health));
-                    message+=$"Chamas: {fire.Raw} → {fire.Applied} dano. ";
-                }
-                if(s.Get("sangrando")>0)
-                {
-                    var bleeding=s.Roll(D20Checks.ParanormalExpression(s,"vigor",0));if(D20Checks.Passed(s,bleeding,20,true))s.Set("sangrando",0);else s.Health-=s.Die(6);
-                    message+=$"Sangramento: Vigor {bleeding}/DT 20. ";
-                }
-                if(D20Conditions.Has(s,"asfixiado"))
-                {
-                    s.Set("asfixia_rodadas",s.Get("asfixia_rodadas")+1);
-                    if(s.Get("asfixia_rodadas")>sheet.Attributes.Vigor && s.Get("asfixia_inconsciente")==0)
-                    {
-                        var difficulty=5+5*s.Get("asfixia_testes");var fort=sheet.Skills.SingleOrDefault(k=>k.Id=="fortitude")?.Bonus??0;
-                        var breath=s.Roll(D20Checks.ParanormalExpression(s,"vigor",fort,key:"per_fortitude"));s.Set("asfixia_testes",s.Get("asfixia_testes")+1);
-                        if(!D20Checks.Passed(s,breath,difficulty,true))s.Set("asfixia_inconsciente",1);message+=$"Asfixia: Fortitude {breath}/DT {difficulty}. ";
-                    }
-                    if(s.Get("asfixia_inconsciente")>0){var oldBreathHealth=s.Health;s.Health-=s.Die(6);s.Set("cura_impedida",Math.Min(maximum,s.Get("cura_impedida")+oldBreathHealth-s.Health));}
-                }
-                return Result(message+"Turno da ameaça iniciado; durações de rodada exigem concluir a rodada.");
+                D20Conditions.EndScene(s);
+                if (sheet.SensoryContext.Active) { s.Set("camuflagem_alvo", 0); s.Set("ignora_camuflagem", 0); }
+                sheet = sheet with { SensoryContext = new() };
+                perception = ParanormalThreatPerception.Resolve(sheet, s);
+                return Result("Durações de cena encerradas e contexto sensorial limpo.");
             case "context":
                 var context=command.Option!;var max=context=="dados_zero_penalidade"?40:context is "camuflagem_alvo" or "sentido_percepcao"?2:1;
                 RuleState.Require((context is "dados_zero_penalidade" or "arma_leve" or "camuflagem_alvo" or "ignora_camuflagem" or "sentido_percepcao") && command.Amount<=max,"Contexto inválido.");s.Set(context,command.Amount);return Result("Contexto do próximo teste atualizado.");

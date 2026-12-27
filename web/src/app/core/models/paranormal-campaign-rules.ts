@@ -1,0 +1,42 @@
+export interface ParanormalCampaignRules {
+  schemaVersion: number;
+  options: string[];
+  initialLevel: number;
+  maximumLevel: number;
+  initialNex: number;
+  maximumNex: number;
+  creationNexLimit: number;
+  initialRank: string;
+  extraParanormalPowers: number;
+  allowedOrigins: string[];
+  allowedPaths: string[];
+  allowedMaterials: string[];
+  approvalRequired: string[];
+  customRules: string;
+}
+
+export interface ParanormalCampaignRuleDocument {
+  revision: number;
+  settings: ParanormalCampaignRules;
+}
+
+interface Range { minimum: number; maximum: number; }
+interface ThreatBaseline {
+  vd: number; health: number; defense: number; attackDice: number; attackBonus: number;
+  difficulty: number; damagePerRound: number;
+}
+
+export interface ThreatGuideRecommendation {
+  baseline: ThreatBaseline;
+  reference: ThreatBaseline;
+  attributes: { total: Range; maximum: number; weakSave: number; averageSave: number; strongSave: number };
+  protections: { mundaneReduction: Range; elementalReduction: Range; regeneration: Range; slowSpeed: number; normalSpeed: number; fastSpeed: number };
+  presence: { difficulty: number; damage: string; immuneNex: number | null } | null;
+  soloBoss: { turns: Range; threatPoints: number; reactions: Range };
+  repertoire: { passives: Range; actions: Range; reactions: Range; phases: Range };
+  classification: string;
+  encounterMechanic: string;
+  realityReductionSource: string | null;
+}
+
+export interface HordeRecommendation { health: number; vd: number; active: number; damageMultiplier: number; presenceDice: number; }

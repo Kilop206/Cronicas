@@ -7,21 +7,23 @@ import { ApiService, DiceRoll, apiError } from '../../api';
 @Component({ selector: 'app-dice-panel', standalone: true, imports: [CommonModule, FormsModule], template: `
   <section class="dice-panel" aria-label="Rolagens de dados">
     <div class="panel-heading"><h2>Rolagens</h2></div>
-    <form class="dice-form" (ngSubmit)="submit()" #form="ngForm">
+    <form *ngIf="!subject" class="dice-form" (ngSubmit)="submit()" #form="ngForm">
       <label>Expressão<input name="expression" [(ngModel)]="expression" required maxlength="80" placeholder="2d20kh1+5" autocomplete="off"></label>
       <label *ngIf="campaignId">Visibilidade<select name="visibility" [(ngModel)]="visibility"><option value="campaign">Campanha</option><option value="private">Só para mim</option><option *ngIf="master()" value="gm">Mestres</option></select></label>
       <button class="button" [disabled]="form.invalid || busy() || spectator()">{{ busy() ? 'Rolando...' : 'Rolar dados' }}</button>
     </form>
-    <p class="room-note">Combine dados e modificadores, como 2d6+1d4-2. Use 4d6kh3 para manter os três maiores ou 2d20kl1 para manter o menor.</p>
+    <p *ngIf="!subject" class="room-note">Combine dados e modificadores, como 2d6+1d4-2. Use 4d6kh3 para manter os três maiores ou 2d20kl1 para manter o menor.</p>
     <p *ngIf="error()" class="form-error" role="alert">{{ error() }}</p>
     <div *ngIf="!rolls().length" class="empty-state small"><h3>Sem rolagens</h3></div>
     <ol class="roll-history"><li *ngFor="let roll of rolls()"><div><strong>{{ roll.userName }}</strong><span>{{ roll.createdAt | date:'dd/MM HH:mm' }} · {{ visibilityLabel(roll.visibility) }}</span></div>
+      <p *ngIf="roll.subjectName">{{roll.subjectName}}<span *ngIf="roll.source"> · {{roll.source}}</span></p>
       <div class="roll-result"><code>{{ roll.expression }}</code><strong>{{ roll.total }}</strong></div>
       <small><span *ngFor="let die of roll.rolls; let index = index" [class.dropped]="!roll.keptIndexes.includes(index)">{{ die }}<span *ngIf="index < roll.rolls.length - 1">, </span></span><span *ngIf="roll.modifier"> {{ roll.modifier > 0 ? '+' : '' }}{{ roll.modifier }}</span></small>
     </li></ol>
   </section>` })
 export class DicePanelComponent implements OnInit, OnDestroy {
   @Input({ required: true }) campaignId: string | null = null;
+  @Input() subject?: string;
   private api = inject(ApiService); private poll?: Subscription; private request?: Subscription;
   expression = '1d20'; visibility: DiceRoll['visibility'] = 'campaign'; rolls = signal<DiceRoll[]>([]); error = signal(''); busy = signal(false); master = signal(false); spectator = signal(false);
   ngOnInit() {
@@ -32,7 +34,7 @@ export class DicePanelComponent implements OnInit, OnDestroy {
   refresh(silent = false) {
     if (silent && this.request && !this.request.closed) return;
     this.request?.unsubscribe();
-    this.request = this.api.rolls(this.campaignId).subscribe({ next: rolls => this.rolls.set(rolls.slice().reverse()), error: e => { if (!silent) this.error.set(apiError(e)); } }); }
+    this.request = this.api.rolls(this.campaignId, this.subject).subscribe({ next: rolls => this.rolls.set(rolls.slice().reverse()), error: e => { if (!silent) this.error.set(apiError(e)); } }); }
   submit() {
     this.error.set(''); this.busy.set(true);
     this.api.roll(this.campaignId, this.expression.trim(), this.campaignId ? this.visibility : 'private', crypto.randomUUID()).subscribe({

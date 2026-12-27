@@ -1,0 +1,84 @@
+using System.Security.Claims;
+using System.Text.Json;
+using Chronicles.Api.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace Chronicles.Api;
+
+internal static class ParanormalCampaignRuleEndpoints
+{
+    private sealed record RuleInput(int ExpectedRevision, ParanormalCampaignRules? Settings);
+
+    internal static void MapParanormalCampaignRules(this RouteGroupBuilder api)
+    {
+        var group = api.MapGroup("/campaigns/{id:guid}/paranormal-rules");
+        group.MapGet("", async Task<IResult> (Guid id, HttpContext http, AppDbContext db) =>
+        {
+            if (Actor(http) is not { } actor) return Results.Unauthorized();
+            var ct = http.RequestAborted;
+            var campaign = await db.Campaigns.AsNoTracking().Include(c => c.System)
+                .SingleOrDefaultAsync(c => c.Id == id && c.Memberships.Any(m => m.UserId == actor), ct);
+            if (campaign?.System is null || !ParanormalThreatSchema.CampaignSupports(SystemDefinition.Read(campaign.System.SchemaJson)))
+                return Results.NotFound();
+            return Results.Ok(new { revision = campaign.ParanormalRulesRevision, settings = Read(campaign.ParanormalRulesJson) });
+        });
+
+        group.MapPut("", async Task<IResult> (Guid id, RuleInput input, HttpContext http, AppDbContext db) =>
+        {
+            if (Actor(http) is not { } actor) return Results.Unauthorized();
+            var ct = http.RequestAborted;
+            var campaign = await db.Campaigns.Include(c => c.System).Include(c => c.Memberships.Where(m => m.UserId == actor))
+                .SingleOrDefaultAsync(c => c.Id == id && c.Memberships.Any(m => m.UserId == actor), ct);
+            var role = campaign?.Memberships.SingleOrDefault()?.Role;
+            if (role is null || campaign?.System is null || !ParanormalThreatSchema.CampaignSupports(SystemDefinition.Read(campaign.System.SchemaJson)))
+                return Results.NotFound();
+            if (role is not ("owner" or "gm" or "co-gm")) return Results.Problem("Somente mestres alteram regras de Ordem.", statusCode: 403);
+            if (input.ExpectedRevision != campaign.ParanormalRulesRevision) return Conflict();
+            if (input.Settings is null) return Invalid("Informe a configuração.");
+            if (input.Settings.Validate() is { } error) return Invalid(error);
+            campaign.ParanormalRulesJson = JsonSerializer.Serialize(input.Settings);
+            campaign.ParanormalRulesRevision++;
+            try { await db.SaveChangesAsync(ct); }
+            catch (DbUpdateConcurrencyException) { return Conflict(); }
+            return Results.Ok(new { revision = campaign.ParanormalRulesRevision, settings = input.Settings });
+        });
+
+        group.MapGet("/threat-guide", async Task<IResult> (Guid id, int vd, string? role, string? kind, HttpContext http, AppDbContext db) =>
+        {
+            if (Actor(http) is not { } actor) return Results.Unauthorized();
+            if (await GuideAccessError(db, id, actor, http.RequestAborted) is { } denied) return denied;
+            try { return Results.Ok(ParanormalThreatGuide.Recommend(vd, role ?? "none", kind ?? "paranormal")); }
+            catch (ArgumentException error) { return Invalid(error.Message); }
+        });
+
+        group.MapGet("/threat-guide/horde", async Task<IResult> (Guid id, int individualHealth, int individualVd, int count,
+            int remainingHealth, int additionalPresence, HttpContext http, AppDbContext db) =>
+        {
+            if (Actor(http) is not { } actor) return Results.Unauthorized();
+            if (await GuideAccessError(db, id, actor, http.RequestAborted) is { } denied) return denied;
+            try
+            {
+                var horde = ParanormalThreatGuide.Horde(individualHealth, individualVd, count, remainingHealth);
+                var presenceDice = ParanormalThreatGuide.AdditionalPresenceDice(additionalPresence);
+                return Results.Ok(new { horde.Health, horde.Vd, horde.Active, horde.DamageMultiplier, presenceDice });
+            }
+            catch (ArgumentException error) { return Invalid(error.Message); }
+        });
+    }
+
+    private static async Task<IResult?> GuideAccessError(AppDbContext db, Guid id, Guid actor, CancellationToken ct)
+    {
+        var context = await db.CampaignMemberships.AsNoTracking().Where(m => m.CampaignId == id && m.UserId == actor)
+            .Select(m => new { m.Role, m.Campaign.ParanormalRulesJson, Schema = m.Campaign.System == null ? null : m.Campaign.System.SchemaJson })
+            .SingleOrDefaultAsync(ct);
+        if (context is null) return Results.NotFound();
+        if (context.Role is not ("owner" or "gm" or "co-gm")) return Results.Problem("O Guia é reservado aos mestres.", statusCode: 403);
+        return context.Schema is null || !ParanormalThreatSchema.CampaignSupports(SystemDefinition.Read(context.Schema)) ||
+            !Read(context.ParanormalRulesJson).Has("guia-ameacas") ? Results.NotFound() : null;
+    }
+
+    internal static ParanormalCampaignRules Read(string? json) => json is null ? new() : JsonSerializer.Deserialize<ParanormalCampaignRules>(json)!;
+    private static Guid? Actor(HttpContext http) => Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
+    private static IResult Invalid(string message) => Results.ValidationProblem(new Dictionary<string, string[]> { ["rules"] = [message] });
+    private static IResult Conflict() => Results.Conflict(new { message = "As regras da campanha mudaram. Recarregue antes de salvar." });
+}

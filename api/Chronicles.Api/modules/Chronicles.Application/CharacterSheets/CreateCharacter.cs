@@ -13,6 +13,16 @@ public sealed class CreateCharacter(ICharacterWriteStore store, RpgPluginRegistr
         var errors = CharacterSheetValidation.Validate(input);
         if (errors is not null) return new(Failure: CharacterWriteFailure.Invalid, Errors: errors);
         var values = CharacterWriteValues.Copy(input.Fields);
+        if (context.CampaignRules is { } rules && context.System is { } definition && definition.Fields.Any(field => field.Key == "nex"))
+        {
+            if (!values.TryGetValue("nex", out var value) || value.ValueKind == System.Text.Json.JsonValueKind.Null)
+                values["nex"] = System.Text.Json.JsonSerializer.SerializeToElement(rules.InitialNex);
+            else if (value.ValueKind == System.Text.Json.JsonValueKind.Number && value.TryGetInt32(out var nex) &&
+                ParanormalProgression.ValidateNex(nex, rules, creating: true) is { } nexError)
+                return new(Failure: CharacterWriteFailure.Invalid, Errors: new() { ["nex"] = [nexError] });
+            if (definition.Fields.Any(field => field.Key == "patente") && !values.ContainsKey("patente"))
+                values["patente"] = System.Text.Json.JsonSerializer.SerializeToElement(ParanormalCampaignRules.RankName(rules.InitialRank));
+        }
         var fieldErrors = CharacterSheetValidation.ValidateFields(context.System, values,
             allowGm: CharacterAccessPolicy.IsMaster(context.Role), newCharacter: true,
             ruleValidator: context.System is null ? null : plugins.RulesFor(context.System));

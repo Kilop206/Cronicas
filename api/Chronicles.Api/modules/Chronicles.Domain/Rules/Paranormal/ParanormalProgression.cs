@@ -1,0 +1,65 @@
+namespace Chronicles.Domain;
+
+public sealed record ParanormalResources(int Pv, int Pe, int San);
+public sealed record ParanormalProgressionView(int Level, int Nex, bool IndependentNex, ParanormalResources? BaseResources,
+    ParanormalAttributeUses? ExtraAttributes = null);
+
+public static class ParanormalProgression
+{
+    public const string LevelKey = "nivel_experiencia";
+    private sealed record Advancement(int InitialPv, int InitialPe, int InitialSan, int StepPv, int StepPe, int StepSan);
+    private static readonly Dictionary<string, Advancement> Classes = new(StringComparer.Ordinal)
+    {
+        ["combatente"] = new(20, 2, 12, 4, 2, 3),
+        ["especialista"] = new(16, 3, 16, 3, 3, 4),
+        ["ocultista"] = new(12, 4, 20, 2, 4, 5)
+    };
+
+    public static int CoreLevel(int nex) => nex == 99 ? 20 : Math.Clamp(nex / 5, 0, 19);
+    public static ParanormalProgressionView Read(RuleState state, ParanormalCampaignRules? rules = null)
+    {
+        var nex = state.N("nex");
+        var independent = rules?.Has("nex-experiencia") == true;
+        var level = independent ? state.Get(LevelKey, Math.Clamp(CoreLevel(nex), rules!.InitialLevel, rules.MaximumLevel)) : CoreLevel(nex);
+        var resources = BaseResources(state.Text("classe_regra"), level, state.N("vigor"), state.N("presenca"));
+        var attributes = rules?.Has("estudos-atributos") == true
+            ? EstudosAttributeRules.Project(state.N("forca"), state.N("agilidade"), state.N("intelecto"), state.N("presenca"), state.N("vigor"))
+            : null;
+        if (attributes is not null && resources is not null) resources = resources with { San = resources.San + attributes.SanityBonus };
+        return new(level, nex, independent, resources, attributes);
+    }
+
+    // Livro de Regras pp. 23, 25, 31 e 37. Totais de classe antes de benefícios ou perdas de outras fontes.
+    public static ParanormalResources? BaseResources(string characterClass, int level, int vigor, int presence)
+    {
+        if (!Classes.TryGetValue(characterClass, out var values) || level is < 1 or > 20 || vigor is < 0 or > 20 || presence is < 0 or > 20)
+            return null;
+        var steps = level - 1;
+        return new(values.InitialPv + vigor + steps * (values.StepPv + vigor),
+            values.InitialPe + presence + steps * (values.StepPe + presence),
+            values.InitialSan + steps * values.StepSan);
+    }
+
+    // Sobrevivendo ao Horror pp. 98–100. O mestre confirma a exposição e decide reduções para exposições repetidas.
+    public static int Exposure(string grade, int ritualCircle = 0) => grade switch
+    {
+        "branda" => 0, "moderada" => 1, "profunda" => 2, "total" => 5,
+        "ritual" when ritualCircle is >= 1 and <= 4 => ritualCircle,
+        _ => throw new ArgumentException("Informe um grau de exposição ou círculo válido.")
+    };
+
+    public static int ProgressNex(int currentNex, int exposure, int maximum)
+    {
+        RuleState.Require(currentNex >= 0 && currentNex <= maximum && maximum <= 99 && exposure is >= 0 and <= 5,
+            "NEX atual, teto ou exposição fora dos limites.");
+        return Math.Min(currentNex + exposure, maximum);
+    }
+
+    public static string? ValidateNex(int nex, ParanormalCampaignRules rules, bool creating)
+    {
+        var maximum = creating ? rules.CreationNexLimit : rules.MaximumNex;
+        if (nex < 0 || nex > maximum) return $"Informe NEX entre 0 e {maximum}%.";
+        if (!rules.Has("nex-experiencia") && nex != 99 && nex % 5 != 0) return "Use NEX em múltiplos de 5 ou 99%.";
+        return null;
+    }
+}

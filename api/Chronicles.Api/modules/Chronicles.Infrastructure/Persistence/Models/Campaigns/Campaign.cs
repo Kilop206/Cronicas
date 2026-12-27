@@ -14,6 +14,8 @@ public sealed class Campaign
     public List<CampaignMembership> Memberships { get; set; } = [];
     public Guid? SystemId { get; set; }
     public RpgSystem? System { get; set; }
+    public string? ParanormalRulesJson { get; set; }
+    public int ParanormalRulesRevision { get; set; }
     public Guid? WorldId { get; set; }
     public string? WorldEra { get; set; }
     public World? World { get; set; }

@@ -26,7 +26,7 @@ public static partial class D20Checks
         var attributes = Identifiers().Matches(field.Formula ?? "").Select(m => m.Value).Where(T20Attributes.Contains).Distinct().ToArray();
         return attributes.Length == 1 ? attributes[0] : "";
     }
-    public static string Expression(SystemDefinition system, RuleState s, string key, bool attack = false, bool ranged = false)
+    public static string Expression(SystemDefinition system, RuleState s, string key, bool attack = false, bool ranged = false, int additionalModifier = 0)
     {
         var paranormal = system.TemplateId == "ordem_paranormal";
         var field = system.Fields.SingleOrDefault(f => f.Key == key && f.Type == "number");
@@ -52,10 +52,10 @@ public static partial class D20Checks
         }
         var burden = D20Conditions.Has(s, "sobrecarregado") && (key is "per_acrobacia" or "per_furtividade" or "per_crime");
         burden |= D20Conditions.Has(s, "sobrecarregado") && key == "per_atletismo" && s.Get("atletismo_natacao") == 1;
-        if (severity == 0 && !burden) return WeaponActions.Resolve(field!.RollExpression!, s, true);
+        if (severity == 0 && !burden && additionalModifier == 0) return WeaponActions.Resolve(field!.RollExpression!, s, true);
         RuleState.Require(OpAttribute().IsMatch(field!.RollExpression!), "A penalidade em dados exige um atributo explícito na rolagem do schema.");
         RuleState.Require(DiceExpression.TryParse(WeaponActions.Resolve(field.RollExpression!, s, true), out var opDice) && opDice is not null, "Expressão inválida.");
-        return ParanormalExpression(s, attribute, opDice!.Modifier - (burden ? 5 : 0), severity);
+        return ParanormalExpression(s, attribute, opDice!.Modifier + additionalModifier - (burden ? 5 : 0), severity);
     }
     public static string ParanormalExpression(RuleState s, string attribute, int bonus, int? severity = null, string key = "")
     {

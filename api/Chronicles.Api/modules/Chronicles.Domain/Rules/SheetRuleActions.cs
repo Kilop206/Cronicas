@@ -2,12 +2,12 @@ using System.Text.Json;
 
 namespace Chronicles.Domain;
 
-public sealed record RuleCommand(string Action, int Amount = 0, string? Option = null, string Visibility = "campaign", string? Expression = null, DamageEvent? Damage = null, WeaponContext? Weapon = null, FmActionContext? Jujutsu = null);
+public sealed record RuleCommand(string Action, int Amount = 0, string? Option = null, string Visibility = "campaign", string? Expression = null, DamageEvent? Damage = null, WeaponContext? Weapon = null, FmActionContext? Jujutsu = null, int Circumstance = 0);
 public sealed record RuleChoice(string Value, string Label);
 public sealed record RuleAction(string Id, string Label, string? AmountLabel = null, RuleChoice[]? Options = null, bool Hidden = false);
 public sealed record RuleStat(string Label, string Value);
 public sealed record RuleSetting(string Key, string Label, int Min = 0, int Max = 9999);
-public sealed record RuleView(string Edition, RuleAction[] Actions, RuleStat[] Stats, RuleSetting[] Settings, Dictionary<string, int> State, Dictionary<string, RuleCheckPreview>? Checks = null, RuleResource[]? Resources = null, OccupationView? Occupation = null, DndCombatView? Combat = null);
+public sealed record RuleView(string Edition, RuleAction[] Actions, RuleStat[] Stats, RuleSetting[] Settings, Dictionary<string, int> State, Dictionary<string, RuleCheckPreview>? Checks = null, RuleResource[]? Resources = null, OccupationView? Occupation = null, DndCombatView? Combat = null, ParanormalProgressionView? Progression = null);
 public sealed record RuleCheckPreview(string? Expression, string? Error);
 public sealed record RuleResult(CharacterInput Character, string Message, RuleRoll[] Rolls, DamageResolution? Damage = null);
 public sealed record RuleRoll(string Expression, int[] Rolls, int[] KeptIndexes, int Modifier, int Total);
@@ -18,13 +18,13 @@ public static class SheetRuleActions
     public const string StateKey = "estado_regras";
     public static bool Supports(SystemDefinition system) => RpgPluginRegistry.Default.RulesFor(system) is CompiledRulesPlugin;
 
-    public static RuleView Describe(SystemDefinition system, CharacterInput input)
+    public static RuleView Describe(SystemDefinition system, CharacterInput input, ParanormalCampaignRules? campaignRules = null)
     {
         var s = new RuleState(input);
         if (!Supports(system)) throw new ArgumentException("Atualize o modelo para usar as ações desta edição.");
         var view = system.TemplateId switch
         {
-            "ordem_paranormal" => ParanormalRules.Describe(s),
+            "ordem_paranormal" => ParanormalRules.Describe(s, campaignRules),
             "dnd_5e" => Dnd2014Rules.Describe(s),
             "tormenta20" => TormentaRules.Describe(s),
             "call_of_cthulhu_7e" => CthulhuRules.Describe(s),
@@ -37,7 +37,9 @@ public static class SheetRuleActions
             if (system.TemplateId == "dnd_5e") view = view with { Settings = [.. view.Settings, new("modo_ataque", "Ataques: −1 desvantagem, 0 normal, 1 vantagem", -1, 1)] };
             if (system.TemplateId == "call_of_cthulhu_7e") view = view with { Settings = [.. view.Settings, new("dados_ataque", "Ataques: dados de bônus (+) ou penalidade (−)", -2, 2)] };
         }
-        RuleAction[] weaponActions = weapon is null ? [] : [weapon];
+        RuleAction[] weaponActions = weapon is null ? [] : system.TemplateId == "ordem_paranormal"
+            ? [weapon, weapon with { Id = "attack-damage", Label = "Rolar dano" }, weapon with { Id = "attack-critical", Label = "Rolar dano crítico" }]
+            : [weapon];
         if (system.TemplateId is "ordem_paranormal" or "tormenta20")
         {
             var paranormal = system.TemplateId == "ordem_paranormal";
@@ -54,11 +56,12 @@ public static class SheetRuleActions
         return view with { Actions = [.. view.Actions, .. weaponActions, new RuleAction("configure", "Salvar configuração", "Valor", view.Settings.Select(x => new RuleChoice(x.Key, x.Label)).ToArray())] };
     }
 
-    public static RuleResult Apply(SystemDefinition system, CharacterInput input, RuleCommand command, Func<int, int> draw)
+    public static RuleResult Apply(SystemDefinition system, CharacterInput input, RuleCommand command, Func<int, int> draw, ParanormalCampaignRules? campaignRules = null)
     {
-        var view = Describe(system, input);
+        var view = Describe(system, input, campaignRules);
         var action = view.Actions.SingleOrDefault(a => a.Id == command.Action) ?? throw new ArgumentException("Ação indisponível nesta edição.");
-        if (command.Amount > 9999 || command.Amount < (command.Action == "configure" ? -9999 : 0) || command.Visibility is not ("campaign" or "private" or "gm")) throw new ArgumentException("Valor ou visibilidade inválidos.");
+        if (command.Amount > 9999 || command.Amount < (command.Action == "configure" ? -9999 : 0) ||
+            command.Circumstance is < -999 or > 999 || command.Visibility is not ("campaign" or "private" or "gm")) throw new ArgumentException("Valor ou visibilidade inválidos.");
         if (action.Options is not null && !action.Options.Any(o => o.Value == command.Option)) throw new ArgumentException("Escolha uma opção válida.");
         var s = new RuleState(input, draw);
         if(Dnd2014Damage.Supports(system)) Dnd2014Rage.BeforeCommand(s,command);
@@ -77,10 +80,10 @@ public static class SheetRuleActions
             if (system.TemplateId == "dnd_5e" && (setting.Key.StartsWith("nivel_", StringComparison.Ordinal) || setting.Key.StartsWith("terco_", StringComparison.Ordinal))) Dnd2014Rules.SyncSlots(s);
             return new(s.Export(), "Configuração salva.", []);
         }
-        if (command.Action == "attack")
+        if (command.Action is "attack" or "attack-damage" or "attack-critical")
         {
-            var attackMessage = WeaponActions.Apply(system, s, command);
-            return new(s.Export(), attackMessage, s.Rolls.ToArray());
+            var attackMessage = WeaponActions.Apply(system, s, command, campaignRules);
+            return new(system.TemplateId == "ordem_paranormal" ? input : s.Export(), attackMessage, s.Rolls.ToArray());
         }
         if (system.TemplateId == "call_of_cthulhu_7e" && CthulhuOccupationRules.Handles(command.Action))
         {
@@ -100,17 +103,18 @@ public static class SheetRuleActions
         if (system.TemplateId is "ordem_paranormal" or "tormenta20")
         {
             if (D20Conditions.Handles(command.Action)) { var conditionMessage = D20Conditions.Apply(s, command); return new(s.Export(), conditionMessage, s.Rolls.ToArray()); }
-            if (command.Action == "test") { var testMessage = D20Checks.Test(system, s, command); return new(s.Export(), testMessage, s.Rolls.ToArray()); }
+            if (command.Action == "test") { var testMessage = D20Checks.Test(system, s, command); return new(input, testMessage, s.Rolls.ToArray()); }
         }
         var message = system.TemplateId switch
         {
-            "ordem_paranormal" => ParanormalRules.Apply(s, command),
+            "ordem_paranormal" => ParanormalRules.Apply(s, command, campaignRules),
             "dnd_5e" => Dnd2014Rules.Apply(s, command, combat:Dnd2014Damage.Supports(system)),
             "tormenta20" => TormentaRules.Apply(system, s, command),
             "call_of_cthulhu_7e" => CthulhuRules.Apply(s, command),
             _ => throw new ArgumentException("Nenhum executor compilado para este sistema.")
         };
-        return new(s.Export(), message, s.Rolls.ToArray());
+        var rollOnly = system.TemplateId == "ordem_paranormal" && command.Action is "ritual-roll" or "ritual-concentration" or "ritual-cost" or "sleep" or "relax";
+        return new(rollOnly ? input : s.Export(), message, s.Rolls.ToArray());
     }
 
     public static string? ValidateStateAccess(SystemDefinition system, Dictionary<string, JsonElement> before, Dictionary<string, JsonElement> after, bool master, bool ruleExecution = false, bool newCharacter = false)
@@ -131,6 +135,9 @@ public static class SheetRuleActions
                 foreach (var pair in next.State.Where(x => x.Key.StartsWith("cond_", StringComparison.Ordinal)))
                     if (D20Conditions.Choices(system.TemplateId == "ordem_paranormal").Any(c => "cond_" + c.Value == pair.Key) && pair.Value is < -1 or > 10000) return "Duração de condição inválida.";
             if (!master && next.Get("sorte_opcional") != old.Get("sorte_opcional")) return "Somente o mestre pode alterar a regra opcional de sorte.";
+            if (system.TemplateId == "ordem_paranormal" && next.Get(ParanormalProgression.LevelKey) != old.Get(ParanormalProgression.LevelKey) &&
+                (!master || !ruleExecution || next.Get(ParanormalProgression.LevelKey) is < 1 or > 20))
+                return "Registre o nível de experiência pela ação de progressão da campanha.";
             var settings = Describe(system, empty with { Fields = after }).Settings;
             foreach (var setting in settings)
                 if (next.Get(setting.Key) < setting.Min || next.Get(setting.Key) > setting.Max) return $"Configuração fora dos limites: {setting.Label}.";
@@ -218,6 +225,28 @@ public sealed class RuleState
         var result = dice!.Roll(draw);
         Rolls.Add(new(expression, result.Rolls, result.KeptIndexes, dice.Modifier, result.Total));
         return result.Total;
+    }
+    internal int RollArithmetic((int Sign, int Count, int Sides, int Constant)[] terms, int circumstance)
+    {
+        var faces = new List<int>();
+        var expression = new List<string>();
+        var modifier = circumstance + terms.Sum(term => term.Sign * term.Constant);
+        var total = modifier;
+        foreach (var term in terms.Where(term => term.Count != 0))
+        {
+            expression.Add($"{(term.Sign < 0 ? "-" : "+")}{term.Count}d{term.Sides}");
+            for (var i = 0; i < term.Count; i++)
+            {
+                var value = draw(term.Sides);
+                Require(value >= 1 && value <= term.Sides, "Resultado de dado fora dos limites.");
+                faces.Add(value);
+                total += term.Sign * value;
+            }
+        }
+        var formula = string.Concat(expression).TrimStart('+');
+        if (formula.Length == 0 || modifier != 0) formula += formula.Length > 0 && modifier > 0 ? $"+{modifier}" : modifier.ToString();
+        Rolls.Add(new(formula, faces.ToArray(), Enumerable.Range(0, faces.Count).ToArray(), modifier, total));
+        return total;
     }
     public void SpendMana(int amount) { Require(amount > 0 && Mana >= amount, "Recurso insuficiente ou custo inválido."); Mana -= amount; }
     public void HealthMaximum(int value) { Require(value is >= 1 and <= 9999, "Total de PV inválido."); character = character with { Health = value, MaxHealth = value }; }

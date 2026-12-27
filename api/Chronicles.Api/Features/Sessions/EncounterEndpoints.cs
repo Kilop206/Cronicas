@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Chronicles.Api.Data;
 using Chronicles.Api.Models;
 using Microsoft.EntityFrameworkCore;
@@ -6,10 +7,11 @@ using Npgsql;
 
 namespace Chronicles.Api;
 
-public static class EncounterEndpoints
+public static partial class EncounterEndpoints
 {
     public static void MapEncounterEndpoints(this RouteGroupBuilder api)
     {
+        MapThreatInstances(api);
         api.MapGet("/campaigns/{campaignId:guid}/encounters", async Task<IResult> (Guid campaignId, HttpContext http, AppDbContext db) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
@@ -76,20 +78,28 @@ public static class EncounterEndpoints
             Npc? npc = input.NpcId is { } npcId
                 ? await db.Npcs.AsNoTracking().SingleOrDefaultAsync(x => x.Id == npcId && x.CampaignId == encounter.CampaignId) : null;
             if (character is null && npc is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["actor"] = ["Participante indisponível."] });
-            if (await db.EncounterParticipants.AnyAsync(x => x.EncounterId == id &&
+            var threat = ParanormalThreatSchema.Read(npc?.SheetJson);
+            if (threat is null && await db.EncounterParticipants.AnyAsync(x => x.EncounterId == id &&
                 (input.CharacterId != null && x.CharacterId == input.CharacterId || input.NpcId != null && x.NpcId == input.NpcId)))
                 return Results.Conflict(new { message = "Participante já está neste encontro." });
             var participant = new EncounterParticipant { EncounterId = id, CharacterId = character?.Id, NpcId = npc?.Id,
                 Initiative = input.Initiative, Health = character?.Health ?? npc!.Health, MaxHealth = character?.MaxHealth ?? npc!.MaxHealth };
-            if(npc is not null && NpcEndpoints.ConditionText(npc) is {} conditions) participant.Conditions=conditions;
+            if (threat is not null)
+            {
+                var instance = threat with { State = [], SensoryContext = new(), PresenceTargets = [], ManeuverLog = [], EnigmaSolved = false,
+                    Effort = threat.MaxEffort, Abilities = threat.Abilities.Select(ability => ability with { RemainingUses = ability.MaximumUses }).ToArray() };
+                participant.Health = npc!.MaxHealth;
+                participant.ThreatInstanceJson = JsonSerializer.Serialize(instance);
+                participant.Revision = 1;
+                participant.Conditions = NpcEndpoints.ConditionText(instance, participant.Health, participant.MaxHealth);
+            }
             if(character is not null && await CharacterEncounterConditions.Definition(db,encounter.CampaignId,character.Id) is {} definition)
             {try{participant.Conditions=CharacterEncounterConditions.Project(character,definition,participant.Conditions);}catch(ArgumentException error){return Results.ValidationProblem(new Dictionary<string,string[]>{["conditions"]=[error.Message]});}}
             db.EncounterParticipants.Add(participant); encounter.UpdatedAt = DateTime.UtcNow;
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             { return Results.Conflict(new { message = "Participante já está neste encontro." }); }
-            return Results.Created($"/api/encounters/{id}", new { participant.Id, participant.CharacterId, participant.NpcId,
-                name = character?.Name ?? npc!.Name, participant.Initiative, participant.Health, participant.MaxHealth, participant.Conditions, npcSheet=npc?.SheetJson is not null });
+            return Results.Created($"/api/encounters/{id}", ParticipantView(participant, character, npc));
         });
 
         api.MapPatch("/encounter-participants/{id:guid}", async Task<IResult> (Guid id, ParticipantInput input, HttpContext http, AppDbContext db) =>
@@ -100,6 +110,8 @@ public static class EncounterEndpoints
             var role = await Role(db, participant.Encounter.CampaignId, userId); if (role is null) return Results.NotFound();
             if (!Master(role)) return Results.Problem("Apenas mestres alteram participantes.", statusCode: 403);
             if (participant.Encounter.Status == "completed") return Results.Conflict(new { message = "Encontro concluído." });
+            if (participant.ThreatInstanceJson is not null && input.ExpectedRevision != participant.Revision)
+                return Results.Conflict(new { message = "A instância mudou. Atualize o encontro." });
             if (input.MaxHealth is < 1 or > 9999 || input.Health < 0 || input.Health > input.MaxHealth || input.Initiative is < -999 or > 999 || input.Conditions is null || input.Conditions.Length > 1000)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["participant"] = ["Verifique vida, iniciativa e condições."] });
             if(participant.Npc?.SheetJson is not null && input.Conditions.Trim()!=participant.Conditions.Trim())return Results.ValidationProblem(new Dictionary<string,string[]>{["conditions"]=["Altere as condições na ficha da ameaça para aplicar suas regras e imunidades."]});
@@ -110,6 +122,18 @@ public static class EncounterEndpoints
                 character.Health = input.Health; character.MaxHealth = input.MaxHealth; character.UpdatedAt = DateTime.UtcNow;
                 if(await CharacterEncounterConditions.Definition(db,participant.Encounter.CampaignId,character.Id) is {} definition)
                 {try{participant.Conditions=CharacterEncounterConditions.Project(character,definition,participant.Conditions);}catch(ArgumentException error){return Results.ValidationProblem(new Dictionary<string,string[]>{["conditions"]=[error.Message]});}}
+            }
+            else if (ParanormalThreatSchema.Read(participant.ThreatInstanceJson) is { } instance)
+            {
+                var state = new Dictionary<string, int>(instance.State);
+                if (state.TryGetValue("cura_impedida", out var blocked))
+                {
+                    var nextBlocked = Math.Min(blocked, participant.MaxHealth - participant.Health);
+                    if (nextBlocked == 0) state.Remove("cura_impedida"); else state["cura_impedida"] = nextBlocked;
+                }
+                participant.ThreatInstanceJson = JsonSerializer.Serialize(instance with { State = state });
+                participant.Conditions = NpcEndpoints.ConditionText(instance, participant.Health, participant.MaxHealth);
+                participant.Revision++;
             }
             else if (participant.Npc is { } npc && (npc.Health != input.Health || npc.MaxHealth != input.MaxHealth))
             {
@@ -122,8 +146,7 @@ public static class EncounterEndpoints
             participant.Encounter.UpdatedAt = DateTime.UtcNow;
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateConcurrencyException) { return Results.Conflict(new { message = "Os recursos mudaram. Atualize o encontro." }); }
-            return Results.Ok(new { participant.Id, participant.CharacterId, participant.NpcId,
-                name = participant.Character?.Name ?? participant.Npc!.Name, participant.Initiative, participant.Health, participant.MaxHealth, participant.Conditions, npcSheet=participant.Npc?.SheetJson is not null });
+            return Results.Ok(ParticipantView(participant, participant.Character, participant.Npc));
         });
 
         api.MapDelete("/encounter-participants/{id:guid}", async Task<IResult> (Guid id, HttpContext http, AppDbContext db) =>
@@ -175,11 +198,18 @@ public static class EncounterEndpoints
     private static object View(Encounter x)
     {
         var participants = x.Participants.OrderByDescending(p => p.Initiative).ThenBy(p => p.Id)
-            .Select(p => new { p.Id, p.CharacterId, p.NpcId, name = p.Character?.Name ?? p.Npc!.Name, p.Initiative, p.Health, p.MaxHealth, p.Conditions, npcSheet=p.Npc?.SheetJson is not null }).ToList();
+            .Select(p => ParticipantView(p, p.Character, p.Npc)).ToList();
         return new { x.Id, x.CampaignId, x.Title, x.Status, x.Round, x.TurnIndex, x.CreatedAt, x.UpdatedAt, participants };
     }
+    private static object ParticipantView(EncounterParticipant row, Character? character, Npc? npc) => new
+    {
+        row.Id, row.CharacterId, row.NpcId, name = character?.Name ?? npc!.Name,
+        row.Initiative, row.Health, row.MaxHealth, row.Conditions, row.Revision,
+        npcSheet = row.ThreatInstanceJson is not null || npc?.SheetJson is not null,
+        threatInstance = row.ThreatInstanceJson is not null
+    };
     public sealed record CreateEncounterInput(string Title);
     public sealed record StatusInput(string Status);
     public sealed record AddParticipantInput(Guid? CharacterId, Guid? NpcId, int Initiative);
-    public sealed record ParticipantInput(int Initiative, int Health, int MaxHealth, string Conditions);
+    public sealed record ParticipantInput(int Initiative, int Health, int MaxHealth, string Conditions, int? ExpectedRevision = null);
 }

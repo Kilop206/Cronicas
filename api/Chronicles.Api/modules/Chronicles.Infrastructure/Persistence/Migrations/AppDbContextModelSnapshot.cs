@@ -81,6 +81,13 @@ namespace Chronicles.Api.Migrations
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ParanormalRulesJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("ParanormalRulesRevision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -109,6 +116,23 @@ namespace Chronicles.Api.Migrations
                     b.HasIndex("WorldId");
 
                     b.ToTable("campaigns", (string)null);
+                });
+
+            modelBuilder.Entity("Chronicles.Api.Models.ParanormalClock", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("CampaignId").HasColumnType("uuid");
+                    b.Property<int>("Filled").HasColumnType("integer");
+                    b.Property<string>("Hint").IsRequired().HasMaxLength(300).HasColumnType("character varying(300)");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(120).HasColumnType("character varying(120)");
+                    b.Property<int>("Revision").IsConcurrencyToken().HasColumnType("integer");
+                    b.Property<bool>("Reversible").HasColumnType("boolean");
+                    b.Property<int>("Segments").HasColumnType("integer");
+                    b.Property<string>("Trigger").IsRequired().HasMaxLength(1000).HasColumnType("character varying(1000)");
+                    b.Property<string>("Visibility").IsRequired().HasMaxLength(12).HasColumnType("character varying(12)");
+                    b.HasKey("Id");
+                    b.HasIndex("CampaignId");
+                    b.ToTable("paranormal_clocks", (string)null);
                 });
 
             modelBuilder.Entity("Chronicles.Api.Models.CampaignInvite", b =>
@@ -598,8 +622,8 @@ namespace Chronicles.Api.Migrations
 
                     b.Property<string>("Expression")
                         .IsRequired()
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)");
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
 
                     b.Property<string>("KeptIndexesJson")
                         .IsRequired()
@@ -614,8 +638,19 @@ namespace Chronicles.Api.Migrations
 
                     b.Property<string>("RollsJson")
                         .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)");
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<Guid?>("SubjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SubjectName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.Property<int>("Total")
                         .HasColumnType("integer");
@@ -714,6 +749,13 @@ namespace Chronicles.Api.Migrations
                     b.Property<Guid?>("NpcId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ThreatInstanceJson")
+                        .HasColumnType("jsonb");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CharacterId");
@@ -724,7 +766,8 @@ namespace Chronicles.Api.Migrations
                         .IsUnique();
 
                     b.HasIndex("EncounterId", "NpcId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"ThreatInstanceJson\" IS NULL");
 
                     b.ToTable("encounter_participants", null, t =>
                         {
@@ -1407,6 +1450,12 @@ namespace Chronicles.Api.Migrations
                     b.Navigation("System");
 
                     b.Navigation("World");
+                });
+
+            modelBuilder.Entity("Chronicles.Api.Models.ParanormalClock", b =>
+                {
+                    b.HasOne("Chronicles.Api.Models.Campaign", "Campaign").WithMany().HasForeignKey("CampaignId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.Navigation("Campaign");
                 });
 
             modelBuilder.Entity("Chronicles.Api.Models.CampaignInvite", b =>

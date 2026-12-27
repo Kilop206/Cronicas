@@ -7,13 +7,14 @@ import { ApiService, Npc, NpcInput, NpcTemplate, Page, RpgSystem, apiError } fro
 import {ParanormalThreatEditorComponent} from '../sheets/renderers/paranormal/paranormal-threat-editor.component';
 import {ParanormalThreatSheetComponent} from '../sheets/renderers/paranormal/paranormal-threat-sheet.component';
 import {blankThreatSheet,freshThreat,resolveThreatRenderer,threatId} from '../sheets/renderers/paranormal/paranormal-threat';
+import { ParanormalThreatGuideComponent } from './paranormal-threat-guide.component';
 
 const blankNpc = (): NpcInput => ({
   name: '', portraitUrl: null, appearance: '', personality: '', motivation: '', relationships: '',
   location: '', secrets: '', status: 'active', visibility: 'gm', health: 10, maxHealth: 10, version: 1
 });
 
-@Component({ standalone: true, imports: [CommonModule, FormsModule, RouterLink,ParanormalThreatEditorComponent,ParanormalThreatSheetComponent], template: `
+@Component({ standalone: true, imports: [CommonModule, FormsModule, RouterLink,ParanormalThreatEditorComponent,ParanormalThreatSheetComponent,ParanormalThreatGuideComponent], template: `
   <main class="page" [class.enemy-focused]="enemyMode()"><a [routerLink]="['/campaigns', campaignId]" class="back-link">← Voltar à campanha</a>
     <div class="page-heading"><div><span class="overline">ELENCO / MESTRE</span><h1>NPCs e ameaças</h1><p>Personagens da história e fichas de inimigos da campanha.</p></div><div class="form-actions"><button *ngIf="master()" type="button" class="button button-small" [disabled]="busy()" (click)="newNpc()">Novo NPC</button><button *ngIf="master()&&supportsThreats()" type="button" class="button button-small" [disabled]="busy()" (click)="newEnemy()">Novo inimigo</button></div></div>
     <p *ngIf="error()" class="notice error" role="alert">{{ error() }}</p>
@@ -42,6 +43,7 @@ const blankNpc = (): NpcInput => ({
       <label>Relações<textarea name="relationships" [(ngModel)]="draft.relationships" rows="3" maxlength="2000"></textarea></label>
       <label>Localização<input name="location" [(ngModel)]="draft.location" maxlength="160"></label></details>
       <div class="resource-fields"><label>Vida<input name="health" type="number" [(ngModel)]="draft.health" required min="0" [max]="draft.maxHealth"></label><label>Vida máxima<input name="maxHealth" type="number" [(ngModel)]="draft.maxHealth" required min="1" max="9999"></label></div>
+      <app-paranormal-threat-guide *ngIf="draft.sheet && guideEnabled()" [campaignId]="campaignId" [draft]="draft" (applied)="scheduleSave()" />
       <app-paranormal-threat-editor *ngIf="draft.sheet as threat" [sheet]="threat" (changed)="scheduleSave()" />
       <div class="form-actions" *ngIf="supportsThreats()"><input #npcFile type="file" accept="application/json,.json" hidden (change)="importNpc($event)"><button type="button" class="text-link" [disabled]="busy()" (click)="npcFile.click()">Importar ficha JSON</button></div>
       <label>Status<select name="status" [(ngModel)]="draft.status"><option value="active">Ativo</option><option value="missing">Desaparecido</option><option value="deceased">Falecido</option><option value="unknown">Desconhecido</option></select></label>
@@ -66,6 +68,7 @@ export class NpcsPage implements OnInit, OnDestroy {
   campaignId = this.route.snapshot.paramMap.get('id')!;
   page = signal<Page<Npc> | null>(null); selected = signal<Npc | null>(null); master = signal(false);
   npcTemplates = signal<NpcTemplate[]>([]); selectedTemplate = '';
+  guideEnabled = signal(false);
   loading = signal(true); busy = signal(false); editing = signal(false); error = signal('');
   pageNumber = 1; search = ''; draft = blankNpc(); editingId: string | null = null;
   private searchTimer?: ReturnType<typeof setTimeout>;
@@ -75,7 +78,13 @@ export class NpcsPage implements OnInit, OnDestroy {
   autoSaving=false;private editSequence=0;private lastScheduledFingerprint='';
   private fingerprint(){return JSON.stringify({...this.draft,version:0});}
   ngOnInit() {
-    this.api.campaign(this.campaignId).subscribe({ next: campaign => { const master = ['owner', 'gm', 'co-gm'].includes(campaign.role); this.master.set(master); if (master && campaign.systemId) this.api.system(campaign.systemId).subscribe({ next: system => {this.system.set(system);this.npcTemplates.set(system.npcTemplates || []);}, error: error => this.error.set(apiError(error)) }); }, error: error => this.error.set(apiError(error)) });
+    this.api.campaign(this.campaignId).subscribe({ next: campaign => { const master = ['owner', 'gm', 'co-gm'].includes(campaign.role); this.master.set(master); if (master && campaign.systemId) this.api.system(campaign.systemId).subscribe({ next: system => {
+      this.system.set(system);this.npcTemplates.set(system.npcTemplates || []);
+      if (this.supportsThreats()) this.api.paranormalCampaignRules(this.campaignId).subscribe({
+        next: doc => this.guideEnabled.set(doc.settings.options.includes('guia-ameacas')),
+        error: error => this.error.set(apiError(error))
+      });
+    }, error: error => this.error.set(apiError(error)) }); }, error: error => this.error.set(apiError(error)) });
     this.load();
     const npcId = this.route.snapshot.queryParamMap.get('npc');
     if (npcId) this.select(npcId);

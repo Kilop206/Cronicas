@@ -30,6 +30,7 @@ const string outboxMigration = "20261104172257_IntegrationOutbox";
 const string systemVersionsMigration = "20261109121911_CharacterSystemVersions";
 const string personalWorkspace = "20261221192227_PersonalWorkspace";
 const string characterSharing = "20261221201405_CharacterSharing";
+const string communityMigration = "20261221203348_CommunityAndPrivacy";
 try
 {
     await using var db = Context();
@@ -53,9 +54,11 @@ try
         """);
     var releaseMigrations = db.Database.GetMigrations().Last();
     var sharingSql = migrator.GenerateScript(personalWorkspace, characterSharing, MigrationsSqlGenerationOptions.Idempotent);
-    var communitySql = migrator.GenerateScript(characterSharing, releaseMigrations, MigrationsSqlGenerationOptions.Idempotent);
+    var communitySql = migrator.GenerateScript(characterSharing, communityMigration, MigrationsSqlGenerationOptions.Idempotent);
+    var paranormalSql = migrator.GenerateScript(communityMigration, releaseMigrations, MigrationsSqlGenerationOptions.Idempotent);
     await db.Database.ExecuteSqlRawAsync(sharingSql);
     await db.Database.ExecuteSqlRawAsync(communitySql);
+    await db.Database.ExecuteSqlRawAsync(paranormalSql);
     await DatabaseStartup.EnsureReady(db, false);
     Check(await db.Users.AnyAsync(u => u.Id == sentinel), "Upgrade preserves existing users.");
     var upgraded = await db.Characters.AsNoTracking().SingleAsync(c => c.Id == legacyCharacter);
@@ -74,13 +77,15 @@ try
         "Reviewed idempotent SQL can be reapplied without duplicating migrations or changing existing data.");
     var root = new DirectoryInfo(Directory.GetCurrentDirectory());
     while (root is not null && !File.Exists(Path.Combine(root.FullName, "compose.yaml"))) root = root.Parent;
-    var output = Path.Combine(root!.FullName, "docs/architecture/releases"); Directory.CreateDirectory(output);
+    var output = Environment.GetEnvironmentVariable("ARCHITECTURE_SQL_OUTPUT") ?? Path.Combine(root!.FullName, "docs/architecture/releases");
+    Directory.CreateDirectory(output);
     await File.WriteAllTextAsync(Path.Combine(output, "integration-outbox-up.sql"), migrator.GenerateScript(previousMigration, outboxMigration, MigrationsSqlGenerationOptions.Idempotent).TrimEnd() + "\n");
     await File.WriteAllTextAsync(Path.Combine(output, "integration-outbox-down.sql"), migrator.GenerateScript(outboxMigration, previousMigration).TrimEnd() + "\n");
     await File.WriteAllTextAsync(Path.Combine(output, "character-system-versions-up.sql"), migrator.GenerateScript(outboxMigration, systemVersionsMigration, MigrationsSqlGenerationOptions.Idempotent).TrimEnd() + "\n");
     await File.WriteAllTextAsync(Path.Combine(output, "character-system-versions-down.sql"), migrator.GenerateScript(systemVersionsMigration, outboxMigration).TrimEnd() + "\n");
     await File.WriteAllTextAsync(Path.Combine(output, "character-sharing-up.sql"), sharingSql.TrimEnd() + "\n");
     await File.WriteAllTextAsync(Path.Combine(output, "community-and-privacy-up.sql"), communitySql.TrimEnd() + "\n");
+    await File.WriteAllTextAsync(Path.Combine(output, "ordem-paranormal-up.sql"), paranormalSql.TrimEnd() + "\n");
 
     var user = new User { Email = "owner@example.test", PasswordHash = "fixture", DisplayName = "Owner" };
     var system = new RpgSystem { OwnerId = user.Id, Name = "Renamed campaign system", SchemaJson = JsonSerializer.Serialize(new SystemDefinition([

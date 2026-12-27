@@ -2,128 +2,145 @@ namespace Chronicles.Domain;
 
 public static class ParanormalRules
 {
-    private static int Level(RuleState s)
+    public static RuleView Describe(RuleState s, ParanormalCampaignRules? rules = null)
     {
-        var nex = s.N("nex");
-        RuleState.Require(nex == 99 || nex is >= 5 and <= 95 && nex % 5 == 0, "Configure um NEX válido: 5 a 95 em passos de 5, ou 99.");
-        return nex == 99 ? 20 : nex / 5;
-    }
-    public static RuleView Describe(RuleState s)
-    {
-        var nex = s.N("nex");
-        var level = nex == 99 ? 20 : Math.Clamp(nex / 5, 0, 19);
+        var progression = ParanormalProgression.Read(s, rules);
+        var level = progression.Level;
         var capacity = (s.N("forca") == 0 ? 2 : s.N("forca") * 5) + s.Get("carga_bonus");
-        return new("Ordem Paranormal 1.3", [
-            new("damage", "Sofrer dano", "Dano após resistências"), new("heal", "Receber cura", "PV"),
-            new("mental-damage", "Sofrer dano mental", "SAN"), new("sanity-heal", "Recuperar sanidade", "SAN"),
-            new("spend", "Usar PE", "Custo", [new("normal", "Custo normal"), new("minimum", "Custo mínimo de uma habilidade")]),
-            new("ritual", "Conjurar ritual conhecido e pagar o custo paranormal", "Custo total em PE", [new("other", "Elemento diferente de Medo"), new("fear", "Medo: forma normal"), new("fear-student", "Medo: discente"), new("fear-true", "Medo: verdadeira")]),
-            new("turn", "Iniciar turno"), new("scene", "Iniciar nova cena"),
-            new("stabilize", "Encerrar morrendo", null, [new("medicine", $"Medicina DT {20 + 5 * s.Get("estabilizacoes_cena")} bem-sucedida"), new("effect", "Efeito que encerra a condição")]),
-            new("calm", "Encerrar enlouquecendo", null, [new("diplomacy", $"Diplomacia DT {20 + 5 * s.Get("acalmado_cena")} bem-sucedida")]),
-            new("breathe", "Voltar a respirar"), new("stop-bleeding", "Medicina DT 20 bem-sucedida contra sangramento"),
-            new("sleep", "Dormir no interlúdio", null, RuleState.RestOptions),
-            new("relax", "Relaxar no interlúdio", "Participantes (incluindo você)", RuleState.RestOptions),
-            new("interlude", "Iniciar novo interlúdio")
-        ], [new("Limite básico de PE/turno", (level + s.Get("limite_pe_bonus")).ToString()),
-            new("PE gastos no turno", s.Get("pe_turno").ToString()), new("DT de rituais", (10 + level + s.N("presenca") + s.Get("dt_bonus")).ToString()),
+        RuleAction[] actions =
+        [
+            new("spend", "Registrar gasto de PE", "Custo", [new("normal", "Custo normal"), new("minimum", "Custo mínimo de uma habilidade")]),
+            new("ritual-roll", "Rolar efeito de ritual", Hidden: true),
+            new("ritual-concentration", "Rolar Vontade para concentração", "DT informada pela mesa"),
+            new("ritual-cost", "Rolar Ocultismo para custo paranormal", "Custo total em PE"),
+            new("damage", "Registrar perda de PV", Hidden: true), new("heal", "Registrar recuperação de PV", Hidden: true),
+            new("mental-damage", "Registrar perda de SAN", Hidden: true), new("sanity-heal", "Registrar recuperação de SAN", Hidden: true),
+            new("health-set", "Ajustar PV", "PV atuais"),
+            new("effort-set", "Ajustar PE", "PE atuais"),
+            new("sanity-set", "Ajustar SAN", "SAN atual"),
+            new("turn", "Zerar PE gastos no turno"), new("scene", "Encerrar durações de cena"),
+            new("stabilize", "Confirmar estabilização", Options: [new("medicine", $"Medicina DT {20 + 5 * s.Get("estabilizacoes_cena")} bem-sucedida"), new("effect", "Efeito confirmado")]),
+            new("calm", "Confirmar que foi acalmado", Options: [new("diplomacy", $"Diplomacia DT {20 + 5 * s.Get("acalmado_cena")} bem-sucedida")]),
+            new("breathe", "Confirmar retorno da respiração"), new("stop-bleeding", "Confirmar fim do sangramento"),
+            new("sleep", "Calcular recuperação de PV e PE", Options: RuleState.RestOptions),
+            new("relax", "Calcular recuperação de SAN", "Participantes (incluindo você)", RuleState.RestOptions)
+        ];
+        if (progression.IndependentNex)
+            actions = [.. actions, new("experience-level", "Registrar nível confirmado", "Nível"),
+                new("nex-exposure", "Registrar exposição confirmada", Options: [
+                    new("branda", "Branda"), new("moderada", "Moderada"), new("profunda", "Profunda"), new("total", "Total"),
+                    new("ritual-1", "Ritual de 1º círculo"), new("ritual-2", "Ritual de 2º círculo"),
+                    new("ritual-3", "Ritual de 3º círculo"), new("ritual-4", "Ritual de 4º círculo")])];
+        var attributes = progression.ExtraAttributes;
+        RuleStat[] studyStats = attributes is null ? [] :
+        [
+            new("Arremesso", $"{attributes.ThrowSquares} quadrados"), new("Deslocamento adicional", $"{attributes.AdditionalMovement} m"),
+            new("Auxílios simultâneos", attributes.SimultaneousHelpers.ToString()), new("Pessoas protegidas", attributes.PeopleCovered.ToString()),
+            new("Rodadas de corrida", attributes.SprintRounds.ToString()), new("Bônus em ataque à distância", attributes.RangedAttackBonus.ToString())
+        ];
+        return new("Ordem Paranormal 1.3", actions, [
+            new("Nível", level.ToString()), new("NEX", $"{progression.Nex}%"),
+            new("Limite básico de PE/turno", (level + s.Get("limite_pe_bonus")).ToString()),
+            new("PE gastos no turno", s.Get("pe_turno").ToString()),
+            new("DT de rituais", (10 + level + s.N("presenca") + s.Get("dt_bonus")).ToString()),
             new("Carga sem penalidade / máxima", $"{capacity} / {capacity * 2}"),
-            new("Estado", s.Get("morto") > 0 ? "Morto" : s.Get("insano") > 0 ? "Insano" : s.Get("morrendo") > 0 ? $"Morrendo ({s.Get("turnos_morrendo")}/3 turnos na cena)" : s.Health * 2 <= s.MaxHealth ? "Machucado" : "Ativo"),
-            new("Estado mental", s.Get("enlouquecendo") > 0 ? $"Enlouquecendo ({s.Get("turnos_loucura")}/3 turnos na cena)" : s.Sanity * 2 <= s.MaxSanity ? "Perturbado" : "Estável")],
-            [new("limite_pe_bonus", "Ajuste ao limite de PE", -20, 20), new("dt_bonus", "Ajuste à DT de rituais", -50, 50), new("carga_bonus", "Espaços extras de carga", 0, 100), new("resistencia_fogo", "Resistência aplicável ao dano de fogo", 0, 9999),
-                new("condicao_conjuracao", "Conjuração: 0 normal, 1 ruim, 2 terrível", 0, 2), new("dano_durante_conjuracao", "Dano sofrido durante a execução do próximo ritual", 0, 9999)], s.State);
+            new("Estado", s.Get("morto") > 0 ? "Morto" : s.Get("morrendo") > 0 ? "Morrendo" : s.Health * 2 <= s.MaxHealth ? "Machucado" : "Ativo"),
+            new("Estado mental", s.Get("insano") > 0 ? "Insano" : s.Get("enlouquecendo") > 0 ? "Enlouquecendo" : s.Sanity * 2 <= s.MaxSanity ? "Perturbado" : "Estável"),
+            ..studyStats
+        ], [
+            new("limite_pe_bonus", "Ajuste ao limite de PE", -20, 20), new("dt_bonus", "Ajuste à DT de rituais", -50, 50),
+            new("carga_bonus", "Espaços extras de carga", 0, 100), new("morrendo", "Morrendo", 0, 1),
+            new("morto", "Morto", 0, 1), new("enlouquecendo", "Enlouquecendo", 0, 1), new("insano", "Insano", 0, 1),
+            new("turnos_morrendo", "Turnos morrendo na cena", 0, 9999), new("turnos_loucura", "Turnos enlouquecendo na cena", 0, 9999)
+        ], s.State, Progression: progression);
     }
-    public static string Apply(RuleState s, RuleCommand c)
+
+    public static string Apply(RuleState s, RuleCommand command, ParanormalCampaignRules? rules = null)
     {
-        var level = Level(s);
-        switch (c.Action)
+        var progression = ParanormalProgression.Read(s, rules);
+        switch (command.Action)
         {
             case "damage":
-                s.Health -= c.Amount;
-                if (s.Health == 0 && c.Amount > 0) s.Set("morrendo", 1);
-                if (c.Amount * 2 >= s.MaxHealth && s.Health > 0)
-                {
-                    var result = s.Roll(D20Checks.ParanormalExpression(s, "vigor", s.ParanormalSkill("per_fortitude"), key: "per_fortitude"));
-                    var passed = Passed(s, result, 15);
-                    if (!passed) { s.Health = 0; s.Set("morrendo", 1); }
-                    return $"Dano massivo: Fortitude {result} / DT 15. " + (!passed ? "PV reduzidos a zero." : "Teste bem-sucedido.");
-                }
-                return "Dano aplicado.";
-            case "heal": s.Health += c.Amount; return "Cura aplicada. A condição morrendo exige estabilização mesmo com PV positivos.";
-            case "mental-damage": s.Sanity -= c.Amount; if (s.Sanity == 0) s.Set("enlouquecendo", 1); return "Dano mental aplicado.";
-            case "sanity-heal": s.Sanity += c.Amount; if (s.Sanity > 0) s.Set("enlouquecendo", 0); return "Sanidade recuperada.";
+            case "heal":
+                s.Health += command.Action == "heal" ? command.Amount : -command.Amount;
+                return $"Ajuste manual registrado: {s.Health}/{s.MaxHealth} PV.";
+            case "mental-damage":
+            case "sanity-heal":
+                s.Sanity += command.Action == "sanity-heal" ? command.Amount : -command.Amount;
+                return $"Ajuste manual registrado: {s.Sanity}/{s.MaxSanity} SAN.";
+            case "health-set":
+                RuleState.Require(command.Amount <= s.MaxHealth, "O valor excede os PV máximos.");
+                s.Health = command.Amount;
+                return $"PV atualizados: {s.Health}/{s.MaxHealth}.";
+            case "effort-set":
+                RuleState.Require(command.Amount <= s.MaxMana, "O valor excede os PE máximos.");
+                s.Mana = command.Amount;
+                return $"PE atualizados: {s.Mana}/{s.MaxMana}.";
+            case "sanity-set":
+                RuleState.Require(command.Amount <= s.MaxSanity, "O valor excede a SAN máxima.");
+                s.Sanity = command.Amount;
+                return $"SAN atualizada: {s.Sanity}/{s.MaxSanity}.";
             case "spend":
-                RuleState.Require(!D20Conditions.CannotAct(s, physical: false), "As condições atuais impedem usar habilidades.");
-                var spendCost = c.Amount + D20Conditions.CostIncrease(s);
-                var limit = level + s.Get("limite_pe_bonus");
-                RuleState.Require(s.Get("pe_turno") + spendCost <= limit || c.Option == "minimum" && s.Get("pe_turno") == 0, "O gasto ultrapassa o limite deste turno. A exceção exige uma habilidade no custo mínimo e nenhum gasto anterior.");
-                s.SpendMana(spendCost); s.Set("pe_turno", s.Get("pe_turno") + spendCost); return "Custo descontado e registrado no turno, incluindo alquebrado quando aplicável.";
-            case "ritual":
-                RuleState.Require(!D20Conditions.CannotAct(s), "As condições atuais impedem conjurar rituais.");
-                var ritualCost = c.Amount + D20Conditions.CostIncrease(s);
-                RuleState.Require(s.Get("pe_turno") + ritualCost <= level + s.Get("limite_pe_bonus"), "O custo excede o limite de PE do turno.");
-                s.SpendMana(ritualCost); s.Set("pe_turno", s.Get("pe_turno") + ritualCost);
-                var circumstance = Math.Max(s.Get("condicao_conjuracao"), D20Conditions.Has(s, "agarrado") ? 2 : D20Conditions.Has(s, "caido") || D20Conditions.Has(s, "surdo") ? 1 : 0);
-                var concentrationTarget = circumstance == 0 ? 0 : (circumstance == 2 ? 20 : 15) + ritualCost;
-                var damageTarget = s.Get("dano_durante_conjuracao"); s.Set("dano_durante_conjuracao", 0);
-                foreach (var target in new[] { concentrationTarget, damageTarget }.Where(t => t > 0))
-                {
-                    var concentration = s.Roll(D20Checks.ParanormalExpression(s, "presenca", s.ParanormalSkill("per_vontade"), key: "per_vontade"));
-                    if (!Passed(s, concentration, target)) return $"Ritual perdido: Vontade {concentration} / DT {target}. Os {ritualCost} PE foram gastos.";
-                }
-                if (c.Option != "other")
-                {
-                    s.Sanity -= ritualCost; s.LoseSanityMaximum(c.Option == "fear-true" ? 3 : c.Option == "fear-student" ? 2 : 1);
-                    if (s.Sanity == 0) s.Set("enlouquecendo", 1);
-                    return "Ritual de Medo: custo em PE, perda de SAN e redução permanente aplicados. Requisitos e efeito dependem do ritual conhecido.";
-                }
-                var check = s.Roll(D20Checks.ParanormalExpression(s, "intelecto", s.ParanormalSkill("per_ocultismo"), key: "per_ocultismo"));
-                if (!Passed(s, check, 20 + ritualCost)) { s.Sanity -= ritualCost; if (check <= 15 + ritualCost) s.LoseSanityMaximum(1); }
-                if (s.Sanity == 0) s.Set("enlouquecendo", 1);
-                return $"Custo paranormal: Ocultismo {check} / DT {20 + ritualCost}. Custos aplicados; o resultado deste teste não anula o ritual.";
+                var cost = command.Amount + D20Conditions.CostIncrease(s);
+                var spent = s.Get("pe_turno");
+                var limit = progression.Level + s.Get("limite_pe_bonus");
+                RuleState.Require(spent + cost <= limit || command.Option == "minimum" && spent == 0,
+                    "O gasto ultrapassa o limite do turno. A exceção exige uma habilidade no custo mínimo e nenhum gasto anterior.");
+                s.SpendMana(cost);
+                s.Set("pe_turno", spent + cost);
+                return $"Gasto confirmado de {cost} PE.";
+            case "ritual-roll":
+                return $"Efeito do ritual: {DamageFormula.Roll(command.Expression ?? "", s)}.";
+            case "ritual-concentration":
+                var will = s.Roll(D20Checks.ParanormalExpression(s, "presenca", s.ParanormalSkill("per_vontade"), key: "per_vontade"));
+                return command.Amount > 0 ? $"Concentração: Vontade {will}, DT {command.Amount}." : $"Concentração: Vontade {will}.";
+            case "ritual-cost":
+                var occultism = s.Roll(D20Checks.ParanormalExpression(s, "intelecto", s.ParanormalSkill("per_ocultismo"), key: "per_ocultismo"));
+                return $"Custo paranormal: Ocultismo {occultism}, DT {20 + command.Amount}.";
             case "turn":
                 s.Set("pe_turno", 0);
-                var turnMessage = D20Conditions.StartTurn(s);
-                if (D20Conditions.Has(s, "em_chamas")) { var fire = D20Conditions.FireDamage(s, true); s.Health -= fire; if (s.Health == 0 && fire > 0) s.Set("morrendo", 1); turnMessage += "Chamas resolvidas com a resistência configurada. "; }
-                if (s.Get("sangrando") > 0)
-                {
-                    var bleed = s.Roll(D20Checks.ParanormalExpression(s, "vigor", 0));
-                    if (Passed(s, bleed, 20)) s.Set("sangrando", 0);
-                    else { s.Health -= s.Die(6); if (s.Health == 0) s.Set("morrendo", 1); }
-                    turnMessage += $"Sangramento: Vigor {bleed} / DT 20. ";
-                }
-                if (D20Conditions.Has(s, "asfixiado"))
-                {
-                    s.Set("asfixia_rodadas", s.Get("asfixia_rodadas") + 1);
-                    if (s.Get("asfixia_rodadas") > Math.Max(0, s.N("vigor")) && s.Get("asfixia_inconsciente") == 0)
-                    {
-                        var target = 5 + 5 * s.Get("asfixia_testes");
-                        var breath = s.Roll(D20Checks.ParanormalExpression(s, "vigor", s.ParanormalSkill("per_fortitude"), key: "per_fortitude"));
-                        s.Set("asfixia_testes", s.Get("asfixia_testes") + 1);
-                        if (!Passed(s, breath, target)) s.Set("asfixia_inconsciente", 1);
-                        turnMessage += $"Asfixia: Fortitude {breath} / DT {target}. ";
-                    }
-                    if (s.Get("asfixia_inconsciente") > 0) { s.Health -= s.Die(6); if (s.Health == 0) s.Set("morrendo", 1); turnMessage += "Asfixia: perda de 1d6 PV. "; }
-                }
-                if (s.Get("morrendo") > 0) { s.Set("turnos_morrendo", s.Get("turnos_morrendo") + 1); if (s.Get("turnos_morrendo") >= 3) s.Set("morto", 1); }
-                if (s.Get("enlouquecendo") > 0) { s.Set("turnos_loucura", s.Get("turnos_loucura") + 1); if (s.Get("turnos_loucura") >= 3) s.Set("insano", 1); }
-                return turnMessage + "Turno iniciado; contadores de morte e loucura avançaram quando aplicável.";
-            case "stabilize": RuleState.Require(s.Get("morrendo") > 0, "O personagem não está morrendo."); s.Set("morrendo", 0); s.Set("estabilizacoes_cena", s.Get("estabilizacoes_cena") + 1); return "Morrendo encerrado. O contador da cena foi preservado.";
-            case "calm": RuleState.Require(s.Get("enlouquecendo") > 0, "O personagem não está enlouquecendo."); s.Set("enlouquecendo", 0); s.Set("acalmado_cena", s.Get("acalmado_cena") + 1); return "Personagem acalmado; a próxima DT na cena aumenta em 5.";
-            case "stop-bleeding": s.Set("sangrando", 0); return "Sangramento encerrado.";
-            case "breathe": s.Set("cond_asfixiado", 0); s.Set("asfixia_rodadas", 0); s.Set("asfixia_testes", 0); s.Set("asfixia_inconsciente", 0); return "Respiração restabelecida; outras fontes de inconsciência permanecem.";
-            case "scene": D20Conditions.EndScene(s); s.Set("turnos_morrendo", 0); s.Set("turnos_loucura", 0); s.Set("pe_turno", 0); s.Set("estabilizacoes_cena", 0); s.Set("acalmado_cena", 0); return "Nova cena iniciada; condições de cena encerradas, durações persistentes mantidas.";
+                return "Contador de PE do turno zerado.";
+            case "scene":
+                D20Conditions.EndScene(s);
+                foreach (var key in new[] { "turnos_morrendo", "turnos_loucura", "pe_turno", "estabilizacoes_cena", "acalmado_cena" }) s.Set(key, 0);
+                return "Durações e contadores da cena encerrados.";
+            case "stabilize":
+                RuleState.Require(s.Get("morrendo") > 0, "O personagem não está morrendo.");
+                s.Set("morrendo", 0);
+                s.Set("estabilizacoes_cena", s.Get("estabilizacoes_cena") + 1);
+                return "Estabilização registrada.";
+            case "calm":
+                RuleState.Require(s.Get("enlouquecendo") > 0, "O personagem não está enlouquecendo.");
+                s.Set("enlouquecendo", 0);
+                s.Set("acalmado_cena", s.Get("acalmado_cena") + 1);
+                return "Acalmado registrado.";
+            case "stop-bleeding":
+                s.Set("sangrando", 0);
+                return "Fim do sangramento registrado.";
+            case "breathe":
+                foreach (var key in new[] { "cond_asfixiado", "asfixia_rodadas", "asfixia_testes", "asfixia_inconsciente" }) s.Set(key, 0);
+                return "Retorno da respiração registrado.";
             case "sleep":
-                RuleState.Require(s.Get("dormiu") == 0, "Dormir já foi aplicado neste interlúdio.");
-                var recovery = RuleState.Recovery(level, c.Option);
-                s.Health += recovery; s.Mana += recovery; s.Set("dormiu", 1); return $"Recuperação aplicada: até {recovery} PV e PE.";
+                return $"Recuperação no interlúdio: {RuleState.Recovery(progression.Level, command.Option)} PV e PE.";
             case "relax":
-                RuleState.Require(s.Get("relaxou") == 0 && c.Amount is >= 1 and <= 50, "Informe de 1 a 50 participantes; só é possível relaxar uma vez por interlúdio.");
-                var san = RuleState.Recovery(level, c.Option) + c.Amount;
-                s.Sanity += san; if (s.Sanity > 0) s.Set("enlouquecendo", 0); s.Set("relaxou", 1); return $"Recuperação aplicada: até {san} SAN.";
-            case "interlude": s.Set("dormiu", 0); s.Set("relaxou", 0); return "Novo interlúdio iniciado.";
-            default: throw new ArgumentException("Ação desconhecida.");
+                RuleState.Require(command.Amount is >= 1 and <= 50, "Informe de 1 a 50 participantes.");
+                return $"Recuperação no interlúdio: {RuleState.Recovery(progression.Level, command.Option) + command.Amount} SAN.";
+            case "experience-level":
+                RuleState.Require(rules is not null && command.Amount >= rules.InitialLevel && command.Amount <= rules.MaximumLevel,
+                    "Nível fora da faixa da campanha.");
+                s.Set(ParanormalProgression.LevelKey, command.Amount);
+                return $"Nível registrado: {command.Amount}.";
+            case "nex-exposure":
+                RuleState.Require(rules is not null && s.Fields.ContainsKey("nex"), "Configure NEX na ficha.");
+                var option = command.Option!;
+                var exposure = option.StartsWith("ritual-", StringComparison.Ordinal)
+                    ? ParanormalProgression.Exposure("ritual", option[^1] - '0')
+                    : ParanormalProgression.Exposure(option);
+                var nex = ParanormalProgression.ProgressNex(progression.Nex, exposure, rules!.MaximumNex);
+                s.Field("nex", nex);
+                return $"NEX registrado: {nex}%.";
+            default:
+                throw new ArgumentException("Ação desconhecida.");
         }
     }
-    private static bool Passed(RuleState s, int total, int target) { var roll = s.Rolls[^1]; return roll.Rolls[roll.KeptIndexes[0]] == 20 || total >= target; }
 }

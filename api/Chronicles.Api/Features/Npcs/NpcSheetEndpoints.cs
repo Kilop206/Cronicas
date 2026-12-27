@@ -43,20 +43,23 @@ public static partial class NpcEndpoints
     internal static string? ConditionText(Npc npc)
     {
         var sheet=ParanormalThreatSchema.Read(npc.SheetJson);
-        if(sheet is null)return null;var state=ParanormalThreatSchema.ToState(sheet,npc.Health,npc.MaxHealth);var active=D20Conditions.Effective(state);
+        return sheet is null ? null : ConditionText(sheet, npc.Health, npc.MaxHealth);
+    }
+    internal static string ConditionText(ParanormalThreatSheet sheet, int health, int maximum)
+    {
+        var state=ParanormalThreatSchema.ToState(sheet,health,maximum);var active=D20Conditions.Effective(state);
         return string.Join(", ",D20Conditions.Choices(true).Where(c=>active.Contains(c.Value)).Select(c=>c.Label));
     }
     internal static async Task SyncNpcParticipants(AppDbContext db,Npc npc)
     {
         var conditions=ConditionText(npc);
-        foreach(var participant in await db.EncounterParticipants.Where(p=>p.NpcId==npc.Id && p.Encounter.Status!="completed").ToListAsync())
+        foreach(var participant in await db.EncounterParticipants.Where(p=>p.NpcId==npc.Id && p.ThreatInstanceJson==null && p.Encounter.Status!="completed").ToListAsync())
         {
             participant.Health=npc.Health;participant.MaxHealth=npc.MaxHealth;if(conditions is not null)participant.Conditions=conditions;
         }
     }
     private static void MapNpcSheets(RouteGroupBuilder api)
     {
-        MapNpcManeuvers(api);
         api.MapPost("/campaigns/{campaignId:guid}/npcs/validate-sheet",async Task<IResult>(Guid campaignId,ParanormalThreatSheet sheet,HttpContext http,AppDbContext db)=>
         {
             if(UserId(http) is not {} userId)return Results.Unauthorized();var role=await Role(db,campaignId,userId);if(role is null)return Results.NotFound();if(!Master(role))return Results.Problem("Somente mestres validam modelos de ameaças.",statusCode:403);
@@ -89,7 +92,6 @@ public static partial class NpcEndpoints
             if(input.ExpectedVersion!=npc.Version)return Results.Conflict(new{message="A ameaça mudou. Atualize antes de executar a ação."});
             if(input.Command is null)return SheetError("Informe uma ação.");
             var sheet=ParanormalThreatSchema.Read(npc.SheetJson);if(sheet is null)return SheetError("Este NPC não tem uma ficha de ameaça.");
-            if(input.Command.Action=="presence")return await ApplyPresence(db,npc,sheet,input.Command,userId);
             ThreatResult result;
             try{result=ParanormalThreatRules.Apply(sheet,npc.Health,npc.MaxHealth,input.Command,sides=>System.Security.Cryptography.RandomNumberGenerator.GetInt32(1,sides+1));}
             catch(ArgumentException e){return SheetError(e.Message);}
@@ -99,50 +101,21 @@ public static partial class NpcEndpoints
             {
                 Capture(npc,userId);npc.Health=result.Health;npc.SheetJson=nextJson;npc.Version++;npc.UpdatedAt=DateTime.UtcNow;await SyncNpcParticipants(db,npc);
             }
-            else db.Entry(npc).Property(n=>n.Version).IsModified=true;
-            SaveRolls(db,npc.CampaignId,userId,input.Command.Visibility,result.Rolls);
+            else if (!ParanormalThreatRules.IsRoll(input.Command.Action)) db.Entry(npc).Property(n=>n.Version).IsModified=true;
+            SaveRolls(db,npc.CampaignId,userId,input.Command,result.Rolls,npc.Id,npc.Name);
             try{await db.SaveChangesAsync();}catch(DbUpdateConcurrencyException){return Results.Conflict(new{message="A ameaça mudou; ação não aplicada."});}
-            return Results.Ok(new{npc=View(npc,true),result.Message,result.Rolls,result.Attacks,result.Damage,result.Perception});
+            return Results.Ok(new{npc=View(npc,true),result.Message,result.Rolls,result.Damage,result.Perception});
         }).RequireRateLimiting("rolls");
     }
-    private static void SaveRolls(AppDbContext db,Guid campaignId,Guid userId,string visibility,IEnumerable<RuleRoll> rolls)
+    internal static void SaveRolls(AppDbContext db, Guid campaignId, Guid userId, ThreatCommand command,
+        IEnumerable<RuleRoll> rolls, Guid subject, string name)
     {
-        foreach(var roll in rolls)db.DiceRolls.Add(new DiceRoll{CampaignId=campaignId,UserId=userId,RequestId=Guid.NewGuid(),Expression=roll.Expression,RollsJson=JsonSerializer.Serialize(roll.Rolls),KeptIndexesJson=JsonSerializer.Serialize(roll.KeptIndexes),Modifier=roll.Modifier,Total=roll.Total,Visibility=visibility});
-    }
-    private static async Task<IResult> ApplyPresence(AppDbContext db,Npc npc,ParanormalThreatSheet sheet,ThreatCommand command,Guid userId)
-    {
-        if(ParanormalThreatSchema.Validate(sheet) is {} error)return SheetError(error);
-        if(!sheet.Presence.Enabled || sheet.Kind!="paranormal" || command.TargetId is null || command.TargetVersion is null || command.AdditionalCreatures is <0 or >20 || command.Visibility is not("gm" or "private" or "campaign"))return SheetError("Configure a presença, o alvo, a versão e até vinte criaturas adicionais.");
-        var target=await db.Characters.SingleOrDefaultAsync(c=>c.Id==command.TargetId && c.CampaignId==npc.CampaignId);if(target is null)return Results.NotFound();
-        if(target.Version!=command.TargetVersion)return Results.Conflict(new{message="A ficha do alvo mudou. Atualize antes de resolver a presença."});
-        db.Entry(target).Property(c=>c.Version).IsModified=true;
-        if(sheet.PresenceTargets.Contains(target.Id))return Results.Conflict(new{message="Presença já resolvida para este alvo nesta cena. Inicie uma nova cena para resolver novamente."});
-        if(sheet.PresenceTargets.Length>=100)return SheetError("Limite de cem alvos por cena atingido.");
-        var definition=await CharacterEncounterConditions.Definition(db,npc.CampaignId,target.Id);
-        if(definition is null || !ParanormalThreatSchema.CampaignSupports(definition) || !SheetRuleActions.Supports(definition))return SheetError("O alvo precisa usar uma versão suportada de Ordem Paranormal 1.3.");
-        if(new[]{"nex","presenca","per_vontade"}.Any(key=>!definition.Fields.Any(f=>f.Key==key&&f.Type=="number")) || !definition.Fields.Any(f=>f.Key==SheetRuleActions.StateKey&&f.Type=="table"))return SheetError("O sistema do alvo precisa declarar NEX, Presença, Vontade e estado de regras para resolver a presença.");
-        var fields=JsonSerializer.Deserialize<Dictionary<string,JsonElement>>(target.FieldsJson)??[];
-        var s=new RuleState(new CharacterSheetState(target.Name,target.PortraitUrl,target.BackgroundUrl,target.Health,target.MaxHealth,target.Sanity,target.MaxSanity,target.Mana,target.MaxMana,fields),sides=>System.Security.Cryptography.RandomNumberGenerator.GetInt32(1,sides+1));
-        void MarkPresence(){Capture(npc,userId);npc.SheetJson=JsonSerializer.Serialize(sheet with{PresenceTargets=[..sheet.PresenceTargets,target.Id]});npc.Version++;npc.UpdatedAt=DateTime.UtcNow;}
-        if(sheet.Presence.ImmuneNex is {} cutoff && s.N("nex")>=cutoff)
+        var source = command.Action + (command.Option is { Length: > 0 and <= 80 } option ? $" / {option}" : "");
+        foreach (var roll in rolls) db.DiceRolls.Add(new DiceRoll
         {
-            MarkPresence();try{await db.SaveChangesAsync();}catch(DbUpdateConcurrencyException){return Results.Conflict(new{message="A ameaça mudou; presença não registrada."});}
-            return Results.Ok(new{npc=View(npc,true),message="Alvo imune pelo NEX configurado; nenhum dado rolado.",rolls=Array.Empty<RuleRoll>(),targetId=target.Id,targetVersion=target.Version,sanity=target.Sanity});
-        }
-        try
-        {
-            var check=s.Roll(D20Checks.ParanormalExpression(s,"presenca",s.ParanormalSkill("per_vontade"),key:"per_vontade"));var passed=D20Checks.Passed(s,check,sheet.Presence.Difficulty,true);
-            var damageState=ParanormalThreatSchema.ToState(sheet,npc.Health,npc.MaxHealth,sides=>System.Security.Cryptography.RandomNumberGenerator.GetInt32(1,sides+1));
-            var raw=Math.Max(0,DamageFormula.Evaluate(sheet.Presence.Damage,damageState))+(command.AdditionalCreatures>0?damageState.Pool(command.AdditionalCreatures,6):0);
-            var applied=passed?raw/2:raw;var before=s.Sanity;s.Sanity-=applied;if(s.Sanity==0 && applied>0)s.Set("enlouquecendo",1);
-            var nextFields=JsonSerializer.Serialize(s.Export().Fields);
-            RuleState.Require(nextFields.Length<=20000&&s.Export().Fields!.Count<=100,"O resultado excede o limite de campos da ficha do alvo.");
-            if(s.Sanity!=before || !JsonElement.DeepEquals(JsonSerializer.Deserialize<JsonElement>(target.FieldsJson),JsonSerializer.Deserialize<JsonElement>(nextFields))){CharacterHistory.Capture(db,target,userId);target.Sanity=s.Sanity;target.FieldsJson=nextFields;target.UpdatedAt=DateTime.UtcNow;}
-            var rolls=s.Rolls.Concat(damageState.Rolls).ToArray();SaveRolls(db,npc.CampaignId,userId,command.Visibility,rolls);
-            MarkPresence();
-            await db.SaveChangesAsync();return Results.Ok(new{npc=View(npc,true),message=$"Presença: Vontade {check}/DT {sheet.Presence.Difficulty}; dano mental {raw} → {applied}. {s.Sanity} SAN restante(s).",rolls,targetId=target.Id,targetVersion=target.Version,sanity=target.Sanity});
-        }
-        catch(ArgumentException e){return SheetError(e.Message);}
-        catch(DbUpdateConcurrencyException){return Results.Conflict(new{message="A ameaça ou o alvo mudou; presença não aplicada."});}
+            CampaignId = campaignId, UserId = userId, RequestId = Guid.NewGuid(), Expression = roll.Expression,
+            RollsJson = JsonSerializer.Serialize(roll.Rolls), KeptIndexesJson = JsonSerializer.Serialize(roll.KeptIndexes),
+            Modifier = roll.Modifier, Total = roll.Total, Visibility = command.Visibility, SubjectId = subject, SubjectName = name, Source = source
+        });
     }
 }

@@ -2,7 +2,8 @@ using Chronicles.Domain;
 
 namespace Chronicles.Application.CharacterSheets;
 
-public sealed record CharacterCreationContext(Guid? CampaignId, string Role, Guid? SystemId, SystemDefinition? System);
+public sealed record CharacterCreationContext(Guid? CampaignId, string Role, Guid? SystemId, SystemDefinition? System,
+    ParanormalCampaignRules? CampaignRules = null, int CampaignRulesRevision = 0);
 public enum CharacterWriteFailure { NotFound, Forbidden, Conflict, Invalid }
 public sealed record CharacterWriteResponse(CharacterSheetSnapshot? Character = null, CharacterWriteFailure? Failure = null,
     string? Message = null, Dictionary<string, string[]>? Errors = null);

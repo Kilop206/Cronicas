@@ -4,7 +4,9 @@ import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { catchError, finalize, map, Observable, of, shareReplay, tap, throwError, TimeoutError } from 'rxjs';
-import type { ParanormalThreatSheet, ThreatManeuverRequest, ThreatManeuverOutcome, ThreatCommand } from '../models/paranormal-threat';
+import type { ParanormalThreatSheet, ThreatCommand } from '../models/paranormal-threat';
+import type { HordeRecommendation, ParanormalCampaignRuleDocument, ParanormalCampaignRules, ThreatGuideRecommendation } from '../models/paranormal-campaign-rules';
+import type { ParanormalClock, ParanormalClockInput } from '../models/paranormal-clock';
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
@@ -76,7 +78,7 @@ export class ApiService {
   createEncounter(campaignId: string, title: string) { return this.http.post<Encounter>(`/api/campaigns/${campaignId}/encounters`, { title }, { withCredentials: true }); }
   setEncounterStatus(id: string, status: Encounter['status']) { return this.http.patch<void>(`/api/encounters/${id}/status`, { status }, { withCredentials: true }); }
   addEncounterParticipant(id: string, characterId: string | null, npcId: string | null, initiative: number) { return this.http.post<EncounterParticipant>(`/api/encounters/${id}/participants`, { characterId, npcId, initiative }, { withCredentials: true }); }
-  updateEncounterParticipant(id: string, input: Pick<EncounterParticipant, 'initiative' | 'health' | 'maxHealth' | 'conditions'>) { return this.http.patch<EncounterParticipant>(`/api/encounter-participants/${id}`, input, { withCredentials: true }); }
+  updateEncounterParticipant(id: string, input: Pick<EncounterParticipant, 'initiative' | 'health' | 'maxHealth' | 'conditions'> & { expectedRevision?: number }) { return this.http.patch<EncounterParticipant>(`/api/encounter-participants/${id}`, input, { withCredentials: true }); }
   deleteEncounterParticipant(id: string) { return this.http.delete<void>(`/api/encounter-participants/${id}`, { withCredentials: true }); }
   advanceEncounter(id: string, round: number, turn: number) { return this.http.post<Encounter>(`/api/encounters/${id}/advance`, {}, { params: { round, turn }, withCredentials: true }); }
   deleteEncounter(id: string) { return this.http.delete<void>(`/api/encounters/${id}`, { withCredentials: true }); }
@@ -114,8 +116,23 @@ export class ApiService {
   npcRevisions(id:string){return this.http.get<{version:number;savedAt:string;editedById:string;name:string}[]>(`/api/npcs/${id}/revisions`,{withCredentials:true});}
   validateNpcSheet(campaignId:string,sheet:unknown){return this.http.post<ParanormalThreatSheet>(`/api/campaigns/${campaignId}/npcs/validate-sheet`,sheet,{withCredentials:true});}
   restoreNpc(id:string,version:number,expectedVersion:number){return this.http.post<Npc>(`/api/npcs/${id}/revisions/${version}/restore`,{expectedVersion},{withCredentials:true});}
-  npcManeuver(id:string,expectedVersion:number,input:ThreatManeuverRequest){return this.http.post<{npc:Npc;targetId:string;targetKind:string;targetName:string;targetVersion:number;outcome:ThreatManeuverOutcome;rolls:{expression:string;rolls:number[];total:number}[];attackerRolls:{expression:string;rolls:number[];total:number}[];defenderRolls:{expression:string;rolls:number[];total:number}[]}>(`/api/npcs/${id}/maneuvers`,{expectedVersion,...input},{withCredentials:true});}
-  npcRule(id:string,expectedVersion:number,command:ThreatCommand){return this.http.post<{npc:Npc;message:string;rolls:{expression:string;rolls:number[];total:number}[];attacks?:{index:number;total:number;natural:number;hit:boolean|null;critical:boolean;damage:number;damageType:string;extraDamage:number;extraType:string;missChance:number;concealmentRoll:number|null}[];perception?:{missChance:number;perceivesOpponent:boolean;visualCheckAvailable:boolean;protectsUnseen:boolean;applied:string[];warning:string|null};damage?:{raw:number;afterSave:number;multiplier:number;reduction:number;applied:number;immune:boolean;sources:string[];criticalPrevented:boolean;fortificationRoll:number|null;sneakPrevented:boolean};targetId?:string;targetVersion?:number;sanity?:number}>(`/api/npcs/${id}/rules`,{expectedVersion,command},{withCredentials:true});}
+  encounterThreat(id: string) { return this.http.get<Npc>(`/api/encounter-participants/${id}/threat`, {withCredentials: true}); }
+  npcRule(id:string,expectedVersion:number,command:ThreatCommand,instance=false){return this.http.post<{npc:Npc;message:string;rolls:{expression:string;rolls:number[];total:number}[];perception?:{missChance:number;perceivesOpponent:boolean;visualCheckAvailable:boolean;protectsUnseen:boolean;applied:string[];warning:string|null};damage?:{raw:number;afterSave:number;multiplier:number;reduction:number;applied:number;immune:boolean;sources:string[];criticalPrevented:boolean;fortificationRoll:number|null;sneakPrevented:boolean}}>(instance ? `/api/encounter-participants/${id}/threat/rolls` : `/api/npcs/${id}/rules`,{expectedVersion,command},{withCredentials:true});}
+  paranormalCampaignRules(id: string) { return this.http.get<ParanormalCampaignRuleDocument>(`/api/campaigns/${id}/paranormal-rules`, {withCredentials:true}); }
+  paranormalClocks(id: string) { return this.http.get<ParanormalClock[]>(`/api/campaigns/${id}/paranormal-clocks`, {withCredentials:true}); }
+  createParanormalClock(id: string, input: ParanormalClockInput) { return this.http.post<ParanormalClock>(`/api/campaigns/${id}/paranormal-clocks`, input, {withCredentials:true}); }
+  moveParanormalClock(id: string, clock: string, expectedRevision: number, operation: string, amount: number) {
+    return this.http.patch<ParanormalClock>(`/api/campaigns/${id}/paranormal-clocks/${clock}`, {expectedRevision, operation, amount}, {withCredentials:true});
+  }
+  saveParanormalCampaignRules(id: string, expectedRevision: number, settings: ParanormalCampaignRules) {
+    return this.http.put<ParanormalCampaignRuleDocument>(`/api/campaigns/${id}/paranormal-rules`, {expectedRevision, settings}, {withCredentials:true});
+  }
+  threatGuide(id: string, vd: number, role: string, kind: string) {
+    return this.http.get<ThreatGuideRecommendation>(`/api/campaigns/${id}/paranormal-rules/threat-guide`, {params: {vd, role, kind}, withCredentials:true});
+  }
+  threatHorde(id: string, params: { individualHealth: number; individualVd: number; count: number; remainingHealth: number; additionalPresence: number }) {
+    return this.http.get<HordeRecommendation>(`/api/campaigns/${id}/paranormal-rules/threat-guide/horde`, {params, withCredentials:true});
+  }
   character(id: string) { return this.http.get<Character>(`/api/characters/${id}`, { withCredentials: true }); }
   inventory(id: string) { return this.http.get<InventoryItem[]>(`/api/characters/${id}/inventory`, { withCredentials: true }); }
   createInventoryItem(id: string, input: InventoryInput) { return this.http.post<InventoryItem>(`/api/characters/${id}/inventory`, input, { withCredentials: true }); }
@@ -127,7 +144,7 @@ export class ApiService {
   deleteAbility(id: string, abilityId: string, version: number) { return this.http.delete<void>(`/api/characters/${id}/abilities/${abilityId}`, { params: { version }, withCredentials: true }); }
   createCharacter(campaignId: string | null, data: CharacterInput, systemId?: string) { return this.http.post<Character>(campaignId ? `/api/campaigns/${campaignId}/characters` : '/api/characters', campaignId ? data : { character: data, systemId: systemId || undefined }, { withCredentials: true }); }
   characterRules(id: string) { return this.http.get<{ supported: boolean; rules?: unknown }>(`/api/characters/${id}/rules`, { withCredentials: true }); }
-  applyCharacterRule(id: string, expectedVersion: number, command: { action: string; amount: number; option: string | null; visibility: DiceRoll['visibility']; expression?: string; damage?: DamageEvent; weapon?: WeaponContext; jujutsu?:import('../contracts/api-models').FmActionContext }) { return this.http.post<{ character: Character; message: string; rolls: { expression: string; rolls: number[]; keptIndexes: number[]; modifier: number; total: number }[]; damage?: DamageResolution | null }>(`/api/characters/${id}/rules`, { expectedVersion, command }, { withCredentials: true }); }
+  applyCharacterRule(id: string, expectedVersion: number, command: { action: string; amount: number; option: string | null; visibility: DiceRoll['visibility']; expression?: string; damage?: DamageEvent; weapon?: WeaponContext; circumstance?: number; jujutsu?:import('../contracts/api-models').FmActionContext }) { return this.http.post<{ character: Character; message: string; rolls: { expression: string; rolls: number[]; keptIndexes: number[]; modifier: number; total: number }[]; damage?: DamageResolution | null }>(`/api/characters/${id}/rules`, { expectedVersion, command }, { withCredentials: true }); }
   updateCharacter(id: string, data: CharacterInput) { return this.http.put<Character>(`/api/characters/${id}`, data, { withCredentials: true }); }
   duplicateCharacter(id: string) { return this.http.post<Character>(`/api/characters/${id}/duplicate`, {}, { withCredentials: true }); }
   deleteCharacter(id: string, version: number) { return this.http.delete<void>(`/api/characters/${id}`, { params: { version }, withCredentials: true }); }
@@ -160,7 +177,7 @@ export class ApiService {
   entryLinkTargets(id: string, q: string) { return this.http.get<NarrativeReference[]>(`/api/entries/${id}/link-targets`, { params: { q }, withCredentials: true }); }
   linkEntries(id: string, target: string) { return this.http.put<void>(`/api/entries/${id}/links/${target}`, {}, { withCredentials: true }); }
   unlinkEntries(id: string, target: string) { return this.http.delete<void>(`/api/entries/${id}/links/${target}`, { withCredentials: true }); }
-  rolls(campaignId: string | null) { return this.http.get<DiceRoll[]>(campaignId ? `/api/campaigns/${campaignId}/rolls` : '/api/rolls', { withCredentials: true }); }
+  rolls(campaignId: string | null, subject?: string) { return this.http.get<DiceRoll[]>(campaignId ? `/api/campaigns/${campaignId}/rolls` : '/api/rolls', { params: subject ? {subject} : {}, withCredentials: true }); }
   roll(campaignId: string | null, expression: string, visibility: DiceRoll['visibility'], requestId: string) { return this.http.post<DiceRoll>(campaignId ? `/api/campaigns/${campaignId}/rolls` : '/api/rolls', { expression, visibility, requestId }, { withCredentials: true }); }
   percentileRoll(campaignId: string | null, target: number, bonusDice: number, visibility: DiceRoll['visibility'], requestId: string) { return this.http.post<DiceRoll>(campaignId ? `/api/campaigns/${campaignId}/percentile-rolls` : '/api/percentile-rolls', { target, bonusDice, visibility, requestId }, { withCredentials: true }); }
   private setUser(user: User | null) {

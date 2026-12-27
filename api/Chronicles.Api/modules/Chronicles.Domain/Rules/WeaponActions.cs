@@ -15,14 +15,18 @@ public static partial class WeaponActions
     {
         if (!system.Fields.Any(field => field.Key == FieldKey)) return null;
         var choices = Rows(s).Select((row, i) => new RuleChoice(i.ToString(), Text(row, "nome"))).Where(choice => choice.Label.Length > 0).ToArray();
-        return choices.Length == 0 ? null : new("attack", "Atacar e rolar dano", system.TemplateId == "call_of_cthulhu_7e" ? "Dificuldade: 1 regular, 2 difícil, 5 extrema" : "Defesa do alvo (0: só rolar)", choices);
+        if (choices.Length == 0) return null;
+        return system.TemplateId == "ordem_paranormal"
+            ? new("attack", "Rolar ataque", Options: choices, Hidden: true)
+            : new("attack", "Atacar e rolar dano", system.TemplateId == "call_of_cthulhu_7e" ? "Dificuldade: 1 regular, 2 difícil, 5 extrema" : "Defesa do alvo (0: só rolar)", choices);
     }
-    public static string Apply(SystemDefinition system, RuleState s, RuleCommand command)
+    public static string Apply(SystemDefinition system, RuleState s, RuleCommand command, ParanormalCampaignRules? campaignRules = null)
     {
-        RuleState.Require(s.Get("morto") == 0, "Personagens mortos não podem atacar.");
         var rows = Rows(s);
         RuleState.Require(int.TryParse(command.Option, out var index) && index >= 0 && index < rows.Length, "Ataque não encontrado.");
         var row = rows[index]; var name = Text(row, "nome");
+        if (system.TemplateId == "ordem_paranormal") return RollParanormal(system, s, command, row, name, campaignRules);
+        RuleState.Require(s.Get("morto") == 0, "Personagens mortos não podem atacar.");
         var ammo = Number(row, "municao", -1);
         RuleState.Require(ammo is >= -1 and <= 9999 && ammo != 0, "Munição esgotada; use −1 para ataques sem limite de munição.");
         var damageFormula = Text(row, "dano", "1"); var extra = Text(row, "dano_extra", "0");
@@ -56,7 +60,7 @@ public static partial class WeaponActions
             }
             var total = s.Roll(expression); var test = s.Rolls[^1]; var natural = test.Rolls[test.KeptIndexes[0]];
             if(dnd && Dnd2014Damage.Supports(system) && command.Expression=="hostile") Dnd2014Rage.MarkHostile(s);
-            var hit = natural == 20 || (natural != 1 || system.TemplateId == "ordem_paranormal") && (command.Amount == 0 || total >= command.Amount);
+            var hit = natural == 20 || natural != 1 && (command.Amount == 0 || total >= command.Amount);
             var margin = dnd ? 20 : Number(row, "margem", 20); var multiplier = dnd ? 2 : Number(row, "multiplicador", 2);
             RuleState.Require(margin is >= 2 and <= 20 && multiplier is >= 2 and <= 5, "Margem ou multiplicador de crítico inválidos.");
             var critical = hit && natural >= margin;
@@ -81,6 +85,24 @@ public static partial class WeaponActions
             s.Fields[FieldKey] = JsonSerializer.SerializeToElement(values);
         }
         return message;
+    }
+
+    private static string RollParanormal(SystemDefinition system, RuleState state, RuleCommand command, JsonElement row, string name, ParanormalCampaignRules? campaignRules)
+    {
+        if (command.Action == "attack")
+        {
+            var key = Text(row, "base", "per_luta");
+            var ranged = key == "per_pontaria";
+            var agilityBonus = ranged && campaignRules?.Has("estudos-atributos") == true ? state.N("agilidade") : 0;
+            var expression = D20Checks.Expression(system, state, key, attack: true, ranged: ranged,
+                additionalModifier: Number(row, "bonus") + command.Circumstance + agilityBonus);
+            return $"{name}: ataque {state.Roll(expression)}. Margem de crítico {Number(row, "margem", 20)}.";
+        }
+
+        var multiplier = command.Action == "attack-critical" ? Number(row, "multiplicador", 2) : 1;
+        RuleState.Require(multiplier is >= 1 and <= 5, "Multiplicador de crítico inválido.");
+        var damage = DamageFormula.Roll(Text(row, "dano", "1"), state, multiplier, Text(row, "dano_extra", "0"), command.Circumstance);
+        return $"{name}: {(command.Action == "attack-critical" ? "dano crítico" : "dano")} {damage}.";
     }
     private static string Cthulhu(RuleState s, JsonElement row, RuleCommand command, string name, string damage, string extra)
     {

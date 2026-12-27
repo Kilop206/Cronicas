@@ -31,6 +31,14 @@ public sealed class SaveCharacter(ICharacterWriteStore store, RpgPluginRegistry 
         var fieldErrors = CharacterSheetValidation.ValidateFields(current.System, values, current.State.Fields,
             CharacterAccessPolicy.IsMaster(current.Role), ruleValidator: current.System is null ? null : plugins.RulesFor(current.System));
         if (fieldErrors is not null) return new(Failure: CharacterWriteFailure.Invalid, Errors: fieldErrors);
+        if (current.CampaignRules is { } rules && values.TryGetValue("nex", out var nexValue) && nexValue.ValueKind == JsonValueKind.Number &&
+            nexValue.TryGetInt32(out var nex) && (current.State.Fields?.TryGetValue("nex", out var previousNex) != true || !JsonElement.DeepEquals(nexValue, previousNex)))
+        {
+            if (ParanormalProgression.ValidateNex(nex, rules, creating: false) is { } invalidNex)
+                return new(Failure: CharacterWriteFailure.Invalid, Errors: new() { ["nex"] = [invalidNex] });
+            if (rules.Has("nex-experiencia") && !CharacterAccessPolicy.IsMaster(current.Role))
+                return new(Failure: CharacterWriteFailure.Forbidden, Message: "O mestre confirma alterações de NEX nesta campanha.");
+        }
         return await store.Save(current, CharacterWriteValues.Normalize(input, values) with { Version = current.State.Version }, actorId, ct);
     }
 }

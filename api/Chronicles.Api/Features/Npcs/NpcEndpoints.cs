@@ -106,7 +106,7 @@ public static partial class NpcEndpoints
         .Where(x => x.CampaignId == campaignId && x.UserId == userId).Select(x => x.Role).SingleOrDefaultAsync();
     private static bool Master(string role) => role is "owner" or "gm" or "co-gm";
     private static IQueryable<Npc> ForView(IQueryable<Npc> query)=>query.Select(n=>new Npc{Id=n.Id,CampaignId=n.CampaignId,Name=n.Name,PortraitUrl=n.PortraitUrl,Appearance=n.Appearance,Personality=n.Personality,Motivation=n.Motivation,Relationships=n.Relationships,Location=n.Location,Secrets=n.Secrets,Status=n.Status,Visibility=n.Visibility,Health=n.Health,MaxHealth=n.MaxHealth,Version=n.Version,CreatedAt=n.CreatedAt,UpdatedAt=n.UpdatedAt,SheetJson=n.SheetJson});
-    private static object View(Npc npc, bool master)
+    internal static object View(Npc npc, bool master)
     {
         var result = new Dictionary<string, object?>
         {

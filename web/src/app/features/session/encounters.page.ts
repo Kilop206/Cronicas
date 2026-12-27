@@ -6,11 +6,13 @@ import { EMPTY, Subject, auditTime, catchError, filter, finalize, forkJoin, from
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DicePanelComponent } from '../dice/dice-panel.component';
 import { ScreenUpdates } from '../sheets/data-access/sheet-updates';
+import { ParanormalThreatSheetComponent } from '../sheets/renderers/paranormal/paranormal-threat-sheet.component';
 import { SessionNotesComponent } from './session-notes.component';
+import { ParanormalClocksComponent } from './paranormal-clocks.component';
 import { confirmDiscard } from '../../core/unsaved-changes';
 import { ApiService, Character, Encounter, EncounterParticipant, EncounterSummary, Npc, apiError } from '../../api';
 
-@Component({ standalone: true, imports: [CommonModule, FormsModule, RouterLink, DicePanelComponent, SessionNotesComponent], template: `
+@Component({ standalone: true, imports: [CommonModule, FormsModule, RouterLink, DicePanelComponent, SessionNotesComponent, ParanormalThreatSheetComponent, ParanormalClocksComponent], template: `
   <main class="page"><a [routerLink]="['/campaigns', campaignId]" class="back-link">← Voltar à campanha</a>
     <div class="page-heading"><div><h1>{{ screen ? 'Escudo do mestre' : 'Encontros' }}</h1></div></div>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div>
@@ -23,12 +25,17 @@ import { ApiService, Character, Encounter, EncounterParticipant, EncounterSummar
       <div *ngIf="master()" class="form-actions"><button *ngIf="encounter.status !== 'active'" type="button" class="button button-small" [disabled]="busy()" (click)="setStatus('active')">Iniciar encontro</button><button *ngIf="encounter.status === 'active'" type="button" class="button button-small" [disabled]="busy() || !encounter.participants.length" (click)="advance()">Próximo turno →</button><button *ngIf="encounter.status === 'active'" type="button" class="text-link" [disabled]="busy()" (click)="setStatus('completed')">Concluir</button><button type="button" class="text-link danger" [disabled]="busy()" (click)="removeEncounter()">Excluir</button></div>
       <div *ngIf="encounter.status === 'planning'" class="room-note">Preparação visível apenas aos mestres.</div>
       <div class="initiative-list"><div *ngFor="let member of encounter.participants; let index = index" class="initiative-row" [class.current]="encounter.status === 'active' && index === encounter.turnIndex"><div class="initiative-number">{{ member.initiative }}</div><div class="initiative-name"><strong>{{ member.name }}</strong><small>{{ member.health }}/{{ member.maxHealth }} PV · {{ member.conditions || 'Sem condições' }}</small></div>
-        <a *ngIf="master() && member.npcId" [routerLink]="['/campaigns', campaignId, 'npcs']" [queryParams]="{npc:member.npcId}" class="text-link">Ficha</a><button *ngIf="master() && encounter.status !== 'completed'" type="button" class="text-link" (click)="editParticipant(member)">Editar</button></div></div>
+        <a *ngIf="master() && member.npcId && !member.threatInstance" [routerLink]="['/campaigns', campaignId, 'npcs']" [queryParams]="{npc:member.npcId}" class="text-link">Ficha</a><button *ngIf="master() && member.threatInstance && encounter.status !== 'completed'" type="button" class="text-link" [disabled]="busy()" (click)="openThreat(member.id)">Ficha da instância</button><button *ngIf="master() && encounter.status !== 'completed'" type="button" class="text-link" (click)="editParticipant(member)">Editar</button></div></div>
+      <section *ngIf="master() && encounter.status !== 'completed' && threat() as instance" aria-label="Instância de ameaça">
+        <button type="button" class="text-link" [disabled]="busy()" (click)="threat.set(null)">Fechar ficha da instância</button>
+        <app-paranormal-threat-sheet [npc]="instance" [instance]="true" (working)="busy.set($event)" (applied)="threatApplied($event)" />
+      </section>
       <p *ngIf="!encounter.participants.length" class="room-note">Adicione personagens ou NPCs para formar a iniciativa.</p>
       <p *ngIf="master() && encounter.status !== 'completed'" class="room-note">Ao iniciar o encontro, nomes e recursos dos participantes, inclusive NPCs privados, ficam visíveis aos jogadores. Os segredos da ficha continuam privados.</p>
       <form *ngIf="master() && encounter.status !== 'completed'" class="encounter-add" (ngSubmit)="addParticipant()" #addForm="ngForm"><label>Participante<select name="actor" [(ngModel)]="newActor" required><option value="">Selecione</option><optgroup label="Personagens"><option *ngFor="let character of availableCharacters()" [value]="'character:' + character.id">{{ character.name }}</option></optgroup><optgroup label="NPCs"><option *ngFor="let npc of availableNpcs()" [value]="'npc:' + npc.id">{{ npc.name }}</option></optgroup></select></label><label>Buscar NPC<input name="npcSearch" [(ngModel)]="npcSearch" (ngModelChange)="searchNpcs()" maxlength="100" placeholder="Nome do NPC"></label><label>Iniciativa<input type="number" name="initiative" [(ngModel)]="newInitiative" required min="-999" max="999"></label><button class="button button-small" [disabled]="addForm.invalid || busy()">Adicionar</button></form>
       <form *ngIf="editing() as member" class="encounter-edit" (ngSubmit)="saveParticipant()" #editForm="ngForm"><div class="panel-heading"><span>PARTICIPANTE</span><h3>{{ member.name }}</h3></div><div class="resource-fields"><label>Iniciativa<input type="number" name="initiative" [(ngModel)]="member.initiative" min="-999" max="999" required></label><label>Vida<input type="number" name="health" [(ngModel)]="member.health" min="0" [max]="member.maxHealth" required></label><label>Vida máxima<input type="number" name="maxHealth" [(ngModel)]="member.maxHealth" min="1" max="9999" required></label></div><label>Condições<input name="conditions" [(ngModel)]="member.conditions" [disabled]="!!member.npcSheet" maxlength="1000" placeholder="Ex.: atordoado, envenenado"></label><p *ngIf="member.npcSheet" class="room-note">Condições mecânicas são alteradas na ficha da ameaça.</p><div class="form-actions"><button type="button" class="text-link" (click)="editing.set(null)">Cancelar</button><button type="button" class="text-link danger" (click)="removeParticipant(member)">Remover</button><button class="button button-small" [disabled]="editForm.invalid || busy()">Salvar</button></div></form>
     </section><div *ngIf="!selected()" class="narrative-placeholder"><p>Selecione um encontro para abrir a cena.</p></div></div>
+    <app-paranormal-clocks *ngIf="ready() && (screen ? master() : !master())" [campaignId]="campaignId" [master]="master()" />
     <div *ngIf="screen && master()" class="gm-session-tools">
       <section aria-label="Fichas da campanha"><h2>Fichas da campanha</h2><p *ngIf="!characters().length" class="muted">Nenhuma ficha cadastrada.</p>
         <a *ngFor="let character of characters()" class="character-list-item" [routerLink]="['/characters', character.id]"><strong>{{ character.name }}</strong><small>Vida {{ character.health }}/{{ character.maxHealth }} · Sanidade {{ character.sanity }}/{{ character.maxSanity }} · Recurso {{ character.mana }}/{{ character.maxMana }}</small></a>
@@ -46,7 +53,7 @@ export class EncountersPage implements OnInit, OnDestroy {
   private api = inject(ApiService); private destroy = inject(DestroyRef); private document = inject(DOCUMENT); private route = inject(ActivatedRoute);
   campaignId = this.route.snapshot.paramMap.get('id')!;
   screen = this.route.snapshot.data['screen'] === true;
-  ready = signal(false); encounters = signal<EncounterSummary[]>([]); selected = signal<Encounter | null>(null); characters = signal<Character[]>([]); npcs = signal<Npc[]>([]); editing = signal<EncounterParticipant | null>(null);
+  ready = signal(false); encounters = signal<EncounterSummary[]>([]); selected = signal<Encounter | null>(null); characters = signal<Character[]>([]); npcs = signal<Npc[]>([]); editing = signal<EncounterParticipant | null>(null); threat = signal<Npc | null>(null);
   master = signal(false); busy = signal(false); error = signal(''); newTitle = ''; newActor = ''; newInitiative = 0; npcSearch = '';
   readonly documentsRefresh = signal(0);
   @ViewChild(SessionNotesComponent) private notes?: SessionNotesComponent;
@@ -94,16 +101,29 @@ export class EncountersPage implements OnInit, OnDestroy {
   loadNpcs() { this.api.npcs(this.campaignId, 1, this.npcSearch).subscribe({ next: page => this.npcs.set(page.items), error: e => this.error.set(apiError(e)) }); }
   searchNpcs() { clearTimeout(this.npcTimer); this.npcTimer = setTimeout(() => this.loadNpcs(), 250); }
   load() { this.api.encounters(this.campaignId).subscribe({ next: items => { this.encounters.set(items); const active = items.find(item => item.status === 'active'); if (this.screen && active && !this.selected()) this.select(active.id); }, error: e => this.error.set(apiError(e)) }); }
-  select(id: string) { this.editing.set(null); this.api.encounter(id).subscribe({ next: value => this.selected.set(value), error: e => this.error.set(apiError(e)) }); }
+  select(id: string) { this.editing.set(null); if (id !== this.selected()?.id) this.threat.set(null); this.api.encounter(id).subscribe({ next: value => this.selected.set(value), error: e => this.error.set(apiError(e)) }); }
   statusLabel(status: Encounter['status']) { return status === 'active' ? 'Em andamento' : status === 'completed' ? 'Concluído' : 'Em preparação'; }
   availableCharacters() { return this.characters().filter(x => !x.archivedAt && !this.selected()?.participants.some(p => p.characterId === x.id)); }
-  availableNpcs() { return this.npcs().filter(x => !this.selected()?.participants.some(p => p.npcId === x.id)); }
+  availableNpcs() { return this.npcs().filter(x => x.sheet || !this.selected()?.participants.some(p => p.npcId === x.id)); }
   create() { if (this.busy()) return; this.busy.set(true); this.error.set(''); this.api.createEncounter(this.campaignId, this.newTitle).pipe(finalize(() => this.busy.set(false))).subscribe({ next: encounter => { this.newTitle = ''; this.selected.set(encounter); this.load(); }, error: e => this.error.set(apiError(e)) }); }
   setStatus(status: Encounter['status']) { const item = this.selected(); if (!item || this.busy()) return; this.busy.set(true); this.error.set(''); this.api.setEncounterStatus(item.id, status).pipe(finalize(() => this.busy.set(false))).subscribe({ next: () => { this.select(item.id); this.load(); }, error: e => this.error.set(apiError(e)) }); }
   advance() { const item = this.selected(); if (!item || this.busy()) return; this.busy.set(true); this.error.set(''); this.api.advanceEncounter(item.id, item.round, item.turnIndex).pipe(finalize(() => this.busy.set(false))).subscribe({ next: value => this.selected.set(value), error: e => this.error.set(apiError(e)) }); }
   addParticipant() { const item = this.selected(); if (!item) return; const [kind, actorId] = this.newActor.split(':'); if (!actorId || !['character', 'npc'].includes(kind)) return; this.busy.set(true); this.error.set(''); this.api.addEncounterParticipant(item.id, kind === 'character' ? actorId : null, kind === 'npc' ? actorId : null, this.newInitiative).pipe(finalize(() => this.busy.set(false))).subscribe({ next: () => { this.newActor = ''; this.newInitiative = 0; this.select(item.id); }, error: e => this.error.set(apiError(e)) }); }
-  editParticipant(member: EncounterParticipant) { this.editing.set({ ...member }); }
-  saveParticipant() { const member = this.editing(); const item = this.selected(); if (!member || !item || this.busy()) return; this.busy.set(true); this.error.set(''); this.api.updateEncounterParticipant(member.id, { initiative: member.initiative, health: member.health, maxHealth: member.maxHealth, conditions: member.conditions }).pipe(finalize(() => this.busy.set(false))).subscribe({ next: () => { this.editing.set(null); this.select(item.id); }, error: e => this.error.set(apiError(e)) }); }
+  openThreat(id: string) {
+    if (this.busy()) return;
+    this.busy.set(true); this.error.set(''); this.editing.set(null);
+    this.api.encounterThreat(id).pipe(finalize(() => this.busy.set(false))).subscribe({
+      next: npc => { if (this.selected()?.participants.some(member => member.id === id)) this.threat.set(npc); },
+      error: error => this.error.set(apiError(error))
+    });
+  }
+  threatApplied(npc: Npc) {
+    const changed = this.threat()?.version !== npc.version;
+    this.threat.set(npc);
+    if (changed && this.selected()) this.select(this.selected()!.id);
+  }
+  editParticipant(member: EncounterParticipant) { this.threat.set(null); this.editing.set({ ...member }); }
+  saveParticipant() { const member = this.editing(); const item = this.selected(); if (!member || !item || this.busy()) return; this.busy.set(true); this.error.set(''); this.api.updateEncounterParticipant(member.id, { initiative: member.initiative, health: member.health, maxHealth: member.maxHealth, conditions: member.conditions, expectedRevision: member.revision }).pipe(finalize(() => this.busy.set(false))).subscribe({ next: () => { this.editing.set(null); this.select(item.id); }, error: e => this.error.set(apiError(e)) }); }
   removeParticipant(member: EncounterParticipant) { const item = this.selected(); if (!item || this.busy() || !confirm(`Remover ${member.name} deste encontro?`)) return; this.busy.set(true); this.api.deleteEncounterParticipant(member.id).pipe(finalize(() => this.busy.set(false))).subscribe({ next: () => this.select(item.id), error: e => this.error.set(apiError(e)) }); }
   removeEncounter() { const item = this.selected(); if (!item || this.busy() || !confirm(`Excluir ${item.title}?`)) return; this.busy.set(true); this.api.deleteEncounter(item.id).pipe(finalize(() => this.busy.set(false))).subscribe({ next: () => { this.selected.set(null); this.load(); }, error: e => this.error.set(apiError(e)) }); }
 }

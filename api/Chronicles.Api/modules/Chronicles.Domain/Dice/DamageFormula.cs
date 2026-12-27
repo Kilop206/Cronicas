@@ -39,4 +39,13 @@ public static partial class DamageFormula
         }
         return result;
     }
+
+    public static int Roll(string source, RuleState state, int multiplier = 1, string extra = "0", int circumstance = 0)
+    {
+        RuleState.Require(multiplier is >= 1 and <= 5 && circumstance is >= -999 and <= 999, "Multiplicador ou modificador inválido.");
+        var terms = Parse(source, state).Select(term => (term.Sign, Count: term.Count * multiplier, term.Sides, term.Constant))
+            .Concat(Parse(extra, state)).ToArray();
+        RuleState.Require(terms.Sum(term => term.Count) <= 80, "A rolagem aceita até 80 dados.");
+        return state.RollArithmetic(terms, circumstance);
+    }
 }

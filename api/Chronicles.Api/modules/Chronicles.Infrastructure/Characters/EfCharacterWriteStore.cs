@@ -20,8 +20,13 @@ public sealed class EfCharacterWriteStore(AppDbContext db) : ICharacterWriteStor
             return system is null ? null : new(null, "owner", system.Id, SystemDefinition.Read(system.SchemaJson));
         }
         var row = await db.CampaignMemberships.AsNoTracking().Where(m => m.CampaignId == campaignId && m.UserId == actorId)
-            .Select(m => new { m.Role, m.Campaign.SystemId, Schema = m.Campaign.System == null ? null : m.Campaign.System.SchemaJson }).SingleOrDefaultAsync(ct);
-        return row is null ? null : new(campaignId, row.Role, row.SystemId, row.Schema is null ? null : SystemDefinition.Read(row.Schema));
+            .Select(m => new { m.Role, m.Campaign.SystemId, Schema = m.Campaign.System == null ? null : m.Campaign.System.SchemaJson,
+                m.Campaign.ParanormalRulesJson, m.Campaign.ParanormalRulesRevision }).SingleOrDefaultAsync(ct);
+        if (row is null) return null;
+        var definition = row.Schema is null ? null : SystemDefinition.Read(row.Schema);
+        var rules = row.ParanormalRulesJson is not null && ParanormalThreatSchema.CampaignSupports(definition)
+            ? System.Text.Json.JsonSerializer.Deserialize<ParanormalCampaignRules>(row.ParanormalRulesJson) : null;
+        return new(campaignId, row.Role, row.SystemId, definition, rules, row.ParanormalRulesRevision);
     }
 
     public async Task<CharacterWriteResponse> Create(CharacterCreationContext before, CharacterSheetState state, Guid actor, CancellationToken ct)
@@ -34,7 +39,8 @@ public sealed class EfCharacterWriteStore(AppDbContext db) : ICharacterWriteStor
             var fresh = await LoadCreationContext(before.CampaignId, actor, ct, before.SystemId);
             if (fresh is null) return new(Failure: CharacterWriteFailure.NotFound);
             if (fresh.Role == "spectator") return new(Failure: CharacterWriteFailure.Forbidden, Message: "Espectadores não podem criar personagens.");
-            if (fresh.Role != before.Role || !CharacterSheetPersistence.SameSystem(before.SystemId, before.System, fresh.SystemId, fresh.System)) return Conflict();
+            if (fresh.Role != before.Role || fresh.CampaignRulesRevision != before.CampaignRulesRevision ||
+                !CharacterSheetPersistence.SameSystem(before.SystemId, before.System, fresh.SystemId, fresh.System)) return Conflict();
             var character = new Character { CampaignId = fresh.CampaignId, OwnerId = actor, Name = state.Name };
             CharacterSheetPersistence.Apply(character, state);
             if (fresh.CampaignId is null && fresh.SystemId is { } systemId)
@@ -62,6 +68,7 @@ public sealed class EfCharacterWriteStore(AppDbContext db) : ICharacterWriteStor
             if (!CharacterAccessPolicy.CanEdit(fresh.OwnerId, actor, fresh.Role))
                 return new(Failure: CharacterWriteFailure.Forbidden, Message: "Você não pode editar este personagem.");
             if (fresh.CampaignId != before.CampaignId || fresh.State.Version != before.State.Version || fresh.Role != before.Role ||
+                fresh.CampaignRulesRevision != before.CampaignRulesRevision ||
                 !CharacterSheetPersistence.SameSystem(before.SystemId, before.System, fresh.SystemId, fresh.System)) return Conflict();
             var character = await db.Characters.SingleAsync(c => c.Id == before.Id, ct);
             // Preserve the legacy PUT contract: every accepted save creates a history revision.

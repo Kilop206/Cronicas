@@ -30,6 +30,7 @@ public sealed class EfCharacterRuleStore(AppDbContext db) : ICharacterRuleStore
             var fresh = await Load(before.Id, change.ActorId, ct);
             if (fresh is null || !CharacterAccessPolicy.CanEdit(fresh.OwnerId, change.ActorId, fresh.Role) || fresh.Role != before.Role ||
                 fresh.CampaignId != before.CampaignId || fresh.State.Version != before.State.Version || fresh.SystemId != before.SystemId ||
+                fresh.CampaignRulesRevision != before.CampaignRulesRevision ||
                 JsonSerializer.Serialize(fresh.System) != JsonSerializer.Serialize(before.System)) return null;
             var character = await db.Characters.SingleAsync(c => c.Id == before.Id, ct);
             var state = change.Result.Character;
@@ -44,7 +45,8 @@ public sealed class EfCharacterRuleStore(AppDbContext db) : ICharacterRuleStore
             foreach (var roll in change.Result.Rolls)
                 db.DiceRolls.Add(new DiceRoll { CampaignId = character.CampaignId, UserId = change.ActorId, RequestId = Guid.NewGuid(),
                     Expression = roll.Expression, RollsJson = JsonSerializer.Serialize(roll.Rolls), KeptIndexesJson = JsonSerializer.Serialize(roll.KeptIndexes),
-                    Modifier = roll.Modifier, Total = roll.Total, Visibility = character.CampaignId is null ? "private" : change.Visibility });
+                    Modifier = roll.Modifier, Total = roll.Total, Visibility = character.CampaignId is null ? "private" : change.Visibility,
+                    SubjectId = character.Id, SubjectName = character.Name, Source = change.Source });
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return CharacterSheetPersistence.Snapshot(character, fresh.Role, fresh.System, fresh.SystemId);

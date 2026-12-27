@@ -44,7 +44,7 @@ export interface WorldDetail extends World { campaigns: { campaignId: string; na
 export interface WorldArticle { id: string; worldId: string; authorId: string; title: string; body: string; category: string; visibility: 'campaign' | 'private' | 'gm'; revision: number; createdAt: string; updatedAt: string; }
 export interface WorldArticleLink { id: string; label: string; kind?: string; direction: 'incoming' | 'outgoing'; article: Pick<WorldArticle, 'id' | 'title' | 'category' | 'visibility'>; }
 export interface ChatMessage { id: string; campaignId: string; userId: string; userName: string; body: string; kind: 'chat' | 'announcement'; createdAt: string; }
-export interface EncounterParticipant { id: string; characterId: string | null; npcId: string | null; name: string; initiative: number; health: number; maxHealth: number; conditions: string; npcSheet?:boolean; }
+export interface EncounterParticipant { id: string; characterId: string | null; npcId: string | null; name: string; initiative: number; health: number; maxHealth: number; conditions: string; npcSheet?:boolean; threatInstance?: boolean; revision?: number; }
 export interface Encounter { id: string; campaignId: string; title: string; status: 'planning' | 'active' | 'completed'; round: number; turnIndex: number; createdAt: string; updatedAt: string; participants: EncounterParticipant[]; }
 export type EncounterSummary = Omit<Encounter, 'participants' | 'createdAt'>;
 export type WorldArticleInput = Pick<WorldArticle, 'title' | 'body' | 'category' | 'visibility' | 'revision'>;
@@ -74,7 +74,7 @@ export interface PublicSheet { name: string; biography: string; portraitUrl: str
 export interface NarrativeReference { id: string; kind: NarrativeKind; title: string; }
 export interface NarrativeEntry { id: string; campaignId: string; authorId: string; kind: NarrativeKind; title: string; body: string; category: string; visibility: 'campaign' | 'private' | 'gm'; eventAt: string | null; revealedAt: string | null; createdAt: string; updatedAt: string; revision: number; }
 export type NarrativeInput = Pick<NarrativeEntry, 'title' | 'body' | 'category' | 'visibility' | 'eventAt' | 'revision'>;
-export interface DiceRoll { id: string; campaignId: string | null; userId: string; userName: string; expression: string; rolls: number[]; keptIndexes: number[]; modifier: number; total: number; visibility: 'campaign' | 'private' | 'gm'; createdAt: string; }
+export interface DiceRoll { id: string; campaignId: string | null; userId: string; userName: string; expression: string; rolls: number[]; keptIndexes: number[]; modifier: number; total: number; visibility: 'campaign' | 'private' | 'gm'; createdAt: string; subjectId?: string; subjectName?: string; source?: string; }
 export interface DamagePart { type: string; amount: number; magical: boolean; silvered: boolean; adamantine: boolean; }
 export interface DamageEvent { parts: DamagePart[]; critical: boolean; attack: boolean; }
 export interface WeaponContext { reckless: boolean; outsideTurn: boolean; brutalDie: number; }

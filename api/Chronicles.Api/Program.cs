@@ -156,6 +156,8 @@ app.MapHub<SheetUpdatesHub>("/api/hubs/sheets");
 var api = app.MapGroup("/api");
 api.MapIceEndpoints();
 api.MapCampaignEndpoints();
+api.MapParanormalCampaignRules();
+api.MapParanormalClocks();
 api.MapCampaignAssociationEndpoints();
 api.MapCharacterEndpoints();
 api.MapCharacterInventoryEndpoints();

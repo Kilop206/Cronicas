@@ -14,8 +14,17 @@ public static class CharacterSheetPersistence
             .Select(x => new { x.Character,
                 SystemId = x.Character.SystemVersion == null ? x.Character.Campaign!.SystemId : x.Character.SystemVersion.RpgSystemId,
                 Schema = x.Character.SystemVersion == null ? x.Character.Campaign!.System == null ? null : x.Character.Campaign!.System.SchemaJson : x.Character.SystemVersion.DefinitionJson,
-                x.Role }).SingleOrDefaultAsync(ct);
-        return row is null ? null : Snapshot(row.Character, row.Role, row.Schema is null ? null : SystemDefinition.Read(row.Schema), row.SystemId);
+                x.Role,
+                CampaignRules = x.Character.Campaign == null ? null : x.Character.Campaign.ParanormalRulesJson,
+                RulesRevision = x.Character.Campaign == null ? 0 : x.Character.Campaign.ParanormalRulesRevision }).SingleOrDefaultAsync(ct);
+        if (row is null) return null;
+        var system = row.Schema is null ? null : SystemDefinition.Read(row.Schema);
+        return Snapshot(row.Character, row.Role, system, row.SystemId) with
+        {
+            CampaignRules = row.CampaignRules is not null && ParanormalThreatSchema.CampaignSupports(system)
+                ? JsonSerializer.Deserialize<ParanormalCampaignRules>(row.CampaignRules) : null,
+            CampaignRulesRevision = row.RulesRevision
+        };
     }
 
     public static IQueryable<Character> Readable(AppDbContext db, Guid actor) => db.Characters.Where(c =>

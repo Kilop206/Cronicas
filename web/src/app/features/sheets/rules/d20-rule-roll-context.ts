@@ -2,6 +2,9 @@ import { Injectable, OnDestroy, inject, signal } from '@angular/core';
 import { Subscription, finalize } from 'rxjs';
 import { ApiService, Character, RpgSystem, apiError } from '../../../api';
 
+type Checks = Record<string, {expression: string | null; error: string | null}>;
+type Progression = { level: number; nex: number; independentNex: boolean; extraAttributes?: object | null };
+
 @Injectable()
 export class D20RuleRollContext implements OnDestroy {
   character: () => Character | null = () => null;
@@ -12,14 +15,20 @@ export class D20RuleRollContext implements OnDestroy {
   private api = inject(ApiService);
   private request?: Subscription;
   private version = '';
-  readonly checks = signal<Record<string, {expression: string | null; error: string | null}>>({});
+  readonly checks = signal<Checks>({});
+  readonly progression = signal<Progression | null>(null);
   refresh() {
     const character = this.character();
     const version = `${character?.id}:${character?.version}:${this.system()?.id}`;
     if (this.version === version) return;
-    this.version = version; this.request?.unsubscribe(); this.checks.set({});
+    this.version = version; this.request?.unsubscribe(); this.checks.set({}); this.progression.set(null);
     if (!character || !this.supported()) return;
-    this.request = this.api.characterRules(character.id).subscribe({ next: result => this.checks.set(result.supported ? (result.rules as {checks?: Record<string, {expression: string | null; error: string | null}>}).checks || {} : {}), error: () => this.checks.set({}) });
+    this.request = this.api.characterRules(character.id).subscribe({ next: result => {
+      if (!result.supported) return;
+      const view = result.rules as { checks?: Checks; progression?: Progression };
+      this.checks.set(view.checks ?? {});
+      this.progression.set(view.progression ?? null);
+    }, error: () => { this.checks.set({}); this.progression.set(null); } });
   }
   ngOnDestroy() { this.request?.unsubscribe(); }
   supported() {

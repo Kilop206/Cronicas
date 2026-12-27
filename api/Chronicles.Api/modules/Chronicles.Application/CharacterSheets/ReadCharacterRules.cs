@@ -13,7 +13,9 @@ public sealed class ReadCharacterRules(ICharacterSheetReader store, RpgPluginReg
         var system = character.System;
         var plugin = system is null ? null : registry.Resolve(system);
         var engine = system is null || CharacterAccessPolicy.IsIndividualGrant(character.Role) ? null : registry.RulesFor(system);
-        var view = engine?.Describe(system!, character.State);
+        var view = engine is CompiledRulesPlugin && ParanormalThreatSchema.CampaignSupports(system)
+            ? SheetRuleActions.Describe(system!, character.State, character.CampaignRules)
+            : engine?.Describe(system!, character.State);
         if (system?.CustomEffects is { Length: > 0 } effects && !CharacterAccessPolicy.IsIndividualGrant(character.Role))
         {
             var allowed = effects.Where(effect => !effect.MasterOnly || CharacterAccessPolicy.IsMaster(character.Role))
@@ -25,7 +27,8 @@ public sealed class ReadCharacterRules(ICharacterSheetReader store, RpgPluginReg
                     : view with { Actions = [.. view.Actions, action] };
             }
         }
-        if (view is not null) view = view with { Actions = view.Actions.Where(a => !a.Hidden && (a.Options is null || a.Options.Length > 0)).ToArray() };
+        if (view is not null) view = view with { Actions = view.Actions.Where(a => !a.Hidden && (a.Options is null || a.Options.Length > 0) &&
+            (a.Id is not ("experience-level" or "nex-exposure") || CharacterAccessPolicy.IsMaster(character.Role))).ToArray() };
         return new(character, plugin, view);
     }
 }

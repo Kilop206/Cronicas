@@ -1,0 +1,60 @@
+namespace Chronicles.Domain;
+
+public sealed record ParanormalCampaignRules
+{
+    public int SchemaVersion { get; init; } = 1;
+    public string[] Options { get; init; } = [];
+    public int InitialLevel { get; init; } = 1;
+    public int MaximumLevel { get; init; } = 20;
+    public int InitialNex { get; init; } = 5;
+    public int MaximumNex { get; init; } = 99;
+    public int CreationNexLimit { get; init; } = 99;
+    public string InitialRank { get; init; } = "recruta";
+    public int ExtraParanormalPowers { get; init; }
+    public string[] AllowedOrigins { get; init; } = [];
+    public string[] AllowedPaths { get; init; } = [];
+    public string[] AllowedMaterials { get; init; } = ["ordem-1.3"];
+    public string[] ApprovalRequired { get; init; } = [];
+    public string CustomRules { get; init; } = "";
+
+    public static readonly string[] OptionalRules =
+    [
+        "nex-experiencia", "combate-narrativo", "municao", "inspiracao-resoluta", "rituais-desconhecidos",
+        "guia-ameacas", "estudos-todas", "estudos-atributos", "estudos-idiomas", "estudos-ferimentos",
+        "estudos-toxicologia", "estudos-implantes", "estudos-psicologia", "estudos-engenharia",
+        "estudos-robotica", "estudos-drones", "estudos-vigilancia", "estudos-invasao",
+        "estudos-investigacao", "estudos-interludio", "estudos-combate", "estudos-interacao-social",
+        "estudos-anomalias", "estudos-mutacoes", "estudos-enxertos", "estudos-parasitas",
+        "estudos-simbiose", "estudos-cerimonias", "estudos-pactos", "estudos-membrana", "estudos-relogios"
+    ];
+    private static readonly string[] Ranks = ["recruta", "operador", "agente-especial", "oficial-de-operacoes", "agente-de-elite"];
+    public static string RankName(string rank) => rank switch
+    {
+        "recruta" => "Recruta", "operador" => "Operador", "agente-especial" => "Agente especial",
+        "oficial-de-operacoes" => "Oficial de operações", "agente-de-elite" => "Agente de elite", _ => ""
+    };
+
+    public bool Has(string option) => Options.Contains(option, StringComparer.Ordinal) ||
+        option.StartsWith("estudos-", StringComparison.Ordinal) && Options.Contains("estudos-todas", StringComparer.Ordinal);
+
+    public string? Validate()
+    {
+        if (SchemaVersion != 1) return "Versão de regras da campanha indisponível.";
+        if (!Keys(Options) || Options.Any(option => !OptionalRules.Contains(option))) return "Informe regras opcionais reconhecidas e sem repetições.";
+        if (InitialLevel < 1 || MaximumLevel > 20 || InitialLevel > MaximumLevel) return "Use níveis de 1 a 20 e um intervalo válido.";
+        if (InitialNex < 0 || MaximumNex > 99 || InitialNex > CreationNexLimit || CreationNexLimit > MaximumNex)
+            return "Use NEX de 0 a 99 e mantenha o NEX inicial dentro do limite de criação.";
+        if (!Has("nex-experiencia") && new[] { InitialNex, MaximumNex, CreationNexLimit }.Any(nex => nex != 99 && nex % 5 != 0))
+            return "Para progressão pelo NEX, informe múltiplos de 5 ou 99%.";
+        if (!Ranks.Contains(InitialRank) || ExtraParanormalPowers is < 0 or > 20) return "Verifique patente e quantidade de poderes adicionais.";
+        if (!Keys(AllowedMaterials) || !Keys(AllowedOrigins) || !Keys(AllowedPaths) || !Keys(ApprovalRequired))
+            return "Use identificadores de conteúdo únicos, com até 80 caracteres.";
+        if (CustomRules is null || CustomRules.Length > 4000) return "O texto das regras personalizadas deve ter até 4.000 caracteres.";
+        return null;
+    }
+
+    private static bool Keys(string[]? values) => values is { Length: <= 100 } &&
+        values.All(value => value is { Length: > 0 and <= 80 } &&
+            value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.')) &&
+        values.Distinct(StringComparer.Ordinal).Count() == values.Length;
+}
