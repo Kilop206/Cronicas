@@ -1,0 +1,16 @@
+# Migração de dados
+
+As migrações adicionam regras versionadas às campanhas, estado de instâncias de ameaça, identificação de origem no histórico de dados e relógios narrativos.
+
+| Migração | Dado acrescentado | Comportamento de registros anteriores |
+| --- | --- | --- |
+| `20261227155500_ParanormalCampaignRules` | Configuração opcional em JSONB com revisão | Campanhas sem configuração gravada usam a progressão existente. |
+| `20261227161000_EncounterThreatInstances` | JSONB e revisão por participante | Participantes antigos conservam o vínculo com a ficha de NPC. Novas instâncias são cópias independentes. |
+| `20261227162000_DiceRollSubjects` | Identidade e origem opcionais de rolagem | Resultados e privacidade existentes permanecem no histórico. |
+| `20261227163000_ParanormalClocks` | Relógios por campanha | Campanhas anteriores passam a ter uma lista inicialmente vazia. |
+
+As revisões de NPC e os registros de manobras e presença anteriores são preservados. O novo fluxo deixa o histórico anterior disponível no contexto em que foi registrado.
+
+O [SQL idempotente de Ordem](architecture/releases/ordem-paranormal-up.sql) parte da migração `20261221203348_CommunityAndPrivacy`. A suíte de persistência gera e executa esse intervalo em PostgreSQL local. A inicialização em produção exige as migrações aplicadas antes de colocar a versão em serviço.
+
+Valide as migrações em banco descartável e em uma cópia de homologação antes de aplicar a produção. A reversão de instâncias para o índice antigo exige que o encontro possa ser representado sem duplicatas. A reversão dos novos campos de rolagem exige que os resultados existentes caibam nos limites antigos de tamanho. O PostgreSQL rejeita a reversão se essas condições não forem satisfeitas.

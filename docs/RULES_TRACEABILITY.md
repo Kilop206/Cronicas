@@ -1,0 +1,104 @@
+# Rastreabilidade de regras de Ordem Paranormal
+
+## Fontes
+
+| Chave | Material autorizado | Localização usada |
+| --- | --- | --- |
+| OP | Ordem Paranormal RPG, Livro de Regras v1.3 | `referências/ordem-paranormal-rpg-v1-3-lyfxjj.pdf`, 332 páginas PDF. A numeração impressa indicada abaixo começa dez páginas após o início do PDF. |
+| SH | Sobrevivendo ao Horror v1.3 | `referências/sobrevivendo-ao-horror-v1-3-1.pdf`, 226 páginas PDF. |
+| EO | Estudos do Outro Lado | Revisão do Google Docs modificada em 27/12/2026 às 15:35 UTC. A cópia local de 185 páginas inclui os capítulos consultados. Os títulos das seções identificam a revisão online, pois o sumário e as páginas da exportação local podem divergir. [Documento autorizado](https://docs.google.com/document/d/1qayPbnAQlhpE_qmTHqCq6KHw9Q-wJXtivVdDC_LnS0M/edit) |
+| G | Guia de Criação de Ameaças, v0.2 experimental | `referências/Guia_de_Criacao_de_Ameacas.pdf`, 12 páginas. Considerado homebrew. |
+
+O inventário abaixo registra regras verificadas e lacunas identificadas por seção. A enumeração individual dos catálogos ainda está pendente. “Parcial” significa que o código executa o comportamento descrito na linha, com o restante identificado na mesma linha.
+
+## Livro de Regras
+
+| Regra | Fonte | Estado | Implementação | Validação |
+| --- | --- | --- | --- | --- |
+| Rolagem com atributo positivo | OP pp. 14 e 39 | Executável | `D20Checks.cs` | `SheetRuleActionTests` |
+| Atributo zero conserva o menor de dois dados | OP pp. 14 e 39 | Executável | `D20Checks.cs` | `ParanormalThreatTests` |
+| Distribuição de atributos, teto inicial e troca de ponto | OP pp. 14–15 | Pendente | Campos de ficha existentes | — |
+| Treinamento +5, +10, +15 e bônus circunstanciais | OP pp. 39–41 | Parcial | `RuleState.ParanormalSkill` soma o treino e ajustes informados | `SheetRuleActionTests` |
+| Atribuição inicial e progressão de perícias | OP pp. 22–35 e 39–41 | Pendente | Catálogos e validações por classe | — |
+| PV e PE básicos das três classes | OP pp. 25, 29 e 33 | Executável | `ParanormalProgression.cs` | `ParanormalGuideProgressionTests` |
+| SAN básica das três classes | OP pp. 25, 29 e 33 | Executável | `ParanormalProgression.cs` | `ParanormalGuideProgressionTests` |
+| Limite de PE por turno e exceção de custo mínimo | OP p. 23 | Executável | `ParanormalRules.cs` | `SheetRuleActionTests` |
+| NEX padrão em passos de 5% e patamar final 99% | OP p. 23 | Executável | `ParanormalProgression.cs` | `ParanormalGuideProgressionTests` |
+| Origens, habilidades e perícias concedidas | OP pp. 16–21 | Pendente | Criação usa campos existentes | — |
+| Poderes, aumento de atributos e trilhas | OP pp. 24–35 | Pendente | Saldo e escolha estruturada por classe | — |
+| Patentes, crédito e limites de categoria | OP pp. 51–53 | Parcial | `ParanormalCampaignRules.cs` registra patente inicial | Smoke de regras |
+| Capacidade de carga e excesso | OP p. 53 | Parcial | `ParanormalRules.cs` calcula o limite básico a partir de FOR. Inventário usa coleção existente. | — |
+| Armas, proteção e equipamento geral | OP pp. 54–67 | Parcial | Armas cadastradas possuem ação de dados. Catálogo e bônus por equipamento pendentes. | Smoke de regras |
+| Defesa e deslocamento por condições | OP pp. 82–89 e 310–312 | Parcial | `D20Conditions.cs` e projeção Angular | `D20ConditionTests` |
+| Ataque, dano e crítico | OP pp. 84–86 | Executável | `WeaponActions.cs`, `ParanormalThreatRules.cs`, `DamageFormula.cs` | Smoke, `SheetRuleActionTests`, `ParanormalThreatTests` |
+| Manobras e oposição | OP pp. 85–86 e 179 | Parcial | Rolagem independente com tamanho; mesa registra a consequência. | `ParanormalThreatManeuverTests` |
+| Interlúdio, dormir e relaxar | OP pp. 92–93 | Parcial | `ParanormalRules.cs` calcula recuperação para ajuste manual | `SheetRuleActionTests` |
+| Sanidade, afinidade e poderes paranormais | OP pp. 110–116 | Parcial | Saldos e condições manuais. Aquisição, benefícios e requisitos pendentes. | Smoke de regras |
+| Ritual, Concentração e Custo Paranormal | OP pp. 117–121 | Parcial | Rolagens independentes de efeito, Vontade e Ocultismo. Escolhas, aquisição e custos específicos pendentes. | Smoke, `D20ConditionTests` |
+| Lista de rituais e versões | OP pp. 122–143 | Pendente | Catálogo da edição | — |
+| Itens amaldiçoados e componentes | OP pp. 118 e 144–151 | Pendente | Catálogo e regras de aquisição | — |
+| Personagem NEX 0, idade variada, munição, lesões, inspiração e loucura não letal | OP pp. 171–175 | Parcial | Configuração reconhece munição e inspiração; movimentação de munição pode ser registrada pelo mestre. | `ParanormalThreatTests` |
+| Presença Perturbadora, imunidades e Enigma | OP pp. 178–181 | Parcial | Dados, DT, NEX indicado e controles manuais. As defesas podem ser condicionadas ao Enigma. | Smoke, `ParanormalThreatTests` |
+| Sentidos, camuflagem, vulnerabilidade, RD e fortificação | OP pp. 178–181 e clarificações v1.3 | Executável | `ParanormalThreatPerception.cs`, `ParanormalThreatDefenses.cs` | `ParanormalThreatPerceptionTests`, `ParanormalThreatTests` |
+| Ameaças da Realidade, criaturas e perigos de referência | OP pp. 182–293 | Parcial | Ficha e biblioteca da mesa, com JSON. Bestiário da edição pendente. | Smoke de regras |
+
+## Sobrevivendo ao Horror
+
+| Regra | Fonte | Estado | Implementação | Validação |
+| --- | --- | --- | --- | --- |
+| Nível separado do NEX real | SH p. 98 | Executável | `ParanormalProgression.cs`, regras da campanha e comandos de ficha | Smoke, `ParanormalGuideProgressionTests` |
+| Exposição branda, moderada, profunda e total | SH pp. 98–99 | Executável | `ParanormalProgression.Exposure`, confirmação do mestre | `ParanormalGuideProgressionTests` |
+| Exposição ao aprender ritual e teto natural | SH p. 99 | Parcial | Exposição confirmada soma o círculo. Catálogo e aprendizado guiado pendentes. | `ParanormalGuideProgressionTests` |
+| Alterações por exposição, afinidade e Transcender | SH pp. 98–103 | Pendente | Escolhas e efeitos por patamar | — |
+| Origens, trilhas, classe Sobrevivente e poderes gerais | SH pp. 7–36 | Pendente | Catálogo executável da edição | — |
+| Equipamentos, poderes paranormais, rituais e itens amaldiçoados | SH pp. 37–61 | Pendente | Catálogo executável da edição | — |
+| Investigações, medo, perseguições, furtividade e fabricação | SH pp. 81–97 | Pendente | Registros específicos, testes estendidos e progressão | — |
+| Jogando sem Sanidade, Ferimentos Debilitantes e Jogando sem Mapa | SH pp. 104–107 | Pendente | Módulos opcionais | — |
+| Evolução por Patentes, Limites da Compreensão, Conjuração Complexa | SH pp. 108–116 | Pendente | Substituições e validações de progressão | — |
+| Conjurando Rituais Desconhecidos e Combate Narrativo | SH pp. 117–120 | Parcial | Seleção por campanha. Motor completo ainda pendente. | Smoke de regras |
+| Desastres e novas ameaças | SH pp. 117–118 e cap. 3 | Pendente | Catálogo e estado específico | — |
+
+## Estudos do Outro Lado
+
+| Regra | Seção | Estado | Implementação | Validação |
+| --- | --- | --- | --- | --- |
+| Arremesso conforme FOR | Usos Extras de Atributos | Executável | `EstudosAttributeRules.cs` | `ParanormalGuideProgressionTests` |
+| AGI em ataque à distância | Usos Extras de Atributos | Executável | `WeaponActions.cs` para ataques de personagem baseados em Pontaria | Smoke de regras |
+| Deslocamento adicional por AGI | Usos Extras de Atributos | Parcial | Valor derivado na aba Progressão. Composição com o deslocamento final pendente. | `ParanormalGuideProgressionTests` |
+| INT acrescentado à SAN básica | Usos Extras de Atributos | Executável | `ParanormalProgression.cs` e ficha | `ParanormalGuideProgressionTests` |
+| Limite de auxiliares, pessoas cobertas e rodadas de corrida | Usos Extras de Atributos | Executável | Indicadores em `EstudosAttributeRules.cs` | `ParanormalGuideProgressionTests` |
+| Dado de dano de FOR e benefícios permanentes no atributo 5 | Usos Extras de Atributos e Atingindo 5 | Pendente | Progressão por fonte e efeitos | — |
+| Relógios de 3, 4, 6, 8 ou 12 segmentos | Relógios narrativos | Executável | `ParanormalClockEndpoints.cs` e escudo do mestre | Smoke, `ParanormalGuideProgressionTests` |
+| Avanço, conclusão e regressão manual | Relógios narrativos | Executável | `ParanormalClockRules.cs` | Smoke, `ParanormalGuideProgressionTests` |
+| Relógio público, parcial e secreto | Relógios narrativos | Executável | Projeção autorizada em `ParanormalClockEndpoints.cs` | Smoke de regras |
+| Origens, poderes gerais, Combatente, Especialista e Ocultista | Criação de Personagem e Classes | Pendente | Opções e efeitos individuais | — |
+| Venenos, substâncias, reagentes, implantes, próteses e modificações | Equipamento | Pendente | Catálogos e regras de corpos/equipamentos | — |
+| Robótica, drones, vigilância, veículos, montaria e subaquático | Equipamento e Regras | Pendente | Catálogos, estado e medições | — |
+| Idiomas e Estudar Idioma | Regras e Interlúdio | Pendente | Pontos, proficiência, regras da família e estudo | — |
+| Medicina, ferimentos, toxicologia, psicologia e dependências | Regras | Pendente | Catálogos, requisitos e registro de progressão | — |
+| Engenharia, fabricação, projetos, Invasão, Investigação e Interlúdio | Regras | Pendente | Ações estendidas e seus estados | — |
+| Combate, confiança, vínculos e interação social | Regras | Pendente | Mecânicas específicas e condições | — |
+| Anomalias, mutações, enxertos, parasitas e simbiose | O Outro Lado | Pendente | Benefícios, custos, rejeição e outras progressões | — |
+| Poderes, rituais e itens amaldiçoados | O Outro Lado | Pendente | Catálogo e efeitos de ficha | — |
+| Cerimônias, pactos, Membrana e territórios | O Outro Lado | Pendente | Estado, requisitos e dependências | — |
+| Ameaças progressivas, adaptação, ecologia, investigação e consequências persistentes | O Mestre | Pendente | Ferramentas de cena específicas | — |
+
+## Guia de Criação de Ameaças
+
+| Regra | Fonte | Estado | Implementação | Validação |
+| --- | --- | --- | --- | --- |
+| Âncoras de PV, Defesa, ataque, DT e DPR de VD 0–1000 | G pp. 2–4 | Executável | `ParanormalThreatGuide.Tables.cs` | `ParanormalGuideProgressionTests` |
+| Interpolação dentro das âncoras | G p. 2 | Executável | `ParanormalThreatGuide.Recommend` | `ParanormalGuideProgressionTests` |
+| Doze funções primárias | G p. 4 | Executável | `ParanormalThreatGuide.cs` e assistente | `ParanormalGuideProgressionTests` |
+| Atributos, máximos e três resistências | G pp. 4–5 | Executável | Faixas exatas e comparação com atributos cadastrados | `ParanormalGuideProgressionTests` |
+| RD, regeneração, mobilidade e PV efetivos | G pp. 5–6 | Parcial | Faixas no assistente e cálculo de PV efetivos no domínio | `ParanormalGuideProgressionTests` |
+| Presença por VD e NEX imune | G p. 6 | Executável | Tabela e aplicação explícita pelo mestre | `ParanormalGuideProgressionTests` |
+| Turnos de chefe, pontos e reações | G p. 7 | Parcial | Referências no assistente. Contabilidade de ações pendente. | `ParanormalGuideProgressionTests` |
+| Repertório, passivas, ações, reações e fases | G p. 8 | Parcial | Faixas e alertas no assistente. Estado de fases pendente. | `ParanormalGuideProgressionTests` |
+| Probabilidade de acerto e iniciativa narrativa | G p. 8 | Parcial | Cálculos no domínio. Projeção no assistente pendente. | `ParanormalGuideProgressionTests` |
+| Custo de controle, integração e identidade | G pp. 8–9 | Pendente | Avaliação do orçamento e fichas específicas | — |
+| PV e VD coletivos, integrantes e multiplicador | G p. 10 | Parcial | Cálculos no assistente. Ficha e instância específicas de horda pendentes. | `ParanormalGuideProgressionTests` |
+| Dados mentais adicionais da horda | G p. 10 | Parcial | Cálculo no assistente. Rolagem operacional de horda pendente. | `ParanormalGuideProgressionTests` |
+| Classificação e mecânica de enfrentamento | G pp. 10–11 | Executável | Faixas no assistente | `ParanormalGuideProgressionTests` |
+| Humanos, animais e máquinas | G p. 11 | Executável | Ajustes de referência, fonte de RD e supressão da Presença no assistente | `ParanormalGuideProgressionTests` |
+| Dificuldade por nível do grupo, revisão completa e protocolo de mesa | G pp. 2 e 11–12 | Pendente | Cálculo do encontro, acompanhamento e validação em mesa | — |

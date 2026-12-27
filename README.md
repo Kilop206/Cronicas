@@ -1,5 +1,7 @@
 # Crônicas
 
+Ordem Paranormal 1.3 tem rolagens independentes de ataque, dano e ritual, regras por campanha, instâncias de ameaça com estado próprio, referência de VD de 0 a 1000 e relógios narrativos. Consulte a [matriz de cobertura](docs/RULES_TRACEABILITY.md), o [motor de regras](docs/RULES_ENGINE.md) e a [validação](docs/TESTING.md) para conferir a implementação atual e as lacunas dos materiais.
+
 Consulte a [revisão técnica do produto](docs/revisao-do-produto.md) para os fluxos de fichas pessoais, registros de campanha, escudo do mestre e instruções da migration `PersonalWorkspace`.
 
 Feiticeiros & Maldições 2.5.2 agora tem um modelo, ficha e motor próprios. Consulte [a cobertura e as pendências](docs/feiticeiros-maldicoes.md): criação guiada, testes, recursos, combate, alma, rituais, domínios e algumas aptidões possuem ações automáticas; o catálogo completo de efeitos individuais e o executor do Grimório ainda não estão concluídos.

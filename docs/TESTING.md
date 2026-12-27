@@ -1,0 +1,25 @@
+# Validação
+
+Use .NET SDK 10, Node compatível com Angular 21 e PostgreSQL local descartável. Os comandos abaixo partem da raiz.
+
+```powershell
+dotnet build api/Chronicles.Api/Chronicles.Api.csproj
+dotnet run --project tests/Chronicles.Rules.Tests
+dotnet run --project tests/Chronicles.Architecture.Tests
+npm --prefix web run lint
+npm --prefix web run build
+npm run test:plugins
+npm run test:architecture
+```
+
+Para persistência, configure `ARCHITECTURE_TEST_DB` com uma conexão administrativa de loopback apontando para `postgres`. A suíte cria um banco próprio. Para escrever os scripts SQL gerados fora de `docs/architecture/releases`, defina `ARCHITECTURE_SQL_OUTPUT`.
+
+```powershell
+dotnet run --project tests/Chronicles.Persistence.Tests
+$env:SMOKE_BASE_URL = 'http://127.0.0.1:5660'
+node scripts/paranormal-rules-smoke.mjs
+```
+
+O smoke usa uma API em execução no endereço informado e cria contas, sistemas e campanhas locais. Ele verifica permissões, revisões obsoletas, limite de criação, NEX e nível separados, referências de VD, históricos de dados, rolagens sem efeitos sobre fichas, isolamento das instâncias e visibilidade de relógios. Os testes determinísticos incluem as 1.001 entradas de VD possíveis, exemplos das tabelas do Guia e danos com modificadores e críticos.
+
+O fluxo de CI e os testes de navegador existentes estão em [Desenvolvimento e testes](development/TESTING.md).

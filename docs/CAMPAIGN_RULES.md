@@ -1,0 +1,7 @@
+# Regras por campanha
+
+Em **Sistema de fichas**, associe Ordem Paranormal 1.3 e abra a configuração de regras. Mestres habilitam opções e salvam a revisão da campanha. Jogadores consultam a configuração publicada. Em caso de edição concorrente, a API devolve conflito e conserva a configuração mais recente.
+
+A configuração registra nível e NEX iniciais e máximos, limite de NEX na criação, patente, poderes adicionais, materiais, origens, trilhas, aprovações e regras personalizadas. As opções independentes são gravadas mesmo quando ainda aguardam implementação. O comportamento executável por opção está na [matriz](RULES_TRACEABILITY.md).
+
+Para representar Alpha & Ômega, selecione **NEX e Experiência**, nível inicial 14, limite de criação em 65%, Oficial de operações, dois poderes paranormais adicionais e todos os módulos de Estudos. Em conteúdo sujeito a aprovação, use o identificador `arquivos-secretos`. Ative o Guia para disponibilizar o assistente de ameaças. A configuração armazena essas escolhas. A concessão dos poderes e a aprovação de Arquivos Secretos ainda precisam de ações e validações próprias.

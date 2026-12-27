@@ -1,0 +1,11 @@
+# Ameaças de Ordem Paranormal
+
+Use **NPCs e ameaças** em uma campanha de Ordem Paranormal 1.3. O mestre pode criar uma ficha, salvar alterações, duplicá-la, importar e exportar o JSON do Crônicas e reaproveitar modelos do sistema. Os dados históricos permanecem disponíveis em **Histórico da ficha**.
+
+Ative o Guia na configuração da campanha. Em **Editar NPC**, informe um VD inteiro entre 0 e 1000 e selecione a função primária e a referência de tipo. O assistente mostra PV, Defesa, ataque, DT, dano esperado por rodada, faixa de atributos, resistências, mobilidade, regeneração opcional, Presença, ações de chefe e repertório. As sugestões de VD, PV máximos, Defesa e Presença podem ser aplicadas por ações explícitas. Para PV, a ação conserva a quantidade faltante quando possível.
+
+O Guia v0.2 orienta a interpolação entre âncoras. O motor interpola linearmente as estatísticas fundamentais, arredonda ao inteiro mais próximo com empate para cima e usa os próprios intervalos impressos nas demais tabelas. Aplica ajustes percentuais da função e do tipo a PV e DPR antes de arredondar. O editor aponta divergências de atributos e repertório. A referência de Máquina é uma opção do Guia. O modelo persistido de ameaça ainda distingue criaturas paranormais, humanos e animais.
+
+A mesma ficha de ameaça pode originar várias instâncias em um encontro. Cada nova instância começa com PV e PE máximos, usos disponíveis e condições da cena limpas. O mestre abre **Ficha da instância** na iniciativa para rolar e ajustar seu estado. Fichas de referência podem ser editadas posteriormente sem trocar as estatísticas já copiadas para instâncias.
+
+Em **Horda e Presença coletiva**, informe os valores individuais, o tamanho inicial, os PV restantes e as criaturas adicionais. A consulta devolve VD, PV coletivos, integrantes ativos, multiplicador de dano e dados mentais adicionais. A horda ainda precisa ser cadastrada manualmente para participar de um encontro. Fases, orçamento completo de ações, calibração do encontro e biblioteca de referência continuam pendentes. Veja a [matriz](RULES_TRACEABILITY.md).

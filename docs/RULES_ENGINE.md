@@ -1,4 +1,18 @@
-# Ações de regras por edição
+# Motor de regras
+
+## Ordem Paranormal 1.3
+
+As regras de Ordem passam pelo registro de plugins existente e pelo domínio em `Rules/Paranormal`. O módulo recebe a definição versionada da ficha e, nas campanhas configuradas, a revisão das regras da campanha. O domínio calcula referências a partir dos campos da ficha e devolve o estado proposto. O caso de uso valida permissões e o repositório verifica a mesma revisão antes de gravar.
+
+`ParanormalCampaignRules` contém as escolhas opcionais. `ParanormalProgression` resolve nível e NEX. `ParanormalThreatGuide` usa tabelas do Guia para consultas. `DamageFormula` e `DiceExpression` validam operações e referências numéricas permitidas com limites de dados. `ParanormalClockRules` controla mudanças solicitadas pelo mestre.
+
+O fluxo de rolagem de Ordem persiste apenas os dados e a identificação da origem. Comandos distintos registram os ajustes manuais de PV, PE, SAN, munição e condições. Uma instância de ameaça tem a própria revisão. Os modelos anteriores e outros plugins continuam com seus contratos de armazenamento.
+
+A [matriz](RULES_TRACEABILITY.md) define a cobertura atual. Consulte também [criação](CHARACTER_CREATION.md), [progressão](CHARACTER_PROGRESSION.md), [ameaças](THREAT_CREATION.md), [rolagens](DICE_ROLLING.md) e [regras por campanha](CAMPAIGN_RULES.md).
+
+## Histórico anterior das implementações
+
+As seções datadas abaixo documentam o comportamento à época. Para Ordem Paranormal, a seção atual acima e a matriz prevalecem sobre as descrições de automação de combate do histórico.
 
 Atualização de 04/11/2026: fichas próprias de inimigos de Ordem 1.3 estão documentadas em [paranormal-threats.md](paranormal-threats.md). O módulo acrescenta criação/edição, ataques múltiplos, habilidades, defesas por fonte, condições, Enigma, Cura Acelerada, Presença sobre SAN real, histórico, modelos e integração com encontros. Ameaças não recebem a estrutura nem as reações defensivas dos agentes. A cobertura e os limites dessa implementação são independentes dos templates de personagem abaixo.
 
