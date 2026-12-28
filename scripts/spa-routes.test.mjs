@@ -42,3 +42,12 @@ test('the public home stays indexable and asset and API requests continue normal
     assert.deepEqual(ctx.requestedAssets, []);
   }
 });
+
+test('unknown Cloudflare routes serve the SPA with HTTP 404 and exclude indexing', async () => {
+  const ctx = context('/pagina-inexistente');
+  const response = await onRequest(ctx);
+  assert.equal(response.status, 404);
+  assert.deepEqual(ctx.requestedAssets, ['/']);
+  assert.match(response.headers.get('x-robots-tag'), /noindex/);
+  assert.match(await response.text(), /<title>Página não encontrada/);
+});

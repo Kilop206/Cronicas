@@ -133,8 +133,7 @@ try {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `Overflow em ${path} a ${viewport.width}px`);
     }
   }
-  const missing = await page.goto(new URL('/pagina-inexistente', base).href);
-  assert.equal(missing.status(), 404);
+  await page.goto(new URL('/pagina-inexistente', base).href);
   await page.getByRole('heading', { name: 'Página não encontrada', exact: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log('Cadastro, fichas pessoais livres e de sistema, atalho de criação, autosave, JSON, publicação e escudo validados com API real.');
