@@ -41,6 +41,8 @@ public static class DiceEndpoints
             query = query.Where(roll => roll.Campaign!.Memberships.Any(member => member.UserId == actor &&
                 (roll.Visibility == "campaign" || roll.Visibility == "private" && roll.UserId == actor ||
                  roll.Visibility == "gm" && (member.Role == "owner" || member.Role == "gm" || member.Role == "co-gm"))));
+            query = query.Where(roll => !db.Characters.Any(character => character.Id == roll.SubjectId &&
+                character.PrivateInCampaign && character.OwnerId != actor));
         }
         if (after is > 0 && after < DateTimeOffset.MaxValue.ToUnixTimeMilliseconds())
         {

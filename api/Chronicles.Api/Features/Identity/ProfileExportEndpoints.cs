@@ -25,11 +25,11 @@ public static class ProfileExportEndpoints
             var characters = await db.Characters.AsNoTracking().Where(x => x.OwnerId == userId)
                 .Select(x => new { x.Id, x.CampaignId, x.Name, x.PortraitUrl, x.BackgroundUrl, x.Health, x.MaxHealth,
                     x.Sanity, x.MaxSanity, x.Mana, x.MaxMana, x.FieldsJson, x.Version, x.UpdatedAt, x.SystemVersionId,
-                    x.ArchivedAt, x.Published, x.PublicBiography }).ToListAsync();
+                    x.ArchivedAt, x.Published, x.PrivateInCampaign, x.PublicBiography }).ToListAsync();
             var npcs = await db.Npcs.AsNoTracking().Where(x => x.Campaign.OwnerId == userId)
                 .Select(x => new { x.Id, x.CampaignId, x.Name, x.PortraitUrl, x.Appearance, x.Personality, x.Motivation,
                     x.Relationships, x.Location, x.Secrets, x.Status, x.Visibility, x.Health, x.MaxHealth,
-                      x.Version, x.SheetJson, x.HistoryJson, x.CreatedAt, x.UpdatedAt }).ToListAsync();
+                      x.Version, x.SheetJson, x.HistoryJson, x.TemplateId, x.TemplateSystemId, x.CreatedAt, x.UpdatedAt }).ToListAsync();
             var characterIds = characters.Select(x => x.Id).ToArray();
             var versionIds = characters.Where(x => x.SystemVersionId != null).Select(x => x.SystemVersionId!.Value).Distinct().ToArray();
             var systemVersions = await db.RpgSystemVersions.AsNoTracking().Where(v => versionIds.Contains(v.Id))

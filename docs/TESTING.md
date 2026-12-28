@@ -25,3 +25,7 @@ O smoke usa uma API em execução no endereço informado e cria contas, sistemas
 Para verificar a interface, instale o Chromium do Playwright em `web`, inicie o preview com `QUALITY_API_URL` apontando para a API de teste e defina `ORDEM_SMOKE_WEB_URL` com a origem do preview ao executar o mesmo smoke. `ORDEM_CHROMIUM` aceita o caminho de um Chromium instalado. O navegador testa ataque sem campo de alvo, acesso à ficha da instância e exibição de relógios.
 
 O fluxo de CI e os testes de navegador existentes estão em [Desenvolvimento e testes](development/TESTING.md).
+
+Com `SMOKE_BASE_URL` configurado, execute `node scripts/system-sheet-updates-smoke.mjs` para validar a atualização e restauração de fichas de personagens e NPCs. O teste cobre renomeações, fórmulas, dados personalizados, conflitos de revisão e a independência das instâncias em encontros.
+
+Execute `node scripts/paranormal-progression-smoke.mjs` para validar atributos, marcos, exposição repetida, idiomas e o orçamento do Guia contra a API. Configure `ORDEM_SMOKE_WEB_URL` para exercitar também os controles da ficha no Chromium.

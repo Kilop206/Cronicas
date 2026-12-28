@@ -24,6 +24,7 @@ public sealed class Character
     public int Version { get; set; } = 1;
     public DateTime? ArchivedAt { get; set; }
     public bool Published { get; set; }
+    public bool PrivateInCampaign { get; set; }
     public string PublicBiography { get; set; } = "";
     public Guid? TransferRecipientId { get; set; }
     public List<CharacterGrant> Grants { get; set; } = [];

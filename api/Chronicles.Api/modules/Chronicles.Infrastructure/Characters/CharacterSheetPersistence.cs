@@ -28,7 +28,15 @@ public static class CharacterSheetPersistence
     }
 
     public static IQueryable<Character> Readable(AppDbContext db, Guid actor) => db.Characters.Where(c =>
-        c.CampaignId == null ? c.OwnerId == actor || c.Grants.Any(grant => grant.UserId == actor) : c.Campaign!.Memberships.Any(m => m.UserId == actor));
+        c.CampaignId == null
+            ? c.OwnerId == actor || c.Grants.Any(grant => grant.UserId == actor)
+            : (!c.PrivateInCampaign || c.OwnerId == actor) && c.Campaign!.Memberships.Any(m => m.UserId == actor));
+
+    public static IQueryable<Character> PublicSheets(AppDbContext db) =>
+        db.Characters.Where(c => c.Published && !c.PrivateInCampaign && c.ArchivedAt == null && c.Owner.ClosedAt == null);
+
+    public static string Visibility(Character character) =>
+        CharacterAccessPolicy.Visibility(character.Published, character.CampaignId is not null, character.PrivateInCampaign);
 
     public sealed class AccessRow
     {
@@ -61,7 +69,7 @@ public static class CharacterSheetPersistence
         firstId == secondId && JsonSerializer.Serialize(first) == JsonSerializer.Serialize(second);
 
     internal static CharacterSheetSnapshot Snapshot(Character c, string role, SystemDefinition? system, Guid? systemId) =>
-        new(c.Id, c.CampaignId, c.OwnerId, role, State(c), system, c.UpdatedAt, systemId, c.SystemVersionId, c.ArchivedAt);
+        new(c.Id, c.CampaignId, c.OwnerId, role, State(c), system, c.UpdatedAt, systemId, c.SystemVersionId, c.ArchivedAt, Visibility: Visibility(c));
 
     internal static CharacterSheetState State(Character c) => new(c.Name, c.PortraitUrl, c.BackgroundUrl, c.Health, c.MaxHealth,
         c.Sanity, c.MaxSanity, c.Mana, c.MaxMana, JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(c.FieldsJson), c.Version);

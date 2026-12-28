@@ -8,6 +8,7 @@ namespace Chronicles.Api;
 internal static class ParanormalCampaignRuleEndpoints
 {
     private sealed record RuleInput(int ExpectedRevision, ParanormalCampaignRules? Settings);
+    private sealed record EncounterInput(int[]? Levels, string? Difficulty, decimal CapacityFactor = 1m, decimal? InsuperableFactor = null);
 
     internal static void MapParanormalCampaignRules(this RouteGroupBuilder api)
     {
@@ -61,6 +62,26 @@ internal static class ParanormalCampaignRuleEndpoints
                 var horde = ParanormalThreatGuide.Horde(individualHealth, individualVd, count, remainingHealth);
                 var presenceDice = ParanormalThreatGuide.AdditionalPresenceDice(additionalPresence);
                 return Results.Ok(new { horde.Health, horde.Vd, horde.Active, horde.DamageMultiplier, presenceDice });
+            }
+            catch (ArgumentException error) { return Invalid(error.Message); }
+        });
+
+        group.MapPost("/threat-guide/encounter", async Task<IResult> (Guid id, EncounterInput input, HttpContext http, AppDbContext db) =>
+        {
+            if (Actor(http) is not { } actor) return Results.Unauthorized();
+            if (await GuideAccessError(db, id, actor, http.RequestAborted) is { } denied) return denied;
+            try { return Results.Ok(ParanormalThreatGuide.Encounter(input.Levels, input.Difficulty, input.CapacityFactor, input.InsuperableFactor)); }
+            catch (ArgumentException error) { return Invalid(error.Message); }
+        });
+
+        group.MapGet("/threat-guide/accuracy", async Task<IResult> (Guid id, int dice, int bonus, int defense, HttpContext http, AppDbContext db) =>
+        {
+            if (Actor(http) is not { } actor) return Results.Unauthorized();
+            if (await GuideAccessError(db, id, actor, http.RequestAborted) is { } denied) return denied;
+            try
+            {
+                var hitProbability = ParanormalThreatGuide.HitProbability(dice, bonus, defense);
+                return Results.Ok(new { hitProbability, narrativeInitiative = ParanormalThreatGuide.NarrativeInitiative(dice, bonus) });
             }
             catch (ArgumentException error) { return Invalid(error.Message); }
         });

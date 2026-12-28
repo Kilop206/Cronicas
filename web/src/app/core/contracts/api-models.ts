@@ -8,7 +8,8 @@ export interface FavoriteCharacter { characterId: string; name: string; portrait
 export interface Page<T> { items: T[]; total: number; page: number; }
 export type SheetCellValue = string | number | boolean;
 export type SheetFieldValue = SheetCellValue | string[] | Record<string, SheetCellValue>[];
-export interface Character { id: string; campaignId: string | null; ownerId: string; canEdit: boolean; name: string; portraitUrl: string | null; backgroundUrl: string | null; health: number; maxHealth: number; sanity: number; maxSanity: number; mana: number; maxMana: number; fields: Record<string, SheetFieldValue>; version: number; updatedAt: string; systemVersionId?: string | null; archivedAt?: string | null; canManage?: boolean; }
+export type SheetVisibility = 'private' | 'campaign' | 'public';
+export interface Character { id: string; campaignId: string | null; ownerId: string; canEdit: boolean; name: string; portraitUrl: string | null; backgroundUrl: string | null; health: number; maxHealth: number; sanity: number; maxSanity: number; mana: number; maxMana: number; fields: Record<string, SheetFieldValue>; version: number; updatedAt: string; systemVersionId?: string | null; systemRevision?: number | null; archivedAt?: string | null; canManage?: boolean; visibility?: SheetVisibility; }
 export type CharacterInput = Pick<Character, 'name' | 'portraitUrl' | 'backgroundUrl' | 'health' | 'maxHealth' | 'sanity' | 'maxSanity' | 'mana' | 'maxMana' | 'fields' | 'version'>;
 export interface OverlayResource { label: string; current: number; max: number; }
 export interface OverlayIndicator { label: string; value: string; }
@@ -19,8 +20,8 @@ export interface SystemMigrationTarget { versionId: string | null; name: string;
 export interface SystemMigrationInput { expectedVersion: number; sourceVersionId: string; targetVersionId: string | null; targetRevision: number; targetHash: string; mappings: Record<string, string>; values: Record<string, SheetFieldValue>; }
 export interface SystemMigrationOptions { targets: SystemMigrationTarget[]; history: { characterRevision: number; editedBy: string; receipt: { sourceVersionId: string; targetVersionId: string; previewHash: string; mappings: Record<string, string>; adjustedKeys: string[]; appliedAt: string } }[]; }
 export interface SystemMigrationPreview { target: SystemMigrationTarget; previewHash: string | null; canApply: boolean; plan: { fields: Record<string, SheetFieldValue>; changes: { key: string; kind: string; before: SystemField | null; after: SystemField | null; previousValue: SheetFieldValue | null; nextValue: SheetFieldValue | null }[]; preservedKeys: string[]; errors: Record<string, string[]> }; }
-export interface Npc { id: string; campaignId: string; name: string; portraitUrl: string | null; appearance: string; personality: string; motivation: string; relationships: string; location: string; secrets?: string; status: 'active' | 'missing' | 'deceased' | 'unknown'; visibility: 'gm' | 'campaign'; health: number; maxHealth: number; version: number; createdAt: string; updatedAt: string; sheet?:import('../models/paranormal-threat').ParanormalThreatSheet|null; }
-export type NpcInput = Omit<Npc, 'id' | 'campaignId' | 'createdAt' | 'updatedAt' | 'secrets'> & { secrets: string };
+export interface Npc { id: string; campaignId: string; name: string; portraitUrl: string | null; appearance: string; personality: string; motivation: string; relationships: string; location: string; secrets?: string; status: 'active' | 'missing' | 'deceased' | 'unknown'; visibility: 'gm' | 'campaign'; health: number; maxHealth: number; version: number; createdAt: string; updatedAt: string; sheet?:import('../models/paranormal-threat').ParanormalThreatSheet|null; templateId?: string | null; templateSystemId?: string | null; }
+export type NpcInput = Omit<Npc, 'id' | 'campaignId' | 'createdAt' | 'updatedAt' | 'secrets'> & { secrets: string; templateRevision?: number };
 export interface InventoryItem { id: string; characterId: string; name: string; category: 'item' | 'equipment' | 'weapon' | 'consumable' | 'other'; quantity: number; weight: number; notes: string; version: number; createdAt: string; updatedAt: string; }
 export type InventoryInput = Pick<InventoryItem, 'name' | 'category' | 'quantity' | 'weight' | 'notes' | 'version'>;
 export interface CharacterAbility { id: string; characterId: string; name: string; description: string; cost: string; effect: string; duration: string; limitations: string; recharge: string; rollExpression: string | null; version: number; createdAt: string; updatedAt: string; }
@@ -53,6 +54,7 @@ export interface CampaignInvite { id: string; role: string; createdAt: string; e
 export type NarrativeKind = 'sessions' | 'documents' | 'wiki' | 'journal' | 'timeline' | 'quests';
 export interface SheetManagement {
   version: number; archivedAt: string | null; personal: boolean; published: boolean; biography: string; transferPending: boolean;
+  visibility?: SheetVisibility; canChangeVisibility?: boolean;
   grants: { userId: string; displayName: string; role: 'reader' | 'editor' }[];
 }
 export interface SheetManagementInput {

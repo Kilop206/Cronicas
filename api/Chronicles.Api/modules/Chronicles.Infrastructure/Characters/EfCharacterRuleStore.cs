@@ -45,7 +45,7 @@ public sealed class EfCharacterRuleStore(AppDbContext db) : ICharacterRuleStore
             foreach (var roll in change.Result.Rolls)
                 db.DiceRolls.Add(new DiceRoll { CampaignId = character.CampaignId, UserId = change.ActorId, RequestId = Guid.NewGuid(),
                     Expression = roll.Expression, RollsJson = JsonSerializer.Serialize(roll.Rolls), KeptIndexesJson = JsonSerializer.Serialize(roll.KeptIndexes),
-                    Modifier = roll.Modifier, Total = roll.Total, Visibility = character.CampaignId is null ? "private" : change.Visibility,
+                    Modifier = roll.Modifier, Total = roll.Total, Visibility = character.CampaignId is null || character.PrivateInCampaign ? "private" : change.Visibility,
                     SubjectId = character.Id, SubjectName = character.Name, Source = change.Source });
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);

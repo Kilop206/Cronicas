@@ -8,6 +8,7 @@ import {ParanormalThreatEditorComponent} from '../sheets/renderers/paranormal/pa
 import {ParanormalThreatSheetComponent} from '../sheets/renderers/paranormal/paranormal-threat-sheet.component';
 import {blankThreatSheet,freshThreat,resolveThreatRenderer,threatId} from '../sheets/renderers/paranormal/paranormal-threat';
 import { ParanormalThreatGuideComponent } from './paranormal-threat-guide.component';
+import { ScreenUpdates } from '../sheets/data-access/sheet-updates';
 
 const blankNpc = (): NpcInput => ({
   name: '', portraitUrl: null, appearance: '', personality: '', motivation: '', relationships: '',
@@ -34,7 +35,7 @@ const blankNpc = (): NpcInput => ({
       <div *ngIf="master()" class="npc-secret"><span class="overline">SOMENTE MESTRES</span><p>{{ npc.secrets || 'Nenhum segredo registrado.' }}</p></div></details>
     </section>
     <form *ngIf="editing()" class="editor-panel narrative-detail" [class.enemy-detail]="!!draft.sheet" [attr.inert]="busy()&&!autoSaving?'':null" (input)="scheduleSave()" (change)="scheduleSave()" (ngSubmit)="save()" #form="ngForm"><div class="panel-heading"><span>SOMENTE MESTRES</span><h2>{{ editingId ? 'Editar NPC' : draft.sheet?'Novo inimigo':'Novo NPC' }}</h2><span role="status" *ngIf="draft.sheet">{{saveLabel()}}</span></div>
-      <label *ngIf="!editingId && npcTemplates().length">Modelo do sistema<select name="npcTemplate" [ngModel]="selectedTemplate" (ngModelChange)="applyNpcTemplate($event)"><option value="">Ficha em branco</option><option *ngFor="let template of npcTemplates()" [value]="template.id">{{ template.name }}</option></select></label>
+      <label *ngIf="npcTemplates().length || draft.templateId">Modelo do sistema<select name="npcTemplate" [ngModel]="selectedTemplate" (ngModelChange)="applyNpcTemplate($event)"><option value="">{{ editingId ? 'Sem vínculo' : 'Ficha em branco' }}</option><option *ngIf="selectedTemplate === previousSystemTemplate" [value]="previousSystemTemplate">Modelo do sistema de origem</option><option *ngFor="let template of npcTemplates()" [value]="template.id">{{ template.name }}</option></select><small *ngIf="editingId">O vínculo aplica as próximas atualizações do modelo aos campos que seguem seus valores padrão.</small></label>
       <label>Nome<input name="name" [(ngModel)]="draft.name" required minlength="2" maxlength="120"></label>
       <label>URL HTTPS do retrato<input name="portraitUrl" [(ngModel)]="draft.portraitUrl" type="url" maxlength="2048" placeholder="https://..."></label>
       <details class="npc-narrative" [open]="!draft.sheet"><summary>História e detalhes narrativos</summary><label>Aparência<textarea name="appearance" [(ngModel)]="draft.appearance" rows="3" maxlength="2000"></textarea></label>
@@ -68,17 +69,24 @@ export class NpcsPage implements OnInit, OnDestroy {
   campaignId = this.route.snapshot.paramMap.get('id')!;
   page = signal<Page<Npc> | null>(null); selected = signal<Npc | null>(null); master = signal(false);
   npcTemplates = signal<NpcTemplate[]>([]); selectedTemplate = '';
+  readonly previousSystemTemplate = '@origin';
   guideEnabled = signal(false);
   loading = signal(true); busy = signal(false); editing = signal(false); error = signal('');
   pageNumber = 1; search = ''; draft = blankNpc(); editingId: string | null = null;
   private searchTimer?: ReturnType<typeof setTimeout>;
+  private refreshTimer?: ReturnType<typeof setTimeout>;
+  private updates?: ScreenUpdates;
   private saveTimer?:ReturnType<typeof setTimeout>;
   @ViewChild('form')form?:NgForm;
   system=signal<RpgSystem|null>(null);listOpen=false;saveState=signal<'idle'|'pending'|'saving'|'saved'|'error'|'conflict'>('idle');
   autoSaving=false;private editSequence=0;private lastScheduledFingerprint='';
   private fingerprint(){return JSON.stringify({...this.draft,version:0});}
   ngOnInit() {
-    this.api.campaign(this.campaignId).subscribe({ next: campaign => { const master = ['owner', 'gm', 'co-gm'].includes(campaign.role); this.master.set(master); if (master && campaign.systemId) this.api.system(campaign.systemId).subscribe({ next: system => {
+    this.api.campaign(this.campaignId).subscribe({ next: campaign => {
+      const master = ['owner', 'gm', 'co-gm'].includes(campaign.role);
+      this.master.set(master);
+      if (master) this.watchNpcs();
+      if (master && campaign.systemId) this.api.system(campaign.systemId).subscribe({ next: system => {
       this.system.set(system);this.npcTemplates.set(system.npcTemplates || []);
       if (this.supportsThreats()) this.api.paranormalCampaignRules(this.campaignId).subscribe({
         next: doc => this.guideEnabled.set(doc.settings.options.includes('guia-ameacas')),
@@ -89,7 +97,31 @@ export class NpcsPage implements OnInit, OnDestroy {
     const npcId = this.route.snapshot.queryParamMap.get('npc');
     if (npcId) this.select(npcId);
   }
-  ngOnDestroy() { clearTimeout(this.searchTimer);clearTimeout(this.saveTimer); }
+  ngOnDestroy() { clearTimeout(this.searchTimer); clearTimeout(this.saveTimer); clearTimeout(this.refreshTimer); this.updates?.stop(); }
+  private watchNpcs() {
+    this.updates = new ScreenUpdates();
+    void this.updates.start(this.campaignId, type => {
+      if (type && type !== 'NpcChanged') return;
+      clearTimeout(this.refreshTimer);
+      this.refreshTimer = setTimeout(() => {
+        this.load();
+        const selected = this.selected();
+        if (selected && !this.editing() && !this.busy()) {
+          this.api.npc(selected.id).subscribe({ next: npc => {
+            if (this.selected()?.id === npc.id && !this.editing() && !this.busy() && npc.version >= this.selected()!.version)
+              this.selected.set(npc);
+          }, error: error => {
+            if (error.status === 404 && this.selected()?.id === selected.id && !this.editing()) this.selected.set(null);
+          } });
+        }
+        const system = this.system();
+        if (system && !this.editing()) this.api.system(system.id).subscribe({ next: updated => {
+          this.system.set(updated);
+          this.npcTemplates.set(updated.npcTemplates);
+        }, error: error => this.error.set(apiError(error)) });
+      }, 150);
+    }, () => {}, () => { this.master.set(false); this.editing.set(false); this.selected.set(null); this.load(); });
+  }
   supportsThreats(){return this.system()?.templateId==='ordem_paranormal' && this.system()?.rulesetVersion==='1.3';}
   ownsSystem(){return this.supportsThreats() && this.system()?.ownerId===this.api.user()?.id;}
   enemyMode(){return !!(this.editing()?this.draft.sheet:this.selected()?.sheet);}
@@ -105,9 +137,26 @@ export class NpcsPage implements OnInit, OnDestroy {
   select(id: string) {clearTimeout(this.saveTimer);this.saveState.set('idle');this.error.set(''); this.editing.set(false); this.api.npc(id).subscribe({ next: npc => this.selected.set(npc), error: error => this.error.set(apiError(error)) }); }
   newNpc() {if(!this.canLeave())return;clearTimeout(this.saveTimer);this.saveState.set('idle');this.editingId = null; this.selected.set(null); this.draft = blankNpc(); this.selectedTemplate = ''; this.editing.set(true); this.error.set(''); }
   newEnemy(){if(!this.canLeave())return false;this.editing.set(false);this.newNpc();this.draft.sheet=blankThreatSheet();return true;}
-  applyNpcTemplate(id: string) { this.selectedTemplate = id; const template = this.npcTemplates().find(item => item.id === id); const name = this.draft.name, portraitUrl = this.draft.portraitUrl; this.draft = template ? { ...blankNpc(), appearance: template.appearance || '', personality: template.personality || '', motivation: template.motivation || '', relationships: template.relationships || '', location: template.location || '', status: template.status || 'active', visibility: template.visibility || 'gm', health: template.health ?? 10, maxHealth: template.maxHealth ?? 10, name, portraitUrl,...(template.sheet?{sheet:freshThreat(template.sheet)}:{}) } : { ...blankNpc(), name, portraitUrl }; }
-  private npcDraft(npc:Npc):NpcInput{return {name:npc.name,portraitUrl:npc.portraitUrl,appearance:npc.appearance,personality:npc.personality,motivation:npc.motivation,relationships:npc.relationships,location:npc.location,secrets:npc.secrets??'',status:npc.status,visibility:npc.visibility,health:npc.health,maxHealth:npc.maxHealth,version:npc.version,sheet:npc.sheet?structuredClone(npc.sheet):null};}
-  edit(npc: Npc) {clearTimeout(this.saveTimer);this.saveState.set('idle');this.editingId = npc.id;this.draft=this.npcDraft(npc);this.editSequence=0;this.lastScheduledFingerprint=this.fingerprint();this.editing.set(true);this.error.set('');}
+  applyNpcTemplate(id: string) {
+    if (id === this.previousSystemTemplate) return;
+    this.selectedTemplate = id;
+    const template = this.npcTemplates().find(item => item.id === id);
+    const system = this.system();
+    const link = { templateId: template?.id ?? '', templateSystemId: template ? system?.id : null, templateRevision: template ? system?.revision : undefined };
+    if (this.editingId) {
+      Object.assign(this.draft, link);
+      this.scheduleSave();
+      return;
+    }
+    const { name, portraitUrl } = this.draft;
+    this.draft = template ? { ...blankNpc(), ...link, name, portraitUrl,
+      appearance: template.appearance || '', personality: template.personality || '', motivation: template.motivation || '',
+      relationships: template.relationships || '', location: template.location || '', status: template.status || 'active',
+      visibility: template.visibility || 'gm', health: template.health ?? 10, maxHealth: template.maxHealth ?? 10,
+      sheet: template.sheet ? freshThreat(template.sheet) : null } : { ...blankNpc(), name, portraitUrl };
+  }
+  private npcDraft(npc:Npc):NpcInput{return {name:npc.name,portraitUrl:npc.portraitUrl,appearance:npc.appearance,personality:npc.personality,motivation:npc.motivation,relationships:npc.relationships,location:npc.location,secrets:npc.secrets??'',status:npc.status,visibility:npc.visibility,health:npc.health,maxHealth:npc.maxHealth,version:npc.version,sheet:npc.sheet?structuredClone(npc.sheet):null,templateId:npc.templateId,templateSystemId:npc.templateSystemId};}
+  edit(npc: Npc) {clearTimeout(this.saveTimer);this.saveState.set('idle');this.editingId = npc.id;this.draft=this.npcDraft(npc);this.selectedTemplate=npc.templateId ? (this.system()?.id===npc.templateSystemId ? npc.templateId : this.previousSystemTemplate) : '';this.editSequence=0;this.lastScheduledFingerprint=this.fingerprint();this.editing.set(true);this.error.set('');}
   convertToThreat(npc:Npc){this.edit(npc);this.draft.sheet=blankThreatSheet();this.scheduleSave();}
   npcApplied(npc:Npc){this.selected.set(npc);this.page.update(p=>p?{...p,items:p.items.map(n=>n.id===npc.id?npc:n)}:p);}
   save(auto=false) {
@@ -118,7 +167,7 @@ export class NpcsPage implements OnInit, OnDestroy {
     request.pipe(finalize(() => {this.busy.set(false);this.autoSaving=false;if(this.saveState()==='pending'){clearTimeout(this.saveTimer);this.saveTimer=setTimeout(()=>this.save(true),700);}})).subscribe({ next: npc => {this.editingId=npc.id;if(auto){this.draft.version=npc.version;if(this.draft.sheet&&npc.sheet){this.draft.sheet.systemId=npc.sheet.systemId;for(const key of new Set([...Object.keys(input.sheet?.state||{}),...Object.keys(npc.sheet.state)])){if(this.draft.sheet.state[key]===input.sheet?.state[key]){if(key in npc.sheet.state)this.draft.sheet.state[key]=npc.sheet.state[key];else delete this.draft.sheet.state[key];}}}}else this.draft=this.npcDraft(npc);this.lastScheduledFingerprint=this.fingerprint();this.saveState.set(sequence===this.editSequence?'saved':'pending');if(!auto)this.editing.set(false);this.npcApplied(npc);this.load();}, error: error => {this.saveState.set(error.status===409?'conflict':'error');this.error.set(apiError(error));} });
   }
   cancelEdit(){clearTimeout(this.saveTimer);if(this.editingId&&this.draft.sheet&&this.hasUnsaved()){this.save(false);return;}this.editing.set(false);this.saveState.set('idle');}
-  duplicate(npc:Npc){if(!this.newEnemy())return;this.draft={...this.npcDraft(npc),name:(npc.name+' (cópia)').slice(0,120),version:1,health:npc.maxHealth,status:'active',visibility:'gm',sheet:npc.sheet?freshThreat(npc.sheet):null};}
+  duplicate(npc:Npc){if(!this.newEnemy())return;this.draft={...this.npcDraft(npc),name:(npc.name+' (cópia)').slice(0,120),version:1,health:npc.maxHealth,status:'active',visibility:'gm',sheet:npc.sheet?freshThreat(npc.sheet):null,templateId:null,templateSystemId:null};}
   exportNpc(npc:Npc){const blob=new Blob([JSON.stringify({format:'cronicas.npc',version:1,data:this.npcDraft(npc)},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=`cronicas-ameaca-${npc.id}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   async importNpc(event:Event){const element=event.target as HTMLInputElement;const file=element.files?.[0];element.value='';if(!file)return;try{if(file.size>200000)throw Error('Arquivo acima de 200 KB.');const parsed=JSON.parse(await file.text());if(parsed.format!=='cronicas.npc'||parsed.version!==1||!parsed.data?.sheet||typeof parsed.data.name!=='string')throw Error('Arquivo de ameaça inválido.');this.busy.set(true);this.api.validateNpcSheet(this.campaignId,parsed.data.sheet).pipe(finalize(()=>this.busy.set(false))).subscribe({next:sheet=>{const source=parsed.data;const data={...blankNpc(),name:source.name,portraitUrl:typeof source.portraitUrl==='string'?source.portraitUrl:null,health:source.health,maxHealth:source.maxHealth,sheet:{...sheet,systemId:this.draft.sheet?.systemId||null,presenceTargets:[]},version:this.draft.version};for(const key of ['appearance','personality','motivation','relationships','location','secrets'] as const)data[key]=typeof source[key]==='string'?source[key]:'';this.draft=data;this.error.set('');this.busy.set(false);this.scheduleSave();},error:e=>this.error.set(apiError(e))});}catch(e){this.error.set(e instanceof Error?e.message:'Não foi possível importar a ficha.');}}
   saveTemplate(npc:Npc){const system=this.system();if(!system||!npc.sheet)return;if(system.npcTemplates.length>=12){this.error.set('O sistema já possui doze modelos de NPC.');return;}this.busy.set(true);const template:NpcTemplate={id:threatId('ameaca'),name:npc.name.slice(0,80),appearance:npc.appearance,personality:npc.personality,motivation:npc.motivation,relationships:npc.relationships,location:npc.location,status:'active',visibility:'gm',health:npc.maxHealth,maxHealth:npc.maxHealth,sheet:freshThreat(npc.sheet)};this.api.updateSystem(system.id,{...system,npcTemplates:[...system.npcTemplates,template]}).pipe(finalize(()=>this.busy.set(false))).subscribe({next:s=>{this.system.set(s);this.npcTemplates.set(s.npcTemplates);},error:e=>this.error.set(apiError(e))});}

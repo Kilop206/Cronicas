@@ -38,6 +38,8 @@ builder.Services.AddSingleton<ICampaignInviteTokenGenerator, CryptographicCampai
 builder.Services.AddScoped<ICampaignRealtimeAccess, CampaignRealtimeAccess>();
 builder.Services.AddScoped<ReadCampaigns>();
 builder.Services.AddScoped<ManageCampaigns>();
+builder.Services.AddScoped<ICampaignDeletionStore, EfCampaignDeletionStore>();
+builder.Services.AddScoped<DeleteCampaign>();
 builder.Services.AddScoped<ManageCampaignMembers>();
 builder.Services.AddScoped<ManageCampaignInvites>();
 builder.Services.AddScoped<ICampaignAssociationStore, EfCampaignAssociationStore>();

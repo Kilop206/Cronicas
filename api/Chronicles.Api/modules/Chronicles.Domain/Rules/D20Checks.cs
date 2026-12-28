@@ -57,7 +57,7 @@ public static partial class D20Checks
         RuleState.Require(DiceExpression.TryParse(WeaponActions.Resolve(field.RollExpression!, s, true), out var opDice) && opDice is not null, "Expressão inválida.");
         return ParanormalExpression(s, attribute, opDice!.Modifier + additionalModifier - (burden ? 5 : 0), severity);
     }
-    public static string ParanormalExpression(RuleState s, string attribute, int bonus, int? severity = null, string key = "")
+    public static string ParanormalExpression(RuleState s, string attribute, int bonus, int? severity = null, string key = "", int extraDice = 0)
     {
         var penalty = severity ?? D20Conditions.Severity(s, attribute, key, false, false, true);
         var value = s.N(attribute);
@@ -76,6 +76,7 @@ public static partial class D20Checks
             else if (value - penalty >= 1) count = value - penalty;
             else { count = value + penalty; worst = true; }
         }
+        count += extraDice;
         return $"{count}d20{(count == 1 ? "" : worst ? "kl1" : "kh1")}{(bonus >= 0 ? "+" : "")}{bonus}";
     }
     public static bool Passed(RuleState s, int total, int target, bool paranormal)

@@ -15,7 +15,8 @@ public sealed record SheetLayout(string AccentColor, SheetPage[] Pages, string? 
 public sealed record SystemRevision(int Revision, DateTime SavedAt, string Name, string Description,
     SystemField[] Fields, SheetLayout? Layout, string? TemplateId, int TemplateVersion,
     string? RulesetVersion, string? RendererMode, NpcTemplate[]? NpcTemplates = null, CthulhuOccupationDefinition? CthulhuOccupations = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DeclarativeEffect[]? CustomEffects = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DeclarativeEffect[]? CustomEffects = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, string>? FieldRenamesToNext = null);
 public sealed record NpcTemplate(string Id, string Name, string? Appearance = null, string? Personality = null,
     string? Motivation = null, string? Relationships = null, string? Location = null,
     string? Status = null, string? Visibility = null, int? Health = null, int? MaxHealth = null, ParanormalThreatSheet? Sheet = null);

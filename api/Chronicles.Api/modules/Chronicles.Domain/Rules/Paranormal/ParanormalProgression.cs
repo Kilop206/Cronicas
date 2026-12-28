@@ -2,7 +2,8 @@ namespace Chronicles.Domain;
 
 public sealed record ParanormalResources(int Pv, int Pe, int San);
 public sealed record ParanormalProgressionView(int Level, int Nex, bool IndependentNex, ParanormalResources? BaseResources,
-    ParanormalAttributeUses? ExtraAttributes = null);
+    ParanormalAttributeUses? ExtraAttributes = null, int ExposureEffort = 0, ParanormalAttributeProgression? AttributeProgression = null,
+    EstudosLanguagesView? Languages = null);
 
 public static class ParanormalProgression
 {
@@ -26,7 +27,9 @@ public static class ParanormalProgression
             ? EstudosAttributeRules.Project(state.N("forca"), state.N("agilidade"), state.N("intelecto"), state.N("presenca"), state.N("vigor"))
             : null;
         if (attributes is not null && resources is not null) resources = resources with { San = resources.San + attributes.SanityBonus };
-        return new(level, nex, independent, resources, attributes);
+        var exposureEffort = ParanormalExposureRules.EffortBonus(state);
+        if (resources is not null) resources = resources with { Pe = resources.Pe + exposureEffort };
+        return new(level, nex, independent, resources, attributes, exposureEffort);
     }
 
     // Livro de Regras pp. 23, 25, 31 e 37. Totais de classe antes de benefícios ou perdas de outras fontes.

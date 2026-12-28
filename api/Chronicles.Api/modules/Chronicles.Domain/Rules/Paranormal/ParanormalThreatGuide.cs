@@ -12,9 +12,30 @@ public sealed record ThreatGuideRecommendation(ThreatBaseline Baseline, ThreatBa
     ThreatProtectionGuide Protections, ThreatGuidePresence? Presence, ThreatActionGuide SoloBoss, ThreatRepertoireGuide Repertoire,
     string Classification, string EncounterMechanic, string? RealityReductionSource);
 public sealed record ThreatHordeGuide(int Health, int Vd, int Active, int DamageMultiplier);
+public sealed record ThreatEncounterBudget(int GroupVd, decimal DifficultyFactor, decimal CapacityFactor, decimal RecommendedVd);
 
 public static partial class ParanormalThreatGuide
 {
+    private static readonly Dictionary<string, decimal> Difficulties = new(StringComparer.Ordinal)
+    {
+        ["trivial"] = 0.25m, ["facil"] = 0.5m, ["moderada"] = 0.75m, ["equilibrada"] = 1m,
+        ["desafiadora"] = 1.25m, ["dificil"] = 1.5m, ["extrema"] = 1.75m, ["letal"] = 2m
+    };
+
+    // Guia v0.2, p. 2. This is an encounter total, separate from the individual VD table.
+    public static ThreatEncounterBudget Encounter(int[]? levels, string? difficulty, decimal capacityFactor, decimal? insuperableFactor)
+    {
+        RuleState.Require(levels is { Length: >= 1 and <= 100 } && levels.All(level => level is >= 1 and <= 20),
+            "Informe de 1 a 100 participantes com níveis de 1 a 20.");
+        RuleState.Require(capacityFactor > 0, "Informe o fator de capacidade acima de zero.");
+        var factor = difficulty == "insuperavel" && insuperableFactor is > 2
+            ? insuperableFactor.Value : Difficulties.GetValueOrDefault(difficulty ?? "");
+        RuleState.Require(factor > 0, "Selecione a dificuldade. Para Insuperável, informe um fator acima de 2.");
+        var groupVd = 5 * levels!.Sum();
+        try { return new(groupVd, factor, capacityFactor, groupVd * factor * capacityFactor); }
+        catch (OverflowException) { throw new ArgumentException("O orçamento excede a capacidade numérica do cálculo."); }
+    }
+
     private static readonly Dictionary<string, (int Health, int Defense, int Damage, int Difficulty)> Roles = new(StringComparer.Ordinal)
     {
         ["none"] = (100, 0, 100, 0),

@@ -10,7 +10,7 @@ public static partial class NpcEndpoints
     private sealed record NpcSnapshot(int Version,DateTime SavedAt,Guid EditedById,NpcInput Data);
     public sealed record NpcRuleInput(int ExpectedVersion,ThreatCommand Command);
     public sealed record NpcRestoreInput(int ExpectedVersion);
-    private static NpcInput Input(Npc n) => new(n.Name,n.PortraitUrl,n.Appearance,n.Personality,n.Motivation,n.Relationships,n.Location,n.Secrets,n.Status,n.Visibility,n.Health,n.MaxHealth,n.Version,ParanormalThreatSchema.Read(n.SheetJson));
+    private static NpcInput Input(Npc n) => new(n.Name,n.PortraitUrl,n.Appearance,n.Personality,n.Motivation,n.Relationships,n.Location,n.Secrets,n.Status,n.Visibility,n.Health,n.MaxHealth,n.Version,ParanormalThreatSchema.Read(n.SheetJson),n.TemplateId,n.TemplateSystemId);
     internal static void Capture(Npc npc,Guid actor)
     {
         var history=JsonSerializer.Deserialize<List<NpcSnapshot>>(npc.HistoryJson)??[];

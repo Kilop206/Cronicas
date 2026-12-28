@@ -6,6 +6,8 @@ As regras de Ordem passam pelo registro de plugins existente e pelo domínio em 
 
 `ParanormalCampaignRules` contém as escolhas opcionais. `ParanormalProgression` resolve nível e NEX. `ParanormalThreatGuide` usa tabelas do Guia para consultas. `DamageFormula` e `DiceExpression` validam operações e referências numéricas permitidas com limites de dados. `ParanormalClockRules` controla mudanças solicitadas pelo mestre.
 
+`ParanormalAttributes` registra a distribuição inicial e os marcos usados no estado da ficha. `ParanormalExposureRules` aplica as alterações gerais de NEX a testes e ao cálculo de PE. `EstudosLanguages` registra gastos e progresso em uma tabela do modelo 8. As ações de estudo, os testes de idioma e as consultas de balanceamento mantêm a resolução sob controle da mesa.
+
 O fluxo de rolagem de Ordem persiste apenas os dados e a identificação da origem. Comandos distintos registram os ajustes manuais de PV, PE, SAN, munição e condições. Uma instância de ameaça tem a própria revisão. Os modelos anteriores e outros plugins continuam com seus contratos de armazenamento.
 
 A [matriz](RULES_TRACEABILITY.md) define a cobertura atual. Consulte também [criação](CHARACTER_CREATION.md), [progressão](CHARACTER_PROGRESSION.md), [ameaças](THREAT_CREATION.md), [rolagens](DICE_ROLLING.md) e [regras por campanha](CAMPAIGN_RULES.md).

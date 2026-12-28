@@ -4,6 +4,9 @@ public enum CharacterAccessRequirement { Edit, Member, Master, Owner }
 
 public static class CharacterAccessPolicy
 {
+    public static string Visibility(bool published, bool hasCampaign, bool privateInCampaign) =>
+        published ? "public" : hasCampaign && !privateInCampaign ? "campaign" : "private";
+
     public static bool IsMaster(string role) => role is "owner" or "gm" or "co-gm";
     public static bool IsIndividualGrant(string role) => role is "reader" or "editor";
     public static bool CanEdit(Guid ownerId, Guid actorId, string role) =>

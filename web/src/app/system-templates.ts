@@ -161,6 +161,10 @@ const orderSkills: [string, string, string][] = [
 const orderFields: SystemField[] = [
   weaponField('other'),
   ruleStateField(),
+  tableField('idiomas_regras', 'Idiomas de Estudos do Outro Lado', 'Progressão', [
+    ['nome', 'Idioma', 'text'], ['familia', 'Família', 'text'], ['pagos', 'Pontos gastos', 'number'],
+    ['estudados', 'Graus por estudo', 'number'], ['nativo', 'Nativo gratuito', 'boolean'], ['sucessos', 'Sucessos', 'number']
+  ]),
   textField('aparencia', 'Aparência', 'Identidade'), textField('afinidade', 'Afinidade', 'Identidade'),
   { key: 'classe_regra', label: 'Classe para recursos', section: 'Identidade', type: 'select', options: ['combatente', 'especialista', 'ocultista'], span: 3, min: null, max: null, defaultValue: null },
   longField('vinculos', 'Vínculos e histórico', 'Identidade'),
@@ -303,11 +307,11 @@ const cocFields: SystemField[] = [
 
 export const SHEET_TEMPLATES: SheetTemplate[] = [
   FM_TEMPLATE,
-  { id: 'ordem_paranormal', version: 7, rulesetVersion: '1.3', name: 'Ordem Paranormal RPG', summary: 'Painel de agente com atributos, perícias detalhadas, recursos, defesa, ataques e rituais.', sourceUrl: 'https://jamboeditora.com.br/wp-content/uploads/woocommerce_uploads/2023/02/jamboeditora-ordem-paranormal-ficha-de-personagem-oeuvst.pdf', fields: orderFields,
+  { id: 'ordem_paranormal', version: 8, rulesetVersion: '1.3', name: 'Ordem Paranormal RPG', summary: 'Painel de agente com atributos, perícias detalhadas, recursos, defesa, ataques e rituais.', sourceUrl: 'https://jamboeditora.com.br/wp-content/uploads/woocommerce_uploads/2023/02/jamboeditora-ordem-paranormal-ficha-de-personagem-oeuvst.pdf', fields: orderFields,
     layout: makeLayout(orderFields, [
       { id: 'dossie', title: 'Dossiê do agente', items: [identity(), portrait(), ...sectionKeys(orderFields, 'Identidade'), 'nex', resource('health', 'PV', 4), resource('mana', 'PE', 4), resource('sanity', 'SAN', 4), highlight('defesa', 4), 'bloqueio', 'esquiva', 'iniciativa', 'deslocamento', 'equip_defesa', 'outros_defesa'] },
       { id: 'aptidoes', title: 'Aptidões e ação', items: [note('nota_aptidoes', 'Rolagens', 'Ajuste os atributos e bônus de perícia conforme sua mesa.'), ...sectionKeys(orderFields, 'Atributos'), ...orderSkills.filter(([, , attribute]) => ['agilidade', 'forca', 'vigor'].includes(attribute)).map(([key]) => `per_${key}`)] },
-      { id: 'investigacao', title: 'Investigação e presença', items: [...orderSkills.filter(([, , attribute]) => ['intelecto', 'presenca'].includes(attribute)).map(([key]) => `per_${key}`), 'pericias_detalhes'] },
+      { id: 'investigacao', title: 'Investigação e presença', items: [...orderSkills.filter(([, , attribute]) => ['intelecto', 'presenca'].includes(attribute)).map(([key]) => `per_${key}`), 'pericias_detalhes', 'idiomas_regras'] },
       { id: 'arsenal', title: 'Arsenal e rituais', items: ['protecao', 'resistencias', 'proficiencias', 'ataques', 'condicoes', 'rituais', 'carga_atual', 'carga_limite', inventory(), abilities()] },
       { id: 'registros', title: 'Registros', items: [history()] }
     ], 'investigation', '#9b8bc0', 'CRÔNICAS / DOSSIÊ DO AGENTE', { Atributos: { style: 'score', span: 3 }, Perícias: { style: 'compact', span: 6 } }) },

@@ -5,7 +5,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { catchError, finalize, map, Observable, of, shareReplay, tap, throwError, TimeoutError } from 'rxjs';
 import type { ParanormalThreatSheet, ThreatCommand } from '../models/paranormal-threat';
-import type { HordeRecommendation, ParanormalCampaignRuleDocument, ParanormalCampaignRules, ThreatGuideRecommendation } from '../models/paranormal-campaign-rules';
+import type { HordeRecommendation, ParanormalCampaignRuleDocument, ParanormalCampaignRules, ThreatAccuracy, ThreatEncounterBudget, ThreatGuideRecommendation } from '../models/paranormal-campaign-rules';
 import type { ParanormalClock, ParanormalClockInput } from '../models/paranormal-clock';
 
 @Injectable({ providedIn: 'root' })
@@ -130,6 +130,12 @@ export class ApiService {
   threatGuide(id: string, vd: number, role: string, kind: string) {
     return this.http.get<ThreatGuideRecommendation>(`/api/campaigns/${id}/paranormal-rules/threat-guide`, {params: {vd, role, kind}, withCredentials:true});
   }
+  threatEncounterBudget(id: string, input: { levels: number[]; difficulty: string; capacityFactor: number; insuperableFactor: number | null }) {
+    return this.http.post<ThreatEncounterBudget>(`/api/campaigns/${id}/paranormal-rules/threat-guide/encounter`, input, { withCredentials: true });
+  }
+  threatAccuracy(id: string, input: { dice: number; bonus: number; defense: number }) {
+    return this.http.get<ThreatAccuracy>(`/api/campaigns/${id}/paranormal-rules/threat-guide/accuracy`, { params: input, withCredentials: true });
+  }
   threatHorde(id: string, params: { individualHealth: number; individualVd: number; count: number; remainingHealth: number; additionalPresence: number }) {
     return this.http.get<HordeRecommendation>(`/api/campaigns/${id}/paranormal-rules/threat-guide/horde`, {params, withCredentials:true});
   }
@@ -144,8 +150,10 @@ export class ApiService {
   deleteAbility(id: string, abilityId: string, version: number) { return this.http.delete<void>(`/api/characters/${id}/abilities/${abilityId}`, { params: { version }, withCredentials: true }); }
   createCharacter(campaignId: string | null, data: CharacterInput, systemId?: string) { return this.http.post<Character>(campaignId ? `/api/campaigns/${campaignId}/characters` : '/api/characters', campaignId ? data : { character: data, systemId: systemId || undefined }, { withCredentials: true }); }
   characterRules(id: string) { return this.http.get<{ supported: boolean; rules?: unknown }>(`/api/characters/${id}/rules`, { withCredentials: true }); }
-  applyCharacterRule(id: string, expectedVersion: number, command: { action: string; amount: number; option: string | null; visibility: DiceRoll['visibility']; expression?: string; damage?: DamageEvent; weapon?: WeaponContext; circumstance?: number; jujutsu?:import('../contracts/api-models').FmActionContext }) { return this.http.post<{ character: Character; message: string; rolls: { expression: string; rolls: number[]; keptIndexes: number[]; modifier: number; total: number }[]; damage?: DamageResolution | null }>(`/api/characters/${id}/rules`, { expectedVersion, command }, { withCredentials: true }); }
+  applyCharacterRule(id: string, expectedVersion: number, command: { action: string; amount: number; option: string | null; visibility: DiceRoll['visibility']; expression?: string; damage?: DamageEvent; weapon?: WeaponContext; circumstance?: number; jujutsu?:import('../contracts/api-models').FmActionContext;
+    initialAttributes?: Record<string, number>; exposureGain?: number; language?: { name: string; family: string; reference: boolean; related: boolean; tutor: boolean; paranormal: boolean } }) { return this.http.post<{ character: Character; message: string; rolls: { expression: string; rolls: number[]; keptIndexes: number[]; modifier: number; total: number }[]; damage?: DamageResolution | null }>(`/api/characters/${id}/rules`, { expectedVersion, command }, { withCredentials: true }); }
   updateCharacter(id: string, data: CharacterInput) { return this.http.put<Character>(`/api/characters/${id}`, data, { withCredentials: true }); }
+  deleteCampaign(id: string, name: string, updatedAt: string) { return this.http.delete<void>(`/api/campaigns/${id}`, { body: { name, updatedAt }, withCredentials: true }); }
   duplicateCharacter(id: string) { return this.http.post<Character>(`/api/characters/${id}/duplicate`, {}, { withCredentials: true }); }
   deleteCharacter(id: string, version: number) { return this.http.delete<void>(`/api/characters/${id}`, { params: { version }, withCredentials: true }); }
   characterRevisions(id: string) { return this.http.get<CharacterRevision[]>(`/api/characters/${id}/revisions`, { withCredentials: true }); }

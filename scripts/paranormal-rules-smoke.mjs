@@ -90,6 +90,20 @@ assert.ok(gmHistory.every(roll => roll.subjectId === character.id && roll.subjec
 const playerHistory = (await request(`${path}/rolls?subject=${character.id}`, 'GET', player)).body;
 assert.equal(playerHistory.length, 4);
 assert.ok(playerHistory.every(roll => roll.visibility === 'campaign'));
+
+const managementPath = `${characterPath}/management`;
+await request(managementPath, 'PATCH', gm, { action: 'visibility', mode: 'private', version: before.version }, 204);
+const privateCharacter = (await request(characterPath, 'GET', gm)).body;
+await request(`${characterPath}/rules`, 'POST', gm, {
+  expectedVersion: privateCharacter.version, command: { action: 'ritual-roll', expression: '1d6', visibility: 'campaign' }
+});
+assert.deepEqual((await request(`${path}/rolls?subject=${character.id}`, 'GET', player)).body, []);
+const privateHistory = (await request(`${path}/rolls?subject=${character.id}`, 'GET', gm)).body;
+assert.equal(privateHistory.length, 6);
+assert.equal(privateHistory.at(-1).visibility, 'private');
+await request(managementPath, 'PATCH', gm, { action: 'visibility', mode: 'campaign', version: privateCharacter.version }, 204);
+assert.deepEqual((await request(`${path}/rolls?subject=${character.id}`, 'GET', player)).body, playerHistory);
+const currentCharacter = (await request(characterPath, 'GET', gm)).body;
 const npc = (await request(`${path}/npcs`, 'POST', gm, {name:'Ameaça para teste', portraitUrl:null, appearance:'', personality:'',
   motivation:'', relationships:'', location:'', secrets:'Informação privada', status:'active', visibility:'gm', health:25, maxHealth:25,
   sheet:{challenge:10, presence:{enabled:true,difficulty:15,damage:'2d6',immuneNex:25},
@@ -98,10 +112,10 @@ const npc = (await request(`${path}/npcs`, 'POST', gm, {name:'Ameaça para teste
 const npcPath = `/api/npcs/${npc.id}`;
 await request(`${npcPath}/maneuvers`, 'POST', gm, {targetId:character.id}, 404);
 const presence = (await request(`${npcPath}/rules`, 'POST', gm, {expectedVersion:npc.version,
-  command:{action:'presence',targetId:character.id,targetVersion:before.version}})).body;
+  command:{action:'presence',targetId:character.id,targetVersion:currentCharacter.version}})).body;
 assert.equal(presence.rolls.length, 1);
 assert.equal(presence.npc.version, npc.version);
-assert.deepEqual((await request(characterPath,'GET',gm)).body,before);
+assert.deepEqual((await request(characterPath,'GET',gm)).body,currentCharacter);
 const encounter = (await request(`${path}/encounters`, 'POST', gm,{title:'Encontro de teste'},201)).body;
 const participants = `/api/encounters/${encounter.id}/participants`;
 const first = (await request(participants,'POST',gm,{npcId:npc.id,initiative:12},201)).body;

@@ -31,6 +31,9 @@ const string systemVersionsMigration = "20261109121911_CharacterSystemVersions";
 const string personalWorkspace = "20261221192227_PersonalWorkspace";
 const string characterSharing = "20261221201405_CharacterSharing";
 const string communityMigration = "20261221203348_CommunityAndPrivacy";
+const string paranormalMigration = "20261227163000_ParanormalClocks";
+const string sheetPrivacyMigration = "20261227193000_CharacterSheetPrivacy";
+const string npcTemplateLinksMigration = "20261227194500_NpcSystemTemplateLinks";
 try
 {
     await using var db = Context();
@@ -52,19 +55,43 @@ try
         INSERT INTO characters ("Id", "Name", "CampaignId", "OwnerId", "Health", "MaxHealth", "Sanity", "MaxSanity", "Mana", "MaxMana", "FieldsJson", "Version", "UpdatedAt")
         VALUES ({legacyCharacter}, 'Ficha antes do compartilhamento', {legacyCampaign}, {sentinel}, 7, 10, 3, 8, 5, 9, CAST({legacyFields} AS jsonb), 2, now());
         """);
-    var releaseMigrations = db.Database.GetMigrations().Last();
     var sharingSql = migrator.GenerateScript(personalWorkspace, characterSharing, MigrationsSqlGenerationOptions.Idempotent);
     var communitySql = migrator.GenerateScript(characterSharing, communityMigration, MigrationsSqlGenerationOptions.Idempotent);
-    var paranormalSql = migrator.GenerateScript(communityMigration, releaseMigrations, MigrationsSqlGenerationOptions.Idempotent);
+    var paranormalSql = migrator.GenerateScript(communityMigration, paranormalMigration, MigrationsSqlGenerationOptions.Idempotent);
+    var sheetPrivacySql = migrator.GenerateScript(paranormalMigration, sheetPrivacyMigration, MigrationsSqlGenerationOptions.Idempotent);
+    var npcTemplateLinksSql = migrator.GenerateScript(sheetPrivacyMigration, npcTemplateLinksMigration, MigrationsSqlGenerationOptions.Idempotent);
     await db.Database.ExecuteSqlRawAsync(sharingSql);
     await db.Database.ExecuteSqlRawAsync(communitySql);
     await db.Database.ExecuteSqlRawAsync(paranormalSql);
-    await DatabaseStartup.EnsureReady(db, false);
+    var legacyPublicSheet = Guid.NewGuid();
+    const string emptyFields = "{}";
+    await db.Database.ExecuteSqlInterpolatedAsync($"""
+        INSERT INTO characters ("Id", "Name", "OwnerId", "Health", "MaxHealth", "Sanity", "MaxSanity", "Mana", "MaxMana", "FieldsJson", "Version", "UpdatedAt", "Published")
+        VALUES ({legacyPublicSheet}, 'Legacy published sheet', {sentinel}, 10, 10, 10, 10, 10, 10, CAST({emptyFields} AS jsonb), 1, now(), true);
+        """);
+    await db.Database.ExecuteSqlRawAsync(sheetPrivacySql);
     Check(await db.Users.AnyAsync(u => u.Id == sentinel), "Upgrade preserves existing users.");
     var upgraded = await db.Characters.AsNoTracking().SingleAsync(c => c.Id == legacyCharacter);
     Check(upgraded.CampaignId == legacyCampaign && upgraded.OwnerId == sentinel && upgraded.Health == 7 && upgraded.Version == 2 &&
-        !upgraded.Published && upgraded.ArchivedAt is null && JsonDocument.Parse(upgraded.FieldsJson).RootElement.GetProperty("nex").GetInt32() == 25,
-        "Idempotent SQL preserves legacy campaign character data and introduces private, active defaults.");
+        !upgraded.Published && !upgraded.PrivateInCampaign && upgraded.ArchivedAt is null &&
+        JsonDocument.Parse(upgraded.FieldsJson).RootElement.GetProperty("nex").GetInt32() == 25,
+        "Idempotent SQL preserves a legacy campaign character's data and campaign visibility.");
+    Check(await CharacterSheetPersistence.PublicSheets(db).AnyAsync(c => c.Id == legacyPublicSheet),
+        "A published personal sheet remains public after upgrading.");
+    await db.Characters.Where(c => c.Id == legacyPublicSheet).ExecuteDeleteAsync();
+    await db.Characters.Where(c => c.Id == legacyCharacter).ExecuteUpdateAsync(set => set.SetProperty(c => c.PrivateInCampaign, true));
+    try
+    {
+        await migrator.MigrateAsync(paranormalMigration);
+        throw new InvalidOperationException("Downgrade exposed a private campaign sheet.");
+    }
+    catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.RaiseException &&
+        error.MessageText == "Review campaign sheet visibility before downgrading.") { }
+    Check(await db.Characters.AnyAsync(c => c.Id == legacyCharacter && c.PrivateInCampaign),
+        "The downgrade guard preserves private campaign sheets.");
+    await db.Characters.Where(c => c.Id == legacyCharacter).ExecuteUpdateAsync(set => set.SetProperty(c => c.PrivateInCampaign, false));
+    await db.Database.ExecuteSqlRawAsync(npcTemplateLinksSql);
+    await DatabaseStartup.EnsureReady(db, false);
     Check(!(await db.Database.GetPendingMigrationsAsync()).Any(), "All migrations applied.");
     var latest = (await db.Database.GetAppliedMigrationsAsync()).Last();
     var sql = migrator.GenerateScript(previousMigration, latest, MigrationsSqlGenerationOptions.Idempotent);
@@ -86,6 +113,8 @@ try
     await File.WriteAllTextAsync(Path.Combine(output, "character-sharing-up.sql"), sharingSql.TrimEnd() + "\n");
     await File.WriteAllTextAsync(Path.Combine(output, "community-and-privacy-up.sql"), communitySql.TrimEnd() + "\n");
     await File.WriteAllTextAsync(Path.Combine(output, "ordem-paranormal-up.sql"), paranormalSql.TrimEnd() + "\n");
+    await File.WriteAllTextAsync(Path.Combine(output, "character-sheet-privacy-up.sql"), sheetPrivacySql.TrimEnd() + "\n");
+    await File.WriteAllTextAsync(Path.Combine(output, "npc-system-template-links-up.sql"), npcTemplateLinksSql.TrimEnd() + "\n");
 
     var user = new User { Email = "owner@example.test", PasswordHash = "fixture", DisplayName = "Owner" };
     var system = new RpgSystem { OwnerId = user.Id, Name = "Renamed campaign system", SchemaJson = JsonSerializer.Serialize(new SystemDefinition([

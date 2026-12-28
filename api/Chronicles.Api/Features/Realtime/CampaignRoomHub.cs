@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Chronicles.Api.Data;
 using Chronicles.Api.Services;
+using Chronicles.Infrastructure.Characters;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,7 +23,7 @@ public sealed class CampaignRoomHub(AppDbContext db, RoomRegistry registry) : Hu
         Guid? targetUserId = null;
         if (mode == "obs")
         {
-            targetUserId = await db.Characters.AsNoTracking().Where(x => x.Id == characterId && x.CampaignId == campaignId)
+            targetUserId = await CharacterSheetPersistence.Readable(db, userId.Value).AsNoTracking().Where(x => x.Id == characterId && x.CampaignId == campaignId)
                 .Select(x => (Guid?)x.OwnerId).SingleOrDefaultAsync();
             if (targetUserId is null) throw new HubException("Personagem indisponível para esta fonte.");
         }

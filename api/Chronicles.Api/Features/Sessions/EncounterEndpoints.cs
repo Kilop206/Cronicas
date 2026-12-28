@@ -73,8 +73,12 @@ public static partial class EncounterEndpoints
             if (input.Initiative is < -999 or > 999) return Results.ValidationProblem(new Dictionary<string, string[]> { ["initiative"] = ["Iniciativa fora do limite."] });
             if ((input.CharacterId is null) == (input.NpcId is null))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["actor"] = ["Selecione um personagem ou NPC."] });
+            await using var characterLease = input.CharacterId is null ? null : await db.Database.BeginTransactionAsync(http.RequestAborted);
             Character? character = input.CharacterId is { } characterId
-                ? await db.Characters.AsNoTracking().SingleOrDefaultAsync(x => x.Id == characterId && x.CampaignId == encounter.CampaignId && x.ArchivedAt == null) : null;
+                ? (await db.Characters.FromSqlInterpolated($"""
+                    SELECT * FROM characters WHERE "Id" = {characterId} AND "CampaignId" = {encounter.CampaignId}
+                    AND "ArchivedAt" IS NULL AND NOT "PrivateInCampaign" FOR SHARE
+                    """).AsNoTracking().ToListAsync(http.RequestAborted)).SingleOrDefault() : null;
             Npc? npc = input.NpcId is { } npcId
                 ? await db.Npcs.AsNoTracking().SingleOrDefaultAsync(x => x.Id == npcId && x.CampaignId == encounter.CampaignId) : null;
             if (character is null && npc is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["actor"] = ["Participante indisponível."] });
@@ -99,13 +103,15 @@ public static partial class EncounterEndpoints
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             { return Results.Conflict(new { message = "Participante já está neste encontro." }); }
+            if (characterLease is not null) await characterLease.CommitAsync(http.RequestAborted);
             return Results.Created($"/api/encounters/{id}", ParticipantView(participant, character, npc));
         });
 
         api.MapPatch("/encounter-participants/{id:guid}", async Task<IResult> (Guid id, ParticipantInput input, HttpContext http, AppDbContext db) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
-            var participant = await db.EncounterParticipants.Include(x => x.Encounter).Include(x => x.Character).Include(x => x.Npc).SingleOrDefaultAsync(x => x.Id == id);
+            var participant = await db.EncounterParticipants.Include(x => x.Encounter).Include(x => x.Character).Include(x => x.Npc)
+                .SingleOrDefaultAsync(x => x.Id == id && (x.Character == null || !x.Character.PrivateInCampaign));
             if (participant is null) return Results.NotFound();
             var role = await Role(db, participant.Encounter.CampaignId, userId); if (role is null) return Results.NotFound();
             if (!Master(role)) return Results.Problem("Apenas mestres alteram participantes.", statusCode: 403);
@@ -152,7 +158,8 @@ public static partial class EncounterEndpoints
         api.MapDelete("/encounter-participants/{id:guid}", async Task<IResult> (Guid id, HttpContext http, AppDbContext db) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
-            var participant = await db.EncounterParticipants.Include(x => x.Encounter).SingleOrDefaultAsync(x => x.Id == id);
+            var participant = await db.EncounterParticipants.Include(x => x.Encounter)
+                .SingleOrDefaultAsync(x => x.Id == id && (x.Character == null || !x.Character.PrivateInCampaign));
             if (participant is null) return Results.NotFound();
             var role = await Role(db, participant.Encounter.CampaignId, userId); if (role is null) return Results.NotFound();
             if (!Master(role)) return Results.Problem("Apenas mestres alteram participantes.", statusCode: 403);
@@ -168,11 +175,13 @@ public static partial class EncounterEndpoints
             var encounter = await Load(db, id, true); if (encounter is null) return Results.NotFound();
             var role = await Role(db, encounter.CampaignId, userId); if (role is null) return Results.NotFound();
             if (!Master(role)) return Results.Problem("Apenas mestres controlam turnos.", statusCode: 403);
-            if (encounter.Status != "active" || encounter.Participants.Count == 0) return Results.Conflict(new { message = "Ative o encontro e adicione participantes." });
-            if (round.HasValue && round != encounter.Round || turn.HasValue && turn != encounter.TurnIndex)
+            var participants = SharedParticipants(encounter).Count();
+            if (encounter.Status != "active" || participants == 0) return Results.Conflict(new { message = "Ative o encontro e adicione participantes." });
+            var turnIndex = VisibleTurn(encounter, participants);
+            if (round.HasValue && round != encounter.Round || turn.HasValue && turn != turnIndex)
                 return Results.Conflict(new { message = "O turno já mudou. Atualize o encontro antes de avançar." });
-            encounter.TurnIndex++;
-            if (encounter.TurnIndex >= encounter.Participants.Count) { encounter.TurnIndex = 0; encounter.Round++; }
+            encounter.TurnIndex = turnIndex + 1;
+            if (encounter.TurnIndex >= participants) { encounter.TurnIndex = 0; encounter.Round++; }
             encounter.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(http.RequestAborted); await transaction.CommitAsync(http.RequestAborted);
             return Results.Ok(View(encounter));
@@ -197,10 +206,13 @@ public static partial class EncounterEndpoints
         : db.Encounters.SingleOrDefaultAsync(x => x.Id == id);
     private static object View(Encounter x)
     {
-        var participants = x.Participants.OrderByDescending(p => p.Initiative).ThenBy(p => p.Id)
+        var participants = SharedParticipants(x).OrderByDescending(p => p.Initiative).ThenBy(p => p.Id)
             .Select(p => ParticipantView(p, p.Character, p.Npc)).ToList();
-        return new { x.Id, x.CampaignId, x.Title, x.Status, x.Round, x.TurnIndex, x.CreatedAt, x.UpdatedAt, participants };
+        return new { x.Id, x.CampaignId, x.Title, x.Status, x.Round, TurnIndex = VisibleTurn(x, participants.Count), x.CreatedAt, x.UpdatedAt, participants };
     }
+    private static IEnumerable<EncounterParticipant> SharedParticipants(Encounter encounter) =>
+        encounter.Participants.Where(participant => participant.Character?.PrivateInCampaign != true);
+    private static int VisibleTurn(Encounter encounter, int count) => count == 0 ? 0 : Math.Min(encounter.TurnIndex, count - 1);
     private static object ParticipantView(EncounterParticipant row, Character? character, Npc? npc) => new
     {
         row.Id, row.CharacterId, row.NpcId, name = character?.Name ?? npc!.Name,

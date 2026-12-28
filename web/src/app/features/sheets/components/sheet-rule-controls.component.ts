@@ -17,6 +17,7 @@ interface RuleView { edition: string; actions: RuleAction[]; stats: { label: str
         <label>Ação<select name="ruleAction" [ngModel]="actionId" (ngModelChange)="choose($event)" [disabled]="busy()"><option *ngFor="let item of rules.actions" [value]="item.id">{{ item.label }}</option></select></label>
         <label *ngIf="action()?.amountLabel">{{ action()?.amountLabel }}<input type="number" name="amount" [(ngModel)]="amount" [min]="minimum()" [max]="maximum()" required [disabled]="busy()"></label>
         <label *ngIf="action()?.options?.length">Opção<select name="option" [(ngModel)]="option" [disabled]="busy()"><option *ngFor="let item of action()?.options" [value]="item.value">{{ item.label }}</option></select></label>
+        <label *ngIf="actionId === 'nex-exposure' && !option.startsWith('ritual-')">NEX concedido em exposição repetida<input type="number" name="exposureGain" [(ngModel)]="exposureGain" min="0" max="5" placeholder="Usar valor do grau" [disabled]="busy()"></label>
         <ng-container *ngIf="barbarianAttackOptions()">
           <label class="inline-check"><input type="checkbox" name="outsideTurn" [(ngModel)]="outsideTurn" (ngModelChange)="reckless=false" [disabled]="busy()"> Fora do meu turno (reação)</label>
           <label class="inline-check"><input type="checkbox" name="reckless" [(ngModel)]="reckless" [disabled]="busy() || outsideTurn || (view()?.state?.['ataques_turno'] || 0)>0"> Ataque Descuidado no primeiro ataque</label>
@@ -53,6 +54,7 @@ export class SheetRuleControlsComponent implements OnChanges, OnDestroy {
   view = signal<RuleView | null>(null); busy = signal(false); error = signal(''); message = signal('');
   rolls = signal<{ expression: string; rolls: number[]; keptIndexes: number[]; modifier: number; total: number }[]>([]);
   actionId = ''; option = ''; amount = 1; visibility: 'campaign' | 'private' | 'gm' = 'campaign';
+  exposureGain: number | null = null;
   reckless=false; outsideTurn=false; brutalDie=0; weaponDice=[3,4,6,8,10,12,20,100];
   barbarianAttackOptions(){return this.actionId==='attack' && this.system.templateId==='dnd_5e' && this.system.templateVersion===5 && this.system.rulesetVersion==='2014' && (this.view()?.state?.['nivel_barbaro'] || 0)>=2;}
   private version = '';
@@ -64,18 +66,21 @@ export class SheetRuleControlsComponent implements OnChanges, OnDestroy {
     this.version = version; this.request?.unsubscribe();
     this.request = this.api.characterRules(this.character.id).subscribe({ next: result => {
       const rules = result.supported ? result.rules as RuleView : null;
-      this.view.set(rules ? { ...rules, actions: rules.actions.filter(action => !action.hidden) } : null);
+      this.view.set(rules ? { ...rules, actions: rules.actions.filter(action =>
+        !action.hidden && (this.isMaster || !['experience-level', 'nex-exposure'].includes(action.id))) } : null);
       if (this.view() && !this.view()!.actions.some(action => action.id === this.actionId)) this.choose(this.view()!.actions[0].id);
     }, error: error => this.error.set(apiError(error)) });
   }
   action() { return this.view()?.actions.find(action => action.id === this.actionId); }
-  choose(id: string) { this.actionId = id; this.option = this.action()?.options?.[0]?.value || ''; this.amount = 1; this.message.set(''); }
+  choose(id: string) { this.actionId = id; this.option = this.action()?.options?.[0]?.value || ''; this.amount = 1; this.exposureGain = null; this.message.set(''); }
   minimum() { return this.actionId === 'configure' || this.actionId === 'fm-configure' ? this.view()?.settings.find(item => item.key === this.option)?.min ?? 0 : 0; }
   maximum() { return this.actionId === 'configure' || this.actionId === 'fm-configure' ? this.view()?.settings.find(item => item.key === this.option)?.max ?? 9999 : 9999; }
   apply() {
     if (!this.ready || this.busy() || !this.character.canEdit || !this.action()) return;
     this.busy.set(true); this.working.emit(true); this.error.set(''); this.message.set(''); this.rolls.set([]);
-    this.api.applyCharacterRule(this.character.id, this.character.version, { action: this.actionId, amount: this.amount, option: this.option || null, visibility: this.visibility,...(this.barbarianAttackOptions()?{weapon:{reckless:this.reckless,outsideTurn:this.outsideTurn,brutalDie:this.brutalDie}}:{}) })
+    this.api.applyCharacterRule(this.character.id, this.character.version, { action: this.actionId, amount: this.amount, option: this.option || null, visibility: this.visibility,
+      exposureGain: this.actionId === 'nex-exposure' && !this.option.startsWith('ritual-') ? this.exposureGain ?? undefined : undefined,
+      ...(this.barbarianAttackOptions()?{weapon:{reckless:this.reckless,outsideTurn:this.outsideTurn,brutalDie:this.brutalDie}}:{}) })
       .pipe(finalize(() => { this.busy.set(false); this.working.emit(false); })).subscribe({
         next: result => { this.reckless=false;this.message.set(result.message); this.rolls.set(result.rolls); this.applied.emit(result.character); }, error: error => this.error.set(apiError(error))
       });

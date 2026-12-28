@@ -2,7 +2,8 @@ using System.Text.Json;
 
 namespace Chronicles.Domain;
 
-public sealed record RuleCommand(string Action, int Amount = 0, string? Option = null, string Visibility = "campaign", string? Expression = null, DamageEvent? Damage = null, WeaponContext? Weapon = null, FmActionContext? Jujutsu = null, int Circumstance = 0);
+public sealed record RuleCommand(string Action, int Amount = 0, string? Option = null, string Visibility = "campaign", string? Expression = null, DamageEvent? Damage = null, WeaponContext? Weapon = null, FmActionContext? Jujutsu = null, int Circumstance = 0,
+    ParanormalAttributeAllocation? InitialAttributes = null, int? ExposureGain = null, LanguageCommand? Language = null);
 public sealed record RuleChoice(string Value, string Label);
 public sealed record RuleAction(string Id, string Label, string? AmountLabel = null, RuleChoice[]? Options = null, bool Hidden = false);
 public sealed record RuleStat(string Label, string Value);
@@ -20,11 +21,11 @@ public static class SheetRuleActions
 
     public static RuleView Describe(SystemDefinition system, CharacterInput input, ParanormalCampaignRules? campaignRules = null)
     {
-        var s = new RuleState(input);
+        var s = new RuleState(input, campaignRules: campaignRules);
         if (!Supports(system)) throw new ArgumentException("Atualize o modelo para usar as ações desta edição.");
         var view = system.TemplateId switch
         {
-            "ordem_paranormal" => ParanormalRules.Describe(s, campaignRules),
+            "ordem_paranormal" => ParanormalRules.Describe(s, campaignRules, system),
             "dnd_5e" => Dnd2014Rules.Describe(s),
             "tormenta20" => TormentaRules.Describe(s),
             "call_of_cthulhu_7e" => CthulhuRules.Describe(s),
@@ -63,7 +64,7 @@ public static class SheetRuleActions
         if (command.Amount > 9999 || command.Amount < (command.Action == "configure" ? -9999 : 0) ||
             command.Circumstance is < -999 or > 999 || command.Visibility is not ("campaign" or "private" or "gm")) throw new ArgumentException("Valor ou visibilidade inválidos.");
         if (action.Options is not null && !action.Options.Any(o => o.Value == command.Option)) throw new ArgumentException("Escolha uma opção válida.");
-        var s = new RuleState(input, draw);
+        var s = new RuleState(input, draw, campaignRules);
         if(Dnd2014Damage.Supports(system)) Dnd2014Rage.BeforeCommand(s,command);
         if (system.TemplateId == "dnd_5e") Dnd2014ClassResources.BeforeCommand(s, command.Action);
         if(Dnd2014Damage.Supports(system) && command.Action=="damage-typed") return Dnd2014Damage.Apply(system,s,command);
@@ -113,11 +114,11 @@ public static class SheetRuleActions
             "call_of_cthulhu_7e" => CthulhuRules.Apply(s, command),
             _ => throw new ArgumentException("Nenhum executor compilado para este sistema.")
         };
-        var rollOnly = system.TemplateId == "ordem_paranormal" && command.Action is "ritual-roll" or "ritual-concentration" or "ritual-cost" or "sleep" or "relax";
+        var rollOnly = system.TemplateId == "ordem_paranormal" && command.Action is "ritual-roll" or "ritual-concentration" or "ritual-cost" or "sleep" or "relax" or "language-test" or "language-study";
         return new(rollOnly ? input : s.Export(), message, s.Rolls.ToArray());
     }
 
-    public static string? ValidateStateAccess(SystemDefinition system, Dictionary<string, JsonElement> before, Dictionary<string, JsonElement> after, bool master, bool ruleExecution = false, bool newCharacter = false)
+    public static string? ValidateStateAccess(SystemDefinition system, Dictionary<string, JsonElement> before, Dictionary<string, JsonElement> after, bool master, bool ruleExecution = false, bool newCharacter = false, bool restoringHistory = false)
     {
         if (!Supports(system)) return null;
         try
@@ -138,6 +139,15 @@ public static class SheetRuleActions
             if (system.TemplateId == "ordem_paranormal" && next.Get(ParanormalProgression.LevelKey) != old.Get(ParanormalProgression.LevelKey) &&
                 (!master || !ruleExecution || next.Get(ParanormalProgression.LevelKey) is < 1 or > 20))
                 return "Registre o nível de experiência pela ação de progressão da campanha.";
+            if (system.TemplateId == "ordem_paranormal")
+            {
+                var managed = next.State.Keys.Union(old.State.Keys).Where(key => ParanormalAttributes.Reserved(key) ||
+                    ParanormalExposureRules.Reserved(key) || EstudosLanguages.Reserved(key));
+                if (!ruleExecution && !restoringHistory && managed.Any(key => next.Get(key) != old.Get(key)))
+                    return "Use as ações de progressão para alterar atributos, exposições e idiomas registrados.";
+                var progressionError = ParanormalAttributes.Validate(next) ?? EstudosLanguages.Validate(old, next, ruleExecution || restoringHistory);
+                if (progressionError is not null) return progressionError;
+            }
             var settings = Describe(system, empty with { Fields = after }).Settings;
             foreach (var setting in settings)
                 if (next.Get(setting.Key) < setting.Min || next.Get(setting.Key) > setting.Max) return $"Configuração fora dos limites: {setting.Label}.";
@@ -155,14 +165,16 @@ public sealed class RuleState
     public Dictionary<string, JsonElement> Fields { get; }
     public Dictionary<string, int> State { get; } = [];
     public List<RuleRoll> Rolls { get; } = [];
+    public ParanormalCampaignRules? CampaignRules { get; }
     // Only explicitly configured creature immunities use this; player editions keep their existing defaults.
     public IReadOnlySet<string> ConditionImmunities { get; set; } = new HashSet<string>();
     public HashSet<string> ContextConditions { get; } = [];
     public HashSet<string> ConditionRelationExemptions { get; } = [];
-    public RuleState(CharacterInput input, Func<int, int>? draw = null)
+    public RuleState(CharacterInput input, Func<int, int>? draw = null, ParanormalCampaignRules? campaignRules = null)
     {
         character = input;
         this.draw = draw ?? (_ => throw new InvalidOperationException("Esta ação precisa de dados."));
+        CampaignRules = campaignRules;
         Fields = input.Fields?.ToDictionary(x => x.Key, x => x.Value.Clone()) ?? [];
         if (!Fields.TryGetValue(SheetRuleActions.StateKey, out var rows)) return;
         if (rows.ValueKind != JsonValueKind.Array) throw new ArgumentException("Estado de regras inválido.");
@@ -185,14 +197,17 @@ public sealed class RuleState
     public int ParanormalSkill(string key)
     {
         var bonus = N(key);
-        if (!Fields.TryGetValue("pericias_detalhes", out var rows) || rows.ValueKind != JsonValueKind.Array) return bonus;
+        var training = ParanormalSkillDetail(key, "treino");
+        return bonus + training + ParanormalSkillDetail(key, "outros") + ParanormalExposureRules.SkillModifier(this, key, training > 0);
+    }
+    private int ParanormalSkillDetail(string key, string column)
+    {
+        if (!Fields.TryGetValue("pericias_detalhes", out var rows) || rows.ValueKind != JsonValueKind.Array) return 0;
         foreach (var row in rows.EnumerateArray())
-        {
-            if (row.ValueKind != JsonValueKind.Object || !row.TryGetProperty("chave", out var name) || name.ValueKind != JsonValueKind.String || name.GetString() != key) continue;
-            foreach (var column in new[] { "treino", "outros" }) if (row.TryGetProperty(column, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)) bonus += number;
-            break;
-        }
-        return bonus;
+            if (row.ValueKind == JsonValueKind.Object && row.TryGetProperty("chave", out var name) &&
+                name.ValueKind == JsonValueKind.String && name.GetString() == key && row.TryGetProperty(column, out var value) &&
+                value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)) return number;
+        return 0;
     }
     public void Set(string key, int value) { if (value == 0) State.Remove(key); else State[key] = value; }
     public void Field(string key, int value) => Fields[key] = JsonSerializer.SerializeToElement(value);

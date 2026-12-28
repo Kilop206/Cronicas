@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Chronicles.Application.Campaigns;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Chronicles.Api;
 
@@ -36,10 +37,17 @@ public static class CampaignEndpoints
             var result = await command.Status(id, actor, input.Status, http.RequestAborted);
             return CampaignHttpResult.Error(result) ?? Results.NoContent();
         }).Produces(204).Produces(401).Produces(403).Produces(404).Produces(409).ProducesValidationProblem();
+        api.MapDelete("/campaigns/{id:guid}", async Task<IResult> (Guid id, [FromBody] DeleteInput input, HttpContext http, DeleteCampaign command) =>
+        {
+            if (UserId(http) is not { } actor) return Results.Unauthorized();
+            var result = await command.Execute(id, actor, input.Name, input.UpdatedAt, http.RequestAborted);
+            return CampaignHttpResult.Error(result) ?? Results.NoContent();
+        }).RequireRateLimiting("account").Produces(204).Produces(401).Produces(403).Produces(404).Produces(409).ProducesValidationProblem();
     }
     private static Guid? UserId(HttpContext http) => Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
     public sealed record CampaignInput(string Name, string Description, string AccentColor);
     public sealed record StatusInput(string Status);
+    public sealed record DeleteInput(string? Name, DateTime UpdatedAt);
 }
 
 internal static class CampaignHttpResult

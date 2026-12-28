@@ -3,7 +3,15 @@ import { Subscription, finalize } from 'rxjs';
 import { ApiService, Character, RpgSystem, apiError } from '../../../api';
 
 type Checks = Record<string, {expression: string | null; error: string | null}>;
-type Progression = { level: number; nex: number; independentNex: boolean; extraAttributes?: object | null };
+export type ParanormalProgression = {
+  level: number; nex: number; independentNex: boolean; exposureEffort?: number;
+  extraAttributes?: { additionalMovement: number } | null;
+  attributeProgression?: { initial: Record<string, number> | null; availableLevels: number[] } | null;
+  languages?: {
+    budget: number; spent: number;
+    entries: { nome: string; familia: string; pagos: number; estudados: number; nativo: boolean; sucessos: number }[];
+  } | null;
+};
 
 @Injectable()
 export class D20RuleRollContext implements OnDestroy {
@@ -16,7 +24,7 @@ export class D20RuleRollContext implements OnDestroy {
   private request?: Subscription;
   private version = '';
   readonly checks = signal<Checks>({});
-  readonly progression = signal<Progression | null>(null);
+  readonly progression = signal<ParanormalProgression | null>(null);
   refresh() {
     const character = this.character();
     const version = `${character?.id}:${character?.version}:${this.system()?.id}`;
@@ -25,7 +33,7 @@ export class D20RuleRollContext implements OnDestroy {
     if (!character || !this.supported()) return;
     this.request = this.api.characterRules(character.id).subscribe({ next: result => {
       if (!result.supported) return;
-      const view = result.rules as { checks?: Checks; progression?: Progression };
+      const view = result.rules as { checks?: Checks; progression?: ParanormalProgression };
       this.checks.set(view.checks ?? {});
       this.progression.set(view.progression ?? null);
     }, error: () => { this.checks.set({}); this.progression.set(null); } });
@@ -34,7 +42,7 @@ export class D20RuleRollContext implements OnDestroy {
   supported() {
     const system = this.system();
     return !!system && system.fields.some(f => f.key === 'estado_regras') && (
-      system.templateId === 'ordem_paranormal' && [6, 7].includes(system.templateVersion) && system.rulesetVersion === '1.3' ||
+      system.templateId === 'ordem_paranormal' && [6, 7, 8].includes(system.templateVersion) && system.rulesetVersion === '1.3' ||
       system.templateId === 'tormenta20' && [3, 4].includes(system.templateVersion) && system.rulesetVersion === 'jogo-do-ano-2024-v1.3');
   }
   roll(expression: string, visibility: 'campaign' | 'private', label: string, message: (text: string) => void, busy: (value: boolean) => void) {

@@ -3,7 +3,9 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Chronicles.Api.Data;
 using Chronicles.Api.Models;
+using Chronicles.Infrastructure.Characters;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Chronicles.Api;
 
@@ -51,8 +53,7 @@ public static class SystemEndpoints
                 return Results.Conflict(new { message = "O modelo mudou. Recarregue antes de salvar." });
             var errors = Validate(input);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
-            var history = (previous.History ?? []).Append(Snapshot(system, previous)).TakeLast(10).ToArray();
-            var next = Definition(input) with { Revision = previous.Revision + 1, History = history,
+            var next = Definition(input) with { Revision = previous.Revision + 1,
                 NpcTemplates = input.NpcTemplates ?? previous.NpcTemplates,
                 CustomEffects = input.CustomEffects ?? previous.CustomEffects,
                 CthulhuOccupations = input.CthulhuOccupations ?? (input.TemplateId == previous.TemplateId && input.TemplateVersion == previous.TemplateVersion && input.RulesetVersion == previous.RulesetVersion ? previous.CthulhuOccupations : null) };
@@ -60,34 +61,18 @@ public static class SystemEndpoints
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["effects"] = [effectError] });
             if (CthulhuOccupationDefinition.Validate(next.CthulhuOccupations, input.Fields) is { } occupationError)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["occupations"] = [occupationError] });
+            if (!ParanormalThreatSchema.CampaignSupports(next) && (next.NpcTemplates ?? []).Any(template => template.Sheet is not null))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["npcTemplates"] = ["Modelos de ameaça exigem Ordem Paranormal 1.3."] });
             var renames = input.FieldRenames ?? new Dictionary<string, string>();
             if (renames.Count > 100 || renames.Values.Distinct(StringComparer.Ordinal).Count() != renames.Count
+                || renames.Values.Any(renames.ContainsKey)
                 || renames.Any(pair => pair.Key == pair.Value
                     || previous.Fields.FirstOrDefault(field => field.Key == pair.Key) is not { } oldField
                     || input.Fields.FirstOrDefault(field => field.Key == pair.Value) is not { } newField
                     || oldField.Type != newField.Type))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["fieldRenames"] = ["Migração de campos inválida."] });
-            var fieldsChanged = JsonSerializer.Serialize(previous.Fields) != JsonSerializer.Serialize(input.Fields);
-            if (renames.Count > 0 || fieldsChanged)
-            {
-                var characters = await db.Characters.Where(character => character.SystemVersionId == null && character.Campaign!.SystemId == id).ToListAsync();
-                foreach (var character in characters)
-                {
-                    var values = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(character.FieldsJson) ?? [];
-                    var migrated = SheetSchemaMigration.Apply(values, renames, input.Fields);
-                    if (migrated.Error is not null)
-                        return Results.ValidationProblem(new Dictionary<string, string[]> { ["fieldRenames"] = [migrated.Error] });
-                    if (!migrated.Changed) continue;
-                    CharacterHistory.Capture(db, character, userId);
-                    character.FieldsJson = JsonSerializer.Serialize(migrated.Values);
-                    character.UpdatedAt = DateTime.UtcNow;
-                }
-            }
-            system.Name = input.Name.Trim(); system.Description = input.Description.Trim(); system.SchemaJson = JsonSerializer.Serialize(next); system.UpdatedAt = DateTime.UtcNow;
-            try { await db.SaveChangesAsync(); }
-            catch (DbUpdateConcurrencyException) { return Results.Conflict(new { message = "O modelo mudou. Recarregue antes de salvar." }); }
-            await transaction.CommitAsync(http.RequestAborted);
-            return Results.Ok(View(system));
+            next = next with { History = UpdatedHistory(system, previous, renames) };
+            return await ApplyRevision(db, transaction, system, previous, next, input.Name.Trim(), input.Description.Trim(), userId, http.RequestAborted);
         });
 
         api.MapPost("/systems/{id:guid}/revisions/{revision:int}/restore", async Task<IResult> (Guid id, int revision, RestoreSystemInput input, HttpContext http, AppDbContext db) =>
@@ -100,27 +85,11 @@ public static class SystemEndpoints
             if (input.ExpectedRevision != current.Revision) return Results.Conflict(new { message = "O modelo mudou. Recarregue antes de restaurar." });
             var target = current.History?.LastOrDefault(item => item.Revision == revision);
             if (target is null) return Results.NotFound();
-            var characters = await db.Characters.Where(character => character.SystemVersionId == null && character.Campaign!.SystemId == id).ToListAsync();
-            foreach (var character in characters)
-            {
-                var values = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(character.FieldsJson) ?? [];
-                var migrated = SheetSchemaMigration.Apply(values, new Dictionary<string, string>(), target.Fields);
-                if (migrated.Error is not null)
-                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["revision"] = [migrated.Error] });
-                if (!migrated.Changed) continue;
-                CharacterHistory.Capture(db, character, userId);
-                character.FieldsJson = JsonSerializer.Serialize(migrated.Values);
-                character.UpdatedAt = DateTime.UtcNow;
-            }
-            var history = (current.History ?? []).Append(Snapshot(system, current)).TakeLast(10).ToArray();
-            system.Name = target.Name; system.Description = target.Description;
-            system.SchemaJson = JsonSerializer.Serialize(new SystemDefinition(target.Fields, target.Layout, target.TemplateId,
-                target.TemplateVersion, target.RulesetVersion, target.RendererMode, current.Revision + 1, history, target.NpcTemplates, target.CthulhuOccupations, target.CustomEffects));
-            system.UpdatedAt = DateTime.UtcNow;
-            try { await db.SaveChangesAsync(); }
-            catch (DbUpdateConcurrencyException) { return Results.Conflict(new { message = "O modelo mudou. Recarregue antes de restaurar." }); }
-            await transaction.CommitAsync(http.RequestAborted);
-            return Results.Ok(View(system));
+            var history = UpdatedHistory(system, current, SystemCharacterUpdates.RestoreRenames(current, target));
+            var next = new SystemDefinition(target.Fields, target.Layout, target.TemplateId,
+                target.TemplateVersion, target.RulesetVersion, target.RendererMode, current.Revision + 1, history,
+                target.NpcTemplates, target.CthulhuOccupations, target.CustomEffects);
+            return await ApplyRevision(db, transaction, system, current, next, target.Name, target.Description, userId, http.RequestAborted);
         });
 
         api.MapDelete("/systems/{id:guid}", async Task<IResult> (Guid id, HttpContext http, AppDbContext db) =>
@@ -131,11 +100,35 @@ public static class SystemEndpoints
             if (system is null) return Results.NotFound();
             if (await db.Campaigns.AnyAsync(x => x.SystemId == id)) return Results.Conflict(new { message = "Remova este sistema das campanhas antes de excluí-lo." });
             if (await db.RpgSystemVersions.AnyAsync(x => x.RpgSystemId == id)) return Results.Conflict(new { message = "Este sistema possui versões fixadas em fichas e precisa ser preservado." });
+            if (await db.Npcs.AnyAsync(x => x.TemplateSystemId == id)) return Results.Conflict(new { message = "Há NPCs vinculados aos modelos deste sistema." });
             db.RpgSystems.Remove(system); await db.SaveChangesAsync();
             await transaction.CommitAsync(http.RequestAborted);
             return Results.NoContent();
         });
     }
+
+    private static async Task<IResult> ApplyRevision(AppDbContext db, IDbContextTransaction transaction,
+        RpgSystem system, SystemDefinition previous, SystemDefinition next, string name, string description, Guid actor, CancellationToken ct)
+    {
+        system.Name = name;
+        system.Description = description;
+        system.SchemaJson = JsonSerializer.Serialize(next);
+        system.UpdatedAt = DateTime.UtcNow;
+        var error = await SystemCharacterUpdates.Apply(db, system, previous, next, actor, ct)
+            ?? await SystemNpcUpdates.Apply(db, system, previous, next, actor, ct);
+        if (error is not null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["sheets"] = [error] });
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException) { return Results.Conflict(new { message = "Uma ficha ou o modelo mudou. Recarregue antes de salvar." }); }
+        return Results.Ok(View(system));
+    }
+
+    private static SystemRevision[] UpdatedHistory(RpgSystem system, SystemDefinition previous, Dictionary<string, string> renames)
+        => (previous.History ?? []).Append(Snapshot(system, previous) with { FieldRenamesToNext = renames.Count == 0 ? null : renames })
+            .TakeLast(10).ToArray();
 
     private static Guid? UserId(HttpContext http) => Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
     private static SystemDefinition Definition(SystemInput input) => new(input.Fields, input.Layout, input.TemplateId,

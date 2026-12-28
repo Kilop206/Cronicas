@@ -12,7 +12,7 @@ public static partial class CharacterEndpoints
         api.MapGet("/public/sheets/{id:guid}", async Task<IResult> (Guid id, HttpContext http, AppDbContext db) =>
         {
             http.Response.Headers.CacheControl = "no-store";
-            var sheet = await db.Characters.AsNoTracking().Where(c => c.Id == id && c.CampaignId == null && c.Published && c.ArchivedAt == null)
+            var sheet = await CharacterSheetPersistence.PublicSheets(db).AsNoTracking().Where(c => c.Id == id)
                 .Select(c => new { c.Name, Biography = c.PublicBiography, c.PortraitUrl, c.Health, c.MaxHealth, c.Sanity, c.MaxSanity, c.Mana, c.MaxMana,
                     HasPortrait = c.Images.Any(x => x.Kind == "portrait"), HasToken = c.Images.Any(x => x.Kind == "token") })
                 .SingleOrDefaultAsync(http.RequestAborted);
@@ -61,7 +61,8 @@ public static partial class CharacterEndpoints
             var role = await CharacterSheetPersistence.Access(db, actor).Where(x => x.Character.Id == id).Select(x => x.Role).SingleOrDefaultAsync(ct);
             if (role is null) return Results.NotFound();
             if (!CharacterAccessPolicy.CanManage(character.OwnerId, actor, role)) return Results.StatusCode(StatusCodes.Status403Forbidden);
-            if (input.Action is not ("archive" or "unarchive") && (!owner || !personal)) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (input.Action == "visibility" && !owner || input.Action is not ("archive" or "unarchive" or "visibility") && (!owner || !personal))
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
         }
         if (character.Version != input.Version) return ManagementConflict("A ficha mudou. Recarregue antes de confirmar.");
 
@@ -73,9 +74,14 @@ public static partial class CharacterEndpoints
                 character.ArchivedAt = input.Action == "archive" ? DateTime.UtcNow : null;
                 break;
             case "visibility":
-                if (input.Mode is not ("public" or "private") || input.Biography?.Length > 3000) return ManagementError("Informe uma visibilidade e uma apresentação de até 3000 caracteres.");
+                if (input.Mode is not ("public" or "private" or "campaign") || input.Biography?.Length > 3000)
+                    return ManagementError("Informe uma visibilidade e uma apresentação de até 3000 caracteres.");
+                if (input.Mode == "campaign" && personal) return ManagementError("Vincule a ficha a uma campanha para usar esta visibilidade.");
+                var wasVisible = CharacterSheetPersistence.Visibility(character) != "private";
                 CharacterHistory.Capture(db, character, actor);
                 character.Published = input.Mode == "public";
+                character.PrivateInCampaign = input.Mode == "private" && !personal;
+                if (input.Mode == "private" && wasVisible) character.OverlayKeyHash = null;
                 character.PublicBiography = input.Biography?.Trim() ?? character.PublicBiography;
                 break;
             case "grant":
@@ -149,6 +155,7 @@ public static partial class CharacterEndpoints
                 .Select(g => new { g.UserId, g.User.DisplayName, g.Role }).ToArrayAsync(ct)
             : [];
         return new { character.Version, character.ArchivedAt, Personal = personalOwner, character.Published, Biography = character.PublicBiography,
+            Visibility = CharacterSheetPersistence.Visibility(character), CanChangeVisibility = character.OwnerId == actor,
             TransferPending = personalOwner && character.TransferRecipientId != null, grants };
     }
 
@@ -162,6 +169,7 @@ public static partial class CharacterEndpoints
         }
         await db.CharacterGrants.Where(g => g.CharacterId == character.Id).ExecuteDeleteAsync(ct);
         character.Published = false;
+        character.PrivateInCampaign = false;
         character.PublicBiography = "";
         character.TransferRecipientId = null;
         character.OverlayKeyHash = null;

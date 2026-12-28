@@ -3,7 +3,7 @@ import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, inject, s
 import { FormsModule } from '@angular/forms';
 import { Subscription, finalize } from 'rxjs';
 import { ApiService, NpcInput, apiError } from '../../api';
-import { HordeRecommendation, ThreatGuideRecommendation } from '../../core/models/paranormal-campaign-rules';
+import { HordeRecommendation, ThreatAccuracy, ThreatEncounterBudget, ThreatGuideRecommendation } from '../../core/models/paranormal-campaign-rules';
 
 @Component({
   selector: 'app-paranormal-threat-guide',
@@ -45,6 +45,28 @@ import { HordeRecommendation, ThreatGuideRecommendation } from '../../core/model
         </div>
       </ng-container>
       <details class="room-note">
+        <summary>Orçamento de VD e probabilidade de acerto</summary>
+        <div class="guide-fields">
+          <label>Níveis dos personagens<input [(ngModel)]="levels" [ngModelOptions]="standalone" placeholder="14, 14, 14, 14, 14"></label>
+          <label>Dificuldade<select [(ngModel)]="difficulty" [ngModelOptions]="standalone">
+            <option *ngFor="let item of difficulties" [value]="item[0]">{{ item[1] }}</option>
+          </select></label>
+          <label>Fator de capacidade do grupo<input type="number" [(ngModel)]="capacity" [ngModelOptions]="standalone" min="0.01" step="0.01"></label>
+          <label *ngIf="difficulty === 'insuperavel'">Fator insuperável<input type="number" [(ngModel)]="insuperable" [ngModelOptions]="standalone" min="2.01" step="0.01"></label>
+        </div>
+        <button type="button" [disabled]="!levels.trim() || budgetBusy()" (click)="consultBudget()">Calcular orçamento de VD</button>
+        <p *ngIf="budget() as result" role="status">VD do grupo {{ result.groupVd }} · fator {{ result.difficultyFactor }} · VD de referência {{ result.recommendedVd | number:'1.0-3' }}.</p>
+        <p *ngIf="budgetError()" role="alert" class="form-error">{{ budgetError() }}</p>
+        <div class="guide-fields">
+          <label>Dados de ataque<input type="number" [(ngModel)]="test.dice" [ngModelOptions]="standalone" min="1" max="40"></label>
+          <label>Bônus do teste<input type="number" [(ngModel)]="test.bonus" [ngModelOptions]="standalone"></label>
+          <label>Defesa de referência<input type="number" [(ngModel)]="test.defense" [ngModelOptions]="standalone" min="0"></label>
+        </div>
+        <button type="button" [disabled]="accuracyBusy()" (click)="consultAccuracy()">Estimar acerto</button>
+        <p *ngIf="accuracy() as result" role="status">Chance estimada {{ result.hitProbability | percent:'1.0-1' }} · iniciativa narrativa {{ result.narrativeInitiative }}.</p>
+        <p *ngIf="accuracyError()" role="alert" class="form-error">{{ accuracyError() }}</p>
+      </details>
+      <details class="room-note">
         <summary>Horda e Presença coletiva</summary>
         <div class="guide-fields">
           <label>PV por integrante<input type="number" [(ngModel)]="horde.individualHealth" [ngModelOptions]="standalone" min="1" max="9999"></label>
@@ -67,6 +89,8 @@ export class ParanormalThreatGuideComponent implements OnChanges, OnDestroy {
   private api = inject(ApiService);
   private query?: Subscription;
   private hordeQuery?: Subscription;
+  private budgetQuery?: Subscription;
+  private accuracyQuery?: Subscription;
   private consulted = '';
   readonly standalone = {standalone:true};
   readonly roles = [
@@ -85,6 +109,20 @@ export class ParanormalThreatGuideComponent implements OnChanges, OnDestroy {
   hordeResult = signal<HordeRecommendation | null>(null);
   hordeError = signal('');
   hordeBusy = signal(false);
+  readonly difficulties = [['trivial','Trivial'], ['facil','Fácil'], ['moderada','Moderada'],
+    ['equilibrada','Equilibrada'], ['desafiadora','Desafiadora'], ['dificil','Difícil'], ['extrema','Extrema'],
+    ['letal','Letal'], ['insuperavel','Insuperável']];
+  levels = '';
+  difficulty = 'equilibrada';
+  capacity = 1;
+  insuperable: number | null = null;
+  readonly budget = signal<ThreatEncounterBudget | null>(null);
+  readonly budgetError = signal('');
+  readonly budgetBusy = signal(false);
+  test = { dice: 1, bonus: 0, defense: 10 };
+  readonly accuracy = signal<ThreatAccuracy | null>(null);
+  readonly accuracyError = signal('');
+  readonly accuracyBusy = signal(false);
   ngOnChanges() {
     this.query?.unsubscribe();
     this.vd = this.draft.sheet?.challenge ?? 0;
@@ -93,7 +131,7 @@ export class ParanormalThreatGuideComponent implements OnChanges, OnDestroy {
     this.hordeQuery?.unsubscribe();
     this.hordeResult.set(null);
   }
-  ngOnDestroy() { this.query?.unsubscribe(); this.hordeQuery?.unsubscribe(); }
+  ngOnDestroy() { this.query?.unsubscribe(); this.hordeQuery?.unsubscribe(); this.budgetQuery?.unsubscribe(); this.accuracyQuery?.unsubscribe(); }
   validVd() { return this.vd !== null && Number.isInteger(this.vd) && this.vd >= 0 && this.vd <= 1000; }
   private key() { return [this.vd, this.role, this.kind].join('/'); }
   current() { return this.key() === this.consulted; }
@@ -112,6 +150,28 @@ export class ParanormalThreatGuideComponent implements OnChanges, OnDestroy {
     this.hordeBusy.set(true); this.hordeResult.set(null); this.hordeError.set('');
     this.hordeQuery = this.api.threatHorde(this.campaignId, this.horde).pipe(finalize(() => this.hordeBusy.set(false))).subscribe({
       next: result => this.hordeResult.set(result), error: error => this.hordeError.set(apiError(error))
+    });
+  }
+  consultBudget() {
+    if (this.budgetBusy()) return;
+    this.budget.set(null); this.budgetError.set('');
+    const raw = this.levels.trim().split(/[\s,;]+/);
+    if (raw.some(level => !/^\d+$/.test(level))) {
+      this.budgetError.set('Separe os níveis com vírgulas ou espaços.');
+      return;
+    }
+    this.budgetBusy.set(true);
+    this.budgetQuery = this.api.threatEncounterBudget(this.campaignId, {
+      levels: raw.map(Number), difficulty: this.difficulty, capacityFactor: this.capacity, insuperableFactor: this.insuperable
+    }).pipe(finalize(() => this.budgetBusy.set(false))).subscribe({
+      next: result => this.budget.set(result), error: error => this.budgetError.set(apiError(error))
+    });
+  }
+  consultAccuracy() {
+    if (this.accuracyBusy()) return;
+    this.accuracyBusy.set(true); this.accuracy.set(null); this.accuracyError.set('');
+    this.accuracyQuery = this.api.threatAccuracy(this.campaignId, this.test).pipe(finalize(() => this.accuracyBusy.set(false))).subscribe({
+      next: result => this.accuracy.set(result), error: error => this.accuracyError.set(apiError(error))
     });
   }
   range(value: { minimum: number; maximum: number }) {

@@ -257,6 +257,9 @@ namespace Chronicles.Api.Migrations
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)");
 
+                    b.Property<bool>("PrivateInCampaign")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("PublicBiography")
                         .IsRequired()
                         .HasMaxLength(3000)
@@ -298,7 +301,10 @@ namespace Chronicles.Api.Migrations
                     b.HasIndex("OwnerId", "Name")
                         .HasFilter("\"CampaignId\" IS NULL");
 
-                    b.ToTable("characters", (string)null);
+                    b.ToTable("characters", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_character_private_in_campaign", "NOT \"PrivateInCampaign\" OR (\"CampaignId\" IS NOT NULL AND NOT \"Published\")");
+                        });
                 });
 
             modelBuilder.Entity("Chronicles.Api.Models.CharacterAbility", b =>
@@ -1042,6 +1048,13 @@ namespace Chronicles.Api.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<string>("TemplateId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid?>("TemplateSystemId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1056,6 +1069,8 @@ namespace Chronicles.Api.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("TemplateSystemId");
+
                     b.HasIndex("CampaignId", "Name");
 
                     b.ToTable("npcs", null, t =>
@@ -1063,6 +1078,8 @@ namespace Chronicles.Api.Migrations
                             t.HasCheckConstraint("CK_npc_health", "\"Health\" >= 0 AND \"Health\" <= \"MaxHealth\" AND \"MaxHealth\" BETWEEN 1 AND 9999");
 
                             t.HasCheckConstraint("CK_npc_status", "\"Status\" IN ('active','missing','deceased','unknown')");
+
+                            t.HasCheckConstraint("CK_npc_template_link", "(\"TemplateSystemId\" IS NULL) = (\"TemplateId\" IS NULL)");
 
                             t.HasCheckConstraint("CK_npc_visibility", "\"Visibility\" IN ('gm','campaign')");
                         });
@@ -1793,7 +1810,14 @@ namespace Chronicles.Api.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("Chronicles.Api.Models.RpgSystem", "TemplateSystem")
+                        .WithMany()
+                        .HasForeignKey("TemplateSystemId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Campaign");
+
+                    b.Navigation("TemplateSystem");
                 });
 
             modelBuilder.Entity("Chronicles.Api.Models.PasswordResetCode", b =>

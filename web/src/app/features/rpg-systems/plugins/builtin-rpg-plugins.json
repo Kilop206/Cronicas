@@ -13,7 +13,7 @@
       "id": "ordem_paranormal",
       "name": "Ordem Paranormal",
       "version": "1.3",
-      "schemaVersion": "7"
+      "schemaVersion": "8"
     },
     "rulesetId": "ordem_paranormal:1.3",
     "rendererId": "ordem_paranormal",
@@ -24,11 +24,13 @@
       4,
       5,
       6,
-      7
+      7,
+      8
     ],
     "executableSchemaVersions": [
       6,
-      7
+      7,
+      8
     ],
     "requiredFields": [
       "nex",

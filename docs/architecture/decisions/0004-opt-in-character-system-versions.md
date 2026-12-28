@@ -1,5 +1,7 @@
 # ADR 0004 — Versão de sistema fixada explicitamente por personagem
 
+A política atual propaga revisões do sistema de origem para os vínculos diretos, preservando as capturas anteriores. Este ADR registra a decisão original. [Atualizações de sistema](../../character-management.md#atualizações-de-sistema)
+
 Estado: implementado e validado localmente em 09/11/2026.
 
 ## Contexto e decisão

@@ -19,8 +19,9 @@ public sealed class ExecuteCharacterRule(ICharacterRuleStore store, RpgPluginReg
         if (current.System is null) return Invalid("A campanha não tem sistema associado.");
         var engine = plugins.RulesFor(current.System);
         var paranormal = engine is CompiledRulesPlugin && ParanormalThreatSchema.CampaignSupports(current.System);
-        if (paranormal && !master && command.Action is "experience-level" or "nex-exposure")
-            return new(Failure: RuleFailure.Forbidden, Message: "O mestre confirma a progressão de nível e as exposições.");
+        if (paranormal && !master && (command.Action is "experience-level" or "nex-exposure" or "language-budget" or "language-permanent-intellect" ||
+            command.Action == "language-native" && EstudosLanguages.HasNative(current.State)))
+            return new(Failure: RuleFailure.Forbidden, Message: "Esta ação de progressão precisa ser confirmada pelo mestre.");
         var custom = command.Action == "declarative-effect";
         var effect = custom ? current.System.CustomEffects?.FirstOrDefault(item => item.Id == command.Option) : null;
         if (custom && effect is null) return Invalid("Efeito indisponível nesta versão da ficha.");

@@ -19,25 +19,26 @@ public static partial class CharacterEndpoints
         {
             if (UserId(http) is not { } actor) return Results.Unauthorized();
             var allowed = CharacterSheetPersistence.Readable(db, actor).Where(c => c.Id == id).Select(c => c.Id);
-            return await Image(db, kind, allowed, http.RequestAborted);
+            return await Image(db, kind, allowed, http);
         });
         api.MapGet("/public/sheets/{id:guid}/images/{kind}", (Guid id, string kind, HttpContext http, AppDbContext db) =>
-            Image(db, kind, db.Characters.Where(c => c.Id == id && c.CampaignId == null && c.Published && c.ArchivedAt == null).Select(c => c.Id), http.RequestAborted));
+            Image(db, kind, CharacterSheetPersistence.PublicSheets(db).Where(c => c.Id == id).Select(c => c.Id), http));
         api.MapGet("/overlay/{key}/portrait", (string key, HttpContext http, AppDbContext db) =>
         {
             if (!OverlayCapability.IsValid(key)) return Task.FromResult(Results.NotFound());
             var hash = OverlayCapability.Hash(key);
-            return Image(db, "portrait", db.Characters.Where(c => c.OverlayKeyHash == hash).Select(c => c.Id), http.RequestAborted);
+            return Image(db, "portrait", db.Characters.Where(c => c.OverlayKeyHash == hash).Select(c => c.Id), http);
         });
         api.MapPut("/characters/{id:guid}/images/{kind}", SaveImage).RequireRateLimiting("account");
         api.MapDelete("/characters/{id:guid}/images/{kind}", SaveImage).RequireRateLimiting("account");
     }
 
-    private static async Task<IResult> Image(AppDbContext db, string kind, IQueryable<Guid> allowed, CancellationToken ct)
+    private static async Task<IResult> Image(AppDbContext db, string kind, IQueryable<Guid> allowed, HttpContext http)
     {
+        http.Response.Headers.CacheControl = "no-store";
         if (kind is not ("portrait" or "token")) return Results.NotFound();
         var png = await db.CharacterImages.AsNoTracking().Where(i => i.Kind == kind && allowed.Contains(i.CharacterId))
-            .Select(i => i.Png).SingleOrDefaultAsync(ct);
+            .Select(i => i.Png).SingleOrDefaultAsync(http.RequestAborted);
         return png is null ? Results.NotFound() : Results.File(png, "image/png");
     }
 

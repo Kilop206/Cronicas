@@ -40,3 +40,5 @@ export interface ThreatGuideRecommendation {
 }
 
 export interface HordeRecommendation { health: number; vd: number; active: number; damageMultiplier: number; presenceDice: number; }
+export interface ThreatEncounterBudget { groupVd: number; difficultyFactor: number; capacityFactor: number; recommendedVd: number; }
+export interface ThreatAccuracy { hitProbability: number; narrativeInitiative: number; }

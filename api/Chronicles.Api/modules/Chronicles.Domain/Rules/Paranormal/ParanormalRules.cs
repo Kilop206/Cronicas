@@ -2,7 +2,7 @@ namespace Chronicles.Domain;
 
 public static class ParanormalRules
 {
-    public static RuleView Describe(RuleState s, ParanormalCampaignRules? rules = null)
+    public static RuleView Describe(RuleState s, ParanormalCampaignRules? rules = null, SystemDefinition? system = null)
     {
         var progression = ParanormalProgression.Read(s, rules);
         var level = progression.Level;
@@ -30,7 +30,21 @@ public static class ParanormalRules
                 new("nex-exposure", "Registrar exposição confirmada", Options: [
                     new("branda", "Branda"), new("moderada", "Moderada"), new("profunda", "Profunda"), new("total", "Total"),
                     new("ritual-1", "Ritual de 1º círculo"), new("ritual-2", "Ritual de 2º círculo"),
-                    new("ritual-3", "Ritual de 3º círculo"), new("ritual-4", "Ritual de 4º círculo")])];
+                    new("ritual-3", "Ritual de 3º círculo"), new("ritual-4", "Ritual de 4º círculo")]),
+                .. ParanormalExposureRules.Actions(s, progression.Nex)];
+        if (system is not null && ParanormalAttributes.Supports(system))
+        {
+            var ledger = ParanormalAttributes.Read(s, level);
+            progression = progression with { AttributeProgression = ledger };
+            if (ledger.Initial is null) actions = [.. actions, new("attributes-assign", "Distribuir atributos iniciais", Hidden: true)];
+            if (ledger.AvailableLevels.Length != 0 && s.Text("classe_regra") is "combatente" or "especialista" or "ocultista")
+                actions = [.. actions, new("attribute-increase", "Aumentar atributo", Hidden: true)];
+        }
+        if (rules?.Has("estudos-idiomas") == true && system?.Fields.Any(field => field.Key == EstudosLanguages.Field) == true)
+        {
+            actions = [.. actions, .. EstudosLanguages.Actions];
+            progression = progression with { Languages = EstudosLanguages.Read(s) };
+        }
         var attributes = progression.ExtraAttributes;
         RuleStat[] studyStats = attributes is null ? [] :
         [
@@ -46,7 +60,13 @@ public static class ParanormalRules
             new("Carga sem penalidade / máxima", $"{capacity} / {capacity * 2}"),
             new("Estado", s.Get("morto") > 0 ? "Morto" : s.Get("morrendo") > 0 ? "Morrendo" : s.Health * 2 <= s.MaxHealth ? "Machucado" : "Ativo"),
             new("Estado mental", s.Get("insano") > 0 ? "Insano" : s.Get("enlouquecendo") > 0 ? "Enlouquecendo" : s.Sanity * 2 <= s.MaxSanity ? "Perturbado" : "Estável"),
-            ..studyStats
+            ..studyStats,
+            ..(progression.Nex >= 25 && progression.IndependentNex ? new RuleStat[] {
+                new("Ocultismo", "Permitido sem treino; +2 se treinado.") } : []),
+            ..(progression.Nex >= 35 && progression.IndependentNex ? new RuleStat[] {
+                new("PE por exposição", progression.ExposureEffort.ToString()) } : []),
+            ..(progression.Nex >= 50 && progression.IndependentNex && string.IsNullOrWhiteSpace(s.Text("afinidade")) ? new RuleStat[] {
+                new("Afinidade", "Elegível na próxima transcendência.") } : [])
         ], [
             new("limite_pe_bonus", "Ajuste ao limite de PE", -20, 20), new("dt_bonus", "Ajuste à DT de rituais", -50, 50),
             new("carga_bonus", "Espaços extras de carga", 0, 100), new("morrendo", "Morrendo", 0, 1),
@@ -136,10 +156,25 @@ public static class ParanormalRules
                 var exposure = option.StartsWith("ritual-", StringComparison.Ordinal)
                     ? ParanormalProgression.Exposure("ritual", option[^1] - '0')
                     : ParanormalProgression.Exposure(option);
+                if (command.ExposureGain is { } reduced)
+                {
+                    RuleState.Require(!option.StartsWith("ritual-", StringComparison.Ordinal) && reduced >= 0 && reduced <= exposure,
+                        "A redução de exposição deve ficar dentro do grau escolhido. Aprender ritual usa o círculo integral.");
+                    exposure = reduced;
+                }
                 var nex = ParanormalProgression.ProgressNex(progression.Nex, exposure, rules!.MaximumNex);
                 s.Field("nex", nex);
                 return $"NEX registrado: {nex}%.";
+            case "nex-social":
+            case "nex-physical":
+            case "nex-effort":
+                return ParanormalExposureRules.ApplyChoice(s, command);
+            case "attributes-assign":
+                return ParanormalAttributes.Assign(s, command.InitialAttributes);
+            case "attribute-increase":
+                return ParanormalAttributes.Increase(s, progression.Level, command.Amount, command.Option ?? "");
             default:
+                if (EstudosLanguages.Handles(command.Action)) return EstudosLanguages.Apply(s, command);
                 throw new ArgumentException("Ação desconhecida.");
         }
     }

@@ -1,6 +1,7 @@
 // Local production-build preview using the real Pages HTML/security middleware.
 // The only upstream allowed by this helper is the local development API.
 import { createServer } from 'node:http';
+import { connect } from 'node:net';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -18,7 +19,7 @@ async function asset(target) {
   try { return new Response(await readFile(filename), { headers: { 'content-type': types[path.extname(filename)] || 'application/octet-stream' } }); }
   catch { return new Response(null, { status: 404 }); }
 }
-createServer(async (incoming, outgoing) => {
+const server = createServer(async (incoming, outgoing) => {
   try {
     const url = new URL(incoming.url, `http://127.0.0.1:${port}`);
     const body = [];
@@ -33,4 +34,30 @@ createServer(async (incoming, outgoing) => {
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     outgoing.end(Buffer.from(await response.arrayBuffer()));
   } catch { outgoing.writeHead(500); outgoing.end('Falha no preview local.'); }
-}).listen(port, '127.0.0.1', () => console.log(`Quality preview: http://127.0.0.1:${port}`));
+});
+
+server.on('upgrade', (request, client, head) => {
+  if (!request.url || !URL.canParse(request.url, api)) {
+    client.destroy();
+    return;
+  }
+  const url = new URL(request.url, api);
+  if (url.origin !== api.origin || !url.pathname.startsWith('/api/hubs/') || request.headers.upgrade?.toLowerCase() !== 'websocket') {
+    client.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+    return;
+  }
+  const upstream = connect(Number(api.port || 80), api.hostname);
+  client.on('error', () => upstream.destroy());
+  client.on('close', () => upstream.destroy());
+  upstream.on('error', () => client.destroy());
+  upstream.on('connect', () => {
+    const headers = [];
+    for (let index = 0; index < request.rawHeaders.length; index += 2)
+      headers.push(`${request.rawHeaders[index]}: ${request.rawHeaders[index + 1]}`);
+    upstream.write(`GET ${url.pathname}${url.search} HTTP/1.1\r\n${headers.join('\r\n')}\r\n\r\n`);
+    if (head.length) upstream.write(head);
+    client.pipe(upstream).pipe(client);
+  });
+});
+
+server.listen(port, '127.0.0.1', () => console.log(`Quality preview: http://127.0.0.1:${port}`));

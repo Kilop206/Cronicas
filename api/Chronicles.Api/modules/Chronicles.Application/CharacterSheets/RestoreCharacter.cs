@@ -19,7 +19,7 @@ public sealed class RestoreCharacter(ICharacterLifecycleStore history, ICharacte
         // Unknown historical fields may be restored unchanged. GM access is checked against CURRENT values.
         var fieldErrors = CharacterSheetValidation.ValidateFields(current.System, restored, revision.State.Fields,
             CharacterAccessPolicy.IsMaster(current.Role), authorizationValues: current.State.Fields,
-            ruleValidator: current.System is null ? null : plugins.RulesFor(current.System));
+            ruleValidator: current.System is null ? null : plugins.RulesFor(current.System), restoringHistory: true);
         if (fieldErrors is not null) return new(Failure: CharacterWriteFailure.Invalid, Errors: fieldErrors);
         var result = await writer.Save(current, CharacterWriteValues.Normalize(revision.State, restored) with { Version = current.State.Version }, actor, ct);
         return result.Failure == CharacterWriteFailure.Forbidden ? new(Failure: CharacterWriteFailure.NotFound) : result;

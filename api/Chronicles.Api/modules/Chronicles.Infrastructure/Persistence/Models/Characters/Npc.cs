@@ -5,6 +5,9 @@ public sealed class Npc
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid CampaignId { get; set; }
     public Campaign Campaign { get; set; } = null!;
+    public Guid? TemplateSystemId { get; set; }
+    public RpgSystem? TemplateSystem { get; set; }
+    public string? TemplateId { get; set; }
     public required string Name { get; set; }
     public string? PortraitUrl { get; set; }
     public string Appearance { get; set; } = "";

@@ -120,7 +120,8 @@ for (const [level, training] of [[1, 2], [6, 2], [7, 4], [14, 4], [15, 6], [20, 
 assert.equal(resolveSheetRenderer({ ...dndSystem, templateId: t20.id, templateVersion: 1, fields: t20.fields })?.id, t20.id, 'Existing Tormenta20 sheets remain available');
 
 const order = templates.find(template => template.id === 'ordem_paranormal');
-assert.equal(order.version, 7, 'New Order templates are versioned without replacing existing sheets');
+assert.equal(order.version, 8, 'New Order templates include the versioned languages ledger');
+assert.equal(order.fields.find(field => field.key === 'idiomas_regras')?.type, 'table');
 assert.equal(order.rulesetVersion, '1.3');
 assert.equal(order.fields.find(field => field.key === 'classe_regra')?.type, 'select');
 assert.equal(JSON.stringify(paranormalV13BaseResources('especialista', 35, 2, 2)), JSON.stringify({ pv: 48, pe: 35, san: 40 }));

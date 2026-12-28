@@ -16,7 +16,7 @@ export function d20ConditionState(values: Record<string, SheetFieldValue>, healt
 }
 export function hasD20Conditions(system: RpgSystem | null) {
   return !!system && system.fields.some(field => field.key === 'estado_regras') && (
-    system.templateId === 'ordem_paranormal' && [6, 7].includes(system.templateVersion) && system.rulesetVersion === '1.3' ||
+    system.templateId === 'ordem_paranormal' && [6, 7, 8].includes(system.templateVersion) && system.rulesetVersion === '1.3' ||
     system.templateId === 'tormenta20' && [3, 4].includes(system.templateVersion) && system.rulesetVersion === 'jogo-do-ano-2024-v1.3');
 }
 export function d20Defense(values: Record<string, SheetFieldValue>, paranormal: boolean, ranged = false, health?: number, immunities:ReadonlySet<string>=new Set(), relationExemptions:ReadonlySet<string>=new Set(), contextConditions:readonly string[]=[]) {
@@ -26,10 +26,10 @@ export function d20Defense(values: Record<string, SheetFieldValue>, paranormal: 
   const prone = active.has('caido') ? ranged ? 5 : -5 : 0;
   return Number(values['defesa'] || 0) - (prone < 0 && paranormal ? Math.max(penalty, -prone) : penalty) + (prone < 0 && paranormal ? 0 : prone);
 }
-export function d20Speed(draft: CharacterInput, immunities:ReadonlySet<string>=new Set()) {
+export function d20Speed(draft: CharacterInput, immunities: ReadonlySet<string> = new Set(), base = Number(draft.fields['deslocamento'] || 0)) {
   const active = d20ConditionState(draft.fields, draft.health,immunities);
   if (active.has('imovel') || active.has('inconsciente')) return 0;
-  let speed = Number(draft.fields['deslocamento'] || 0);
+  let speed = base;
   if (active.has('lento')) speed = Math.floor(speed / 3) * 1.5;
   if (active.has('sobrecarregado')) speed = Math.max(0, speed - 3);
   if (active.has('caido')) speed = Math.min(speed, 1.5);

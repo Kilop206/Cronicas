@@ -23,7 +23,17 @@ let character = (await request(`/api/campaigns/${campaign.id}/characters`, playe
 character = (await request(`/api/v1/characters/${character.id}/system-version`, owner.cookie, 'POST', { expectedVersion: 1, registrySystemId: model.id, templateRevision: 1 })).body;
 const original = character.systemVersionId;
 model = (await request(`/api/systems/${model.id}`, owner.cookie, 'PUT', { ...model, name: 'Modelo revisado', fields: [{ ...fields[0], key: 'new_score', label: 'Atributo novo', max: 10 }, { ...fields[0], key: 'derived', label: 'Resultado calculado', formula: 'new_score * 3', max: 100 }] })).body;
-const browser = await chromium.launch({ channel: 'chrome', headless: true }); const errors = []; const pages = [];
+const migrations = `/api/v1/characters/${character.id}/system-migrations`;
+character = (await request(`/api/characters/${character.id}`, owner.cookie)).body;
+const originalTarget = (await request(`${migrations}/targets`, owner.cookie)).body.targets.find(target => target.versionId === original);
+const reversePlan = { expectedVersion: character.version, sourceVersionId: character.systemVersionId, targetVersionId: original,
+  targetRevision: originalTarget.revision, targetHash: originalTarget.contentHash, mappings: {}, values: {} };
+const reversePreview = (await request(`${migrations}/preview`, owner.cookie, 'POST', reversePlan)).body;
+character = (await request(migrations, owner.cookie, 'POST', { plan: reversePlan, previewHash: reversePreview.previewHash })).body;
+const sourceRevision = character.version;
+const browser = await chromium.launch({ channel: process.env.ARCHITECTURE_BROWSER_CHANNEL, headless: true }); const errors = []; const pages = [];
+const output = path.resolve(process.env.ARCHITECTURE_SCREENSHOTS || path.join(import.meta.dirname, '../docs/visual-validation/architecture'));
+fs.mkdirSync(output, { recursive: true });
 async function pageFor(user) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } }); const split = user.cookie.indexOf('=');
   await context.addCookies([{ name: user.cookie.slice(0, split), value: user.cookie.slice(split + 1), url: base }]);
@@ -49,8 +59,7 @@ try {
   const review = panel.getByRole('region', { name: 'Prévia da migração', exact: true });
   await review.getByRole('heading', { name: /Prévia · Modelo revisado/ }).waitFor();
   assert.equal(await review.getByRole('button', { name: 'Aplicar migração revisada', exact: true }).isDisabled(), true);
-  assert.equal((await request(`/api/characters/${character.id}`, owner.cookie)).body.version, 2, 'preview is read-only');
-  const output = path.resolve(import.meta.dirname, '../docs/visual-validation/architecture'); fs.mkdirSync(output, { recursive: true });
+  assert.equal((await request(`/api/characters/${character.id}`, owner.cookie)).body.version, sourceRevision, 'preview is read-only');
   for (const [width, height] of [[1440, 900], [1920, 1080], [768, 1024], [390, 844]]) {
     await masterPage.setViewportSize({ width, height });
     await masterPage.screenshot({ path: path.join(output, `assisted-migration-${width}x${height}.png`), fullPage: true, animations: 'disabled' });
@@ -94,7 +103,7 @@ try {
   console.log('Assisted migration Chrome: master-only controls, private draft guard, mapped preview, four screenshots/viewports, edit invalidation, invalid/valid adjustments, explicit confirmation, autosaved state, realtime player refresh, audit and reverse migration passed.');
 } catch (error) {
   if (pages[0]) {
-    await pages[0].screenshot({ path: path.resolve(import.meta.dirname, '../docs/visual-validation/architecture/assisted-migration-failure.png'), fullPage: true });
+    await pages[0].screenshot({ path: path.join(output, 'assisted-migration-failure.png'), fullPage: true });
     console.error(await pages[0].locator('app-character-system-migration').innerText());
   }
   throw error;

@@ -59,11 +59,61 @@ try {
   assert.equal(await publicPage.getByRole('button', { name: 'Salvar ficha' }).count(), 0);
   await guest.close();
 
+  await page.goto(new URL('/characters', base).href);
+  await page.getByLabel('Nome', { exact: true }).fill('Agente sem campanha');
+  const systems = page.locator('select[name="system"]');
+  await systems.selectOption('template:ordem_paranormal');
+  await page.getByRole('button', { name: 'Criar personagem', exact: true }).click();
+  await page.waitForURL(/\/characters\/[a-f0-9-]+$/);
+  await page.locator('app-paranormal-sheet').getByRole('heading', { name: 'Agente sem campanha' }).waitFor();
+  const agentPath = new URL(`/api${new URL(page.url()).pathname}`, base);
+  const agent = await (await context.request.get(agentPath.href)).json();
+  const personalSystem = await (await context.request.get(`${agentPath.href}/system`)).json();
+  assert.equal(agent.campaignId, null);
+  assert.ok(agent.systemVersionId);
+  assert.equal(personalSystem.templateId, 'ordem_paranormal');
+  const registry = await (await context.request.get(new URL('/api/systems', base).href)).json();
+  assert.equal(registry.filter(system => system.templateId === 'ordem_paranormal').length, 1);
+  const ownSystem = registry.find(system => system.templateId === 'ordem_paranormal');
+
+  await page.goto(new URL(`/systems/${ownSystem.id}`, base).href);
+  await page.getByRole('link', { name: 'Criar ficha pessoal', exact: true }).click();
+  await page.waitForURL(/\/characters\?system=/);
+  await systems.locator(`option[value="${ownSystem.id}"]`).waitFor({ state: 'attached' });
+  assert.equal(await systems.inputValue(), ownSystem.id);
+  await page.getByLabel('Nome', { exact: true }).fill('Segunda agente sem campanha');
+  await page.getByRole('button', { name: 'Criar personagem', exact: true }).click();
+  await page.waitForURL(/\/characters\/[a-f0-9-]+$/);
+  const secondAgent = await (await context.request.get(new URL(`/api${new URL(page.url()).pathname}`, base).href)).json();
+  assert.equal(secondAgent.campaignId, null);
+  assert.equal(secondAgent.systemVersionId, agent.systemVersionId);
+
   const campaignResponse = await context.request.post(new URL('/api/campaigns', base).href, { data: {
     name: 'Campanha de navegador', description: '', accentColor: '#b39a69'
   } });
   assert.equal(campaignResponse.status(), 201, await campaignResponse.text());
   const campaign = await campaignResponse.json();
+  const linkedResponse = await context.request.post(new URL(`/api/campaigns/${campaign.id}/characters`, base).href, {
+    data: { name: 'Ficha de campanha reservada', health: 10, maxHealth: 10, sanity: 10, maxSanity: 10, mana: 10, maxMana: 10, fields: {}, version: 1 }
+  });
+  assert.equal(linkedResponse.status(), 201, await linkedResponse.text());
+  const linked = await linkedResponse.json();
+  await page.goto(new URL(`/characters/${linked.id}`, base).href);
+  await page.getByText('Acesso e arquivamento', { exact: true }).click();
+  const linkedVisibility = page.getByRole('combobox', { name: 'Visibilidade' });
+  await linkedVisibility.waitFor();
+  assert.equal(await linkedVisibility.inputValue(), 'campaign');
+  assert.deepEqual(await linkedVisibility.locator('option').evaluateAll(options => options.map(option => option.value)),
+    ['private', 'campaign', 'public']);
+  await linkedVisibility.selectOption('private');
+  const privacySaved = page.waitForResponse(response => response.url().endsWith('/management') && response.request().method() === 'PATCH');
+  await page.getByRole('button', { name: 'Salvar visibilidade' }).click();
+  assert.equal((await privacySaved).status(), 204);
+  await page.reload();
+  await page.getByText('Acesso e arquivamento', { exact: true }).click();
+  await linkedVisibility.waitFor();
+  assert.equal(await linkedVisibility.inputValue(), 'private');
+
   await page.goto(new URL(`/campaigns/${campaign.id}/screen`, base).href);
   await page.getByRole('heading', { name: 'Escudo do mestre', exact: true }).waitFor();
   const notes = page.getByRole('region', { name: 'Notas e documentos da sessão' });
@@ -87,7 +137,7 @@ try {
   assert.equal(missing.status(), 404);
   await page.getByRole('heading', { name: 'Página não encontrada', exact: true }).waitFor();
   assert.deepEqual(errors, []);
-  console.log('Cadastro, ficha pessoal, autosave, JSON, publicação anônima, diário, escudo e layout móvel/desktop verificados com API real.');
+  console.log('Cadastro, fichas pessoais livres e de sistema, atalho de criação, autosave, JSON, publicação e escudo validados com API real.');
 } finally {
   await browser.close();
 }

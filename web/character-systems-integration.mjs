@@ -18,23 +18,24 @@ const fields = [
   { key: 'score', label: 'Atributo original', type: 'number', section: 'Atributos', min: 0, max: 20, options: null },
   { key: 'double_score', label: 'Valor derivado', type: 'number', section: 'Atributos', min: 0, max: 60, options: null, formula: 'score * 2' }
 ];
-const model = (await request('/api/systems', owner.cookie, 'POST', { name: 'Modelo preservado', description: '', fields })).body;
+const template = { id: 'guardiao', name: 'Guardião', appearance: 'Máscara original', health: 10, maxHealth: 10 };
+const model = (await request('/api/systems', owner.cookie, 'POST', { name: 'Modelo preservado', description: '', fields, npcTemplates: [template] })).body;
 const campaign = (await request('/api/campaigns', owner.cookie, 'POST', { name: 'Version browser fixture', description: '', accentColor: '#a54d52' })).body;
 await request(`/api/campaigns/${campaign.id}/system`, owner.cookie, 'PATCH', { systemId: model.id });
 const invite = (await request(`/api/campaigns/${campaign.id}/invites`, owner.cookie, 'POST', { role: 'player' })).body;
 await request(`/api/invites/${invite.token}/accept`, player.cookie, 'POST', {});
 const character = (await request(`/api/campaigns/${campaign.id}/characters`, player.cookie, 'POST', { name: 'Personagem com modelo fixado', portraitUrl: null, backgroundUrl: null,
   health: 10, maxHealth: 20, sanity: 10, maxSanity: 30, mana: 5, maxMana: 10, fields: { score: 2 }, version: 1 })).body;
-const browser = await chromium.launch({ channel: 'chrome', headless: true }); const errors = [];
-async function pageFor(user) {
+const browser = await chromium.launch({ channel: process.env.ARCHITECTURE_BROWSER_CHANNEL, headless: true }); const errors = [];
+async function pageFor(user, pathname = `/characters/${character.id}`) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } }); const split = user.cookie.indexOf('=');
   await context.addCookies([{ name: user.cookie.slice(0, split), value: user.cookie.slice(split + 1), url: base }]);
   const page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
-  await page.goto(`${base}/characters/${character.id}`, { waitUntil: 'networkidle' }); return page;
+  await page.goto(new URL(pathname, base).href, { waitUntil: 'networkidle' }); return page;
 }
 try {
   const masterPage = await pageFor(owner), playerPage = await pageFor(player);
-  assert.equal(await playerPage.getByRole('button', { name: 'Fixar versão atual', exact: true }).count(), 0);
+  assert.equal(await playerPage.getByRole('button', { name: 'Vincular ao sistema atual', exact: true }).count(), 0);
   await playerPage.getByLabel('Atributo original', { exact: true }).waitFor();
   await masterPage.locator('nav.sheet-tabs').getByRole('button', { name: 'Mestre', exact: true }).click();
   await masterPage.getByLabel('Segredos e planejamento', { exact: true }).fill('Unsaved private draft');
@@ -44,34 +45,46 @@ try {
   await masterPage.getByLabel('Segredos e planejamento', { exact: true }).fill('');
   await masterPage.locator('nav.sheet-tabs').getByRole('button', { name: 'Ficha', exact: true }).click();
   const pinned = masterPage.waitForResponse(r => new URL(r.url()).pathname === `/api/v1/characters/${character.id}/system-version` && r.request().method() === 'POST');
-  await masterPage.getByRole('button', { name: 'Fixar versão atual', exact: true }).click();
-  const response = await pinned; assert.equal(response.status(), 200); const binding = (await response.json()).systemVersionId;
-  await masterPage.locator('.sheet-version-status').filter({ hasText: 'Modelo fixado' }).waitFor();
-  await playerPage.locator('.sheet-version-status').filter({ hasText: 'Modelo fixado' }).waitFor();
+  await masterPage.getByRole('button', { name: 'Vincular ao sistema atual', exact: true }).click();
+  const response = await pinned; assert.equal(response.status(), 200); const initialBinding = (await response.json()).systemVersionId;
+  await masterPage.locator('.sheet-version-status').filter({ hasText: 'Vínculo direto com o sistema' }).waitFor();
+  await playerPage.locator('.sheet-version-status').filter({ hasText: 'Vínculo direto com o sistema' }).waitFor();
+  const npcPage = await pageFor(owner, `/campaigns/${campaign.id}/npcs`);
+  await npcPage.getByRole('button', { name: 'Novo NPC', exact: true }).click();
+  await npcPage.locator('select[name="npcTemplate"]').selectOption(template.id);
+  await npcPage.getByLabel('Nome', { exact: true }).fill('Guardião da ponte');
+  const createdNpc = npcPage.waitForResponse(r => new URL(r.url()).pathname === `/api/campaigns/${campaign.id}/npcs` && r.request().method() === 'POST');
+  await npcPage.getByRole('button', { name: 'Salvar NPC', exact: true }).click();
+  assert.equal((await (await createdNpc).json()).templateId, template.id);
+  await npcPage.getByText(template.appearance, { exact: true }).waitFor();
   await request(`/api/systems/${model.id}`, owner.cookie, 'PUT', { ...model, name: 'Modelo novo da campanha', fields: [
     { ...fields[0], key: 'renamed_score', label: 'Atributo novo' }, { ...fields[1], formula: 'renamed_score * 3' }
-  ], fieldRenames: { score: 'renamed_score' } });
+  ], fieldRenames: { score: 'renamed_score' }, npcTemplates: [{ ...template, appearance: 'Máscara atualizada' }] });
+  await playerPage.getByLabel('Atributo novo', { exact: true }).waitFor();
+  await npcPage.getByText('Máscara atualizada', { exact: true }).waitFor();
+  const binding = (await request(`/api/characters/${character.id}`, player.cookie)).body.systemVersionId;
+  assert.notEqual(binding, initialBinding);
   await request(`/api/campaigns/${campaign.id}/system`, owner.cookie, 'PATCH', { systemId: null });
   await playerPage.reload({ waitUntil: 'networkidle' });
-  await playerPage.getByLabel('Atributo original', { exact: true }).waitFor();
-  assert.equal(await playerPage.getByLabel('Atributo novo', { exact: true }).count(), 0);
+  await playerPage.getByLabel('Atributo novo', { exact: true }).waitFor();
+  assert.equal(await playerPage.getByLabel('Atributo original', { exact: true }).count(), 0);
   const saved = playerPage.waitForResponse(r => new URL(r.url()).pathname === `/api/characters/${character.id}` && r.request().method() === 'PUT');
-  await playerPage.getByLabel('Atributo original', { exact: true }).fill('4');
+  await playerPage.getByLabel('Atributo novo', { exact: true }).fill('4');
   const updated = await saved; assert.equal(updated.status(), 200);
-  assert.equal((await updated.json()).fields.double_score, 8);
+  assert.equal((await updated.json()).fields.double_score, 12);
   await playerPage.reload({ waitUntil: 'networkidle' });
-  await playerPage.getByLabel('Atributo original', { exact: true }).waitFor();
+  await playerPage.getByLabel('Atributo novo', { exact: true }).waitFor();
   await playerPage.waitForFunction(() => [...document.querySelectorAll('.dynamic-field label')]
-    .find(label => label.textContent?.trim() === 'Atributo original')?.querySelector('input')?.value === '4');
+    .find(label => label.textContent?.trim() === 'Atributo novo')?.querySelector('input')?.value === '4');
   const data = playerPage.locator('details.obs-actions').filter({ has: playerPage.locator('summary').filter({ hasText: /^Dados estruturados$/ }) });
   await data.locator('summary').click();
   const download = playerPage.waitForEvent('download');
   await data.getByRole('button', { name: 'Exportar JSON', exact: true }).click();
   const exported = JSON.parse(fs.readFileSync(await (await download).path(), 'utf8'));
-  assert.equal(exported.systemVersionId, binding); assert.equal(exported.systemDefinition.fields[0].key, 'score');
-  assert.equal(exported.character.fields.double_score, 8);
+  assert.equal(exported.systemVersionId, binding); assert.equal(exported.systemDefinition.fields[0].key, 'renamed_score');
+  assert.equal(exported.character.fields.double_score, 12);
   await data.locator('summary').click();
-  const output = path.resolve(import.meta.dirname, '../docs/visual-validation/architecture'); fs.mkdirSync(output, { recursive: true });
+  const output = path.resolve(process.env.ARCHITECTURE_SCREENSHOTS || path.join(import.meta.dirname, '../docs/visual-validation/architecture')); fs.mkdirSync(output, { recursive: true });
   for (const [width, height] of [[1440, 900], [1920, 1080], [768, 1024], [390, 844]]) {
     await playerPage.setViewportSize({ width, height });
     await playerPage.screenshot({ path: path.join(output, `system-binding-${width}x${height}.png`), fullPage: true, animations: 'disabled' });
@@ -91,5 +104,5 @@ try {
   assert.equal((await cameraPage.locator('.obs-resources span').allTextContents()).join(','), 'HP', 'Camera source uses the pinned DND profile');
   await cameraPage.close();
   assert.deepEqual(errors, []);
-  console.log('Character systems browser: master pin/draft guard, player SignalR reload, frozen fields/formula after campaign change, persistent edits, portable export, pinned OBS camera and four viewports/screenshots passed.');
+  console.log('Navegador: vínculo, atualização ao vivo de personagem e NPC, edição, exportação, câmera OBS e quatro resoluções verificados.');
 } finally { await browser.close(); }

@@ -18,7 +18,7 @@ public static class CharacterSheetValidation
     public static Dictionary<string, string[]>? ValidateFields(SystemDefinition? definition,
         Dictionary<string, JsonElement>? values, Dictionary<string, JsonElement>? previousValues = null,
         bool allowGm = false, Dictionary<string, JsonElement>? authorizationValues = null,
-        bool ruleExecution = false, bool newCharacter = false, IRpgRulesPlugin? ruleValidator = null)
+        bool ruleExecution = false, bool newCharacter = false, IRpgRulesPlugin? ruleValidator = null, bool restoringHistory = false)
     {
         if (values is null) return null;
         if (values.Count > 100 || JsonSerializer.Serialize(values).Length > 20000) return new() { ["fields"] = ["Campos excedem o limite."] };
@@ -52,7 +52,10 @@ public static class CharacterSheetValidation
             if (!valid) return new() { ["fields"] = [$"Valor inválido para {field.Label}."] };
         }
         var validator = ruleValidator ?? (definition is null ? null : RpgPluginRegistry.Default.RulesFor(definition));
-        if (definition is not null && validator?.ValidateStateChange(definition, authorizedPrevious, values, allowGm, ruleExecution, newCharacter) is { } stateError)
+        var stateError = definition is null ? null : restoringHistory && definition.TemplateId == "ordem_paranormal" && validator is CompiledRulesPlugin
+            ? SheetRuleActions.ValidateStateAccess(definition, authorizedPrevious, values, allowGm, restoringHistory: true)
+            : validator?.ValidateStateChange(definition, authorizedPrevious, values, allowGm, ruleExecution, newCharacter);
+        if (stateError is not null)
             return new() { ["fields"] = [stateError] };
         var calculationError = SheetFormula.Apply(fields, values);
         if (calculationError is not null) return new() { ["fields"] = [calculationError] };

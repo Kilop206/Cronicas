@@ -82,9 +82,9 @@ public sealed class SheetInvalidationHandler(AppDbContext db, SheetWatchers watc
             var active = await db.UserSessions.AnyAsync(s => s.Id == watcher.SessionId && s.UserId == watcher.UserId &&
                 s.RevokedAt == null && s.ExpiresAt > DateTime.UtcNow, ct);
             var allowed = active &&
-                (message.CampaignId is not null
-                    ? await db.CampaignMemberships.AnyAsync(m => m.CampaignId == message.CampaignId && m.UserId == watcher.UserId, ct)
-                    : message.Type == GameEventTypes.CharacterDeleted || await CharacterResourceAccess.CanRead(db, watcher.CharacterId, watcher.UserId));
+                (message.Type == GameEventTypes.CharacterDeleted
+                    ? message.CampaignId is null || await db.CampaignMemberships.AnyAsync(m => m.CampaignId == message.CampaignId && m.UserId == watcher.UserId, ct)
+                    : await CharacterResourceAccess.CanRead(db, watcher.CharacterId, watcher.UserId));
             if (allowed) await hub.Clients.Client(watcher.ConnectionId).SendAsync("SheetInvalidated", new
                 { message.EventId, message.Type, characterId = watcher.CharacterId, revision = campaignChange ? null : message.Revision }, ct);
             else

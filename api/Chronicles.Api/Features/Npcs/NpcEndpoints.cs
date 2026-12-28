@@ -37,14 +37,17 @@ public static partial class NpcEndpoints
             var role = await Role(db, campaignId, userId);
             if (role is null) return Results.NotFound();
             if (!Master(role)) return Results.Problem("Apenas mestres criam NPCs.", statusCode: 403);
+            await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
             if(await SheetContextError(db,campaignId,input.Sheet,null) is {} sheetError) return SheetError(sheetError);
             input=await BindSheetSystem(db,campaignId,input);
             var errors = Validate(input);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
             var npc = new Npc { CampaignId = campaignId, Name = input.Name!.Trim() };
+            if (await BindTemplate(db, npc, input, http.RequestAborted) is { } templateError) return templateError;
             Apply(npc, input);
             db.Npcs.Add(npc);
             await db.SaveChangesAsync();
+            await transaction.CommitAsync(http.RequestAborted);
             return Results.Created($"/api/npcs/{npc.Id}", View(npc, true));
         });
 
@@ -67,17 +70,20 @@ public static partial class NpcEndpoints
             if (role is null) return Results.NotFound();
             if (!Master(role)) return Results.Problem("Apenas mestres editam NPCs.", statusCode: 403);
             if (input.Version != npc.Version) return Results.Conflict(new { message = "O NPC mudou. Atualize antes de salvar." });
+            await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
             if(await SheetContextError(db,npc.CampaignId,input.Sheet,npc.SheetJson) is {} sheetError) return SheetError(sheetError);
             input=await BindSheetSystem(db,npc.CampaignId,input,npc.SheetJson);
             var errors = Validate(input);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
             Capture(npc,userId);
+            if (await BindTemplate(db, npc, input, http.RequestAborted) is { } templateError) return templateError;
             Apply(npc, input);
             npc.Version++;
             npc.UpdatedAt = DateTime.UtcNow;
             await SyncNpcParticipants(db,npc);
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateConcurrencyException) { return Results.Conflict(new { message = "O NPC mudou. Atualize antes de salvar." }); }
+            await transaction.CommitAsync(http.RequestAborted);
             return Results.Ok(View(npc, true));
         });
 
@@ -105,7 +111,7 @@ public static partial class NpcEndpoints
     private static Task<string?> Role(AppDbContext db, Guid campaignId, Guid userId) => db.CampaignMemberships.AsNoTracking()
         .Where(x => x.CampaignId == campaignId && x.UserId == userId).Select(x => x.Role).SingleOrDefaultAsync();
     private static bool Master(string role) => role is "owner" or "gm" or "co-gm";
-    private static IQueryable<Npc> ForView(IQueryable<Npc> query)=>query.Select(n=>new Npc{Id=n.Id,CampaignId=n.CampaignId,Name=n.Name,PortraitUrl=n.PortraitUrl,Appearance=n.Appearance,Personality=n.Personality,Motivation=n.Motivation,Relationships=n.Relationships,Location=n.Location,Secrets=n.Secrets,Status=n.Status,Visibility=n.Visibility,Health=n.Health,MaxHealth=n.MaxHealth,Version=n.Version,CreatedAt=n.CreatedAt,UpdatedAt=n.UpdatedAt,SheetJson=n.SheetJson});
+    private static IQueryable<Npc> ForView(IQueryable<Npc> query)=>query.Select(n=>new Npc{Id=n.Id,CampaignId=n.CampaignId,Name=n.Name,PortraitUrl=n.PortraitUrl,Appearance=n.Appearance,Personality=n.Personality,Motivation=n.Motivation,Relationships=n.Relationships,Location=n.Location,Secrets=n.Secrets,Status=n.Status,Visibility=n.Visibility,Health=n.Health,MaxHealth=n.MaxHealth,Version=n.Version,CreatedAt=n.CreatedAt,UpdatedAt=n.UpdatedAt,SheetJson=n.SheetJson,TemplateId=n.TemplateId,TemplateSystemId=n.TemplateSystemId});
     internal static object View(Npc npc, bool master)
     {
         var result = new Dictionary<string, object?>
@@ -116,8 +122,41 @@ public static partial class NpcEndpoints
             ["visibility"] = npc.Visibility, ["health"] = npc.Health, ["maxHealth"] = npc.MaxHealth,
             ["version"] = npc.Version, ["createdAt"] = npc.CreatedAt, ["updatedAt"] = npc.UpdatedAt
         };
-        if (master) {result["secrets"] = npc.Secrets;result["sheet"] = ParanormalThreatSchema.Read(npc.SheetJson);}
+        if (master)
+        {
+            result["secrets"] = npc.Secrets;
+            result["sheet"] = ParanormalThreatSchema.Read(npc.SheetJson);
+            result["templateId"] = npc.TemplateId;
+            result["templateSystemId"] = npc.TemplateSystemId;
+        }
         return result;
+    }
+    private static async Task<IResult?> BindTemplate(AppDbContext db, Npc npc, NpcInput input, CancellationToken ct)
+    {
+        if (input.TemplateId is null) return null;
+        if (input.TemplateId.Length == 0)
+        {
+            npc.TemplateId = null;
+            npc.TemplateSystemId = null;
+            return null;
+        }
+        if (input.TemplateId == npc.TemplateId && input.TemplateSystemId == npc.TemplateSystemId) return null;
+        var campaign = await db.Campaigns.FromSqlInterpolated($"""
+            SELECT * FROM campaigns WHERE "Id" = {npc.CampaignId} FOR SHARE
+            """).AsNoTracking().SingleOrDefaultAsync(ct);
+        if (campaign?.SystemId is not { } sourceId || input.TemplateSystemId != sourceId)
+            return Results.Conflict(new { message = "Atualize a campanha antes de escolher um modelo de NPC." });
+        var system = await db.RpgSystems.FromSqlInterpolated($"""
+            SELECT * FROM rpg_systems WHERE "Id" = {sourceId} FOR SHARE
+            """).AsNoTracking().SingleAsync(ct);
+        var definition = SystemDefinition.Read(system.SchemaJson);
+        if (input.TemplateRevision != definition.Revision)
+            return Results.Conflict(new { message = "O modelo de NPC mudou. Recarregue antes de salvar." });
+        if (!(definition.NpcTemplates ?? []).Any(template => template.Id == input.TemplateId))
+            return SheetError("O modelo de NPC escolhido não está disponível.");
+        npc.TemplateId = input.TemplateId;
+        npc.TemplateSystemId = sourceId;
+        return null;
     }
     private static void Apply(Npc npc, NpcInput input)
     {
@@ -162,5 +201,6 @@ public static partial class NpcEndpoints
     }
     public sealed record NpcInput(string? Name, string? PortraitUrl, string? Appearance, string? Personality,
         string? Motivation, string? Relationships, string? Location, string? Secrets, string? Status,
-        string? Visibility, int Health, int MaxHealth, int Version, ParanormalThreatSheet? Sheet = null);
+        string? Visibility, int Health, int MaxHealth, int Version, ParanormalThreatSheet? Sheet = null,
+        string? TemplateId = null, Guid? TemplateSystemId = null, int? TemplateRevision = null);
 }

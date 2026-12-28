@@ -47,6 +47,8 @@ async function change(actor, action, data = {}, status = 204) {
   const row = expect(await call(sheet, actor.cookie), 200);
   return expect(await call(manage, actor.cookie, 'PATCH', { action, version: row.version, ...data }), status);
 }
+assert.equal(expect(await call(manage, owner.cookie), 200).visibility, 'private');
+await change(owner, 'visibility', { mode: 'campaign' }, 400);
 expect(await call(sheet, player.cookie), 404);
 expect(await call(`${sheet}/secret`, owner.cookie, 'PUT', { notes: 'Anotação do dono', revision: 1 }), 200);
 await change(owner, 'grant', { email: player.email, mode: 'reader' });
@@ -134,6 +136,7 @@ assert.equal(expect(await call(`/api/worlds/${world.id}/articles?category=locati
 const free = expect(await call('/api/characters', owner.cookie, 'POST', { character: { ...names, name: 'Vinculada' } }), 201);
 expect(await call(`/api/characters/${free.id}/management`, owner.cookie, 'PATCH', { action: 'link', version: free.version, target: campaign.id, confirmation: free.name }), 204);
 assert.equal(expect(await call(`/api/characters/${free.id}`, owner.cookie), 200).campaignId, campaign.id);
+assert.equal(expect(await call(`/api/characters/${free.id}/management`, owner.cookie), 200).visibility, 'campaign');
 const ice = await call(`${campaignPath}/ice`, owner.cookie);
 const iceConfiguration = expect(ice, 200);
 assert.ok(Array.isArray(iceConfiguration.iceServers));
@@ -168,6 +171,73 @@ try {
   await screenChange('NarrativeChanged', () => call(`${campaignPath}/entries/documents`, owner.cookie, 'POST',
     { title: 'Documento da sessão', body: 'Segredo do mestre', category: 'general', visibility: 'gm' }));
 } finally { await hub.stop(); }
+
+const invite = expect(await call(`${campaignPath}/invites`, owner.cookie, 'POST', { role: 'player' }), 201);
+expect(await call(`/api/invites/${invite.token}/accept`, player.cookie, 'POST', {}), 200);
+const roster = `${campaignPath}/characters`;
+const linked = expect(await call(roster, player.cookie, 'POST', { ...names, name: `SessaoPrivada${crypto.randomUUID()}` }), 201);
+const linkedPath = `/api/characters/${linked.id}`;
+const linkedManagement = `${linkedPath}/management`;
+const linkedPublic = `/api/public/sheets/${linked.id}`;
+const encounter = expect(await call(`${campaignPath}/encounters`, owner.cookie, 'POST', { title: 'Teste de elenco' }), 201);
+const encounterPath = `/api/encounters/${encounter.id}`;
+const addParticipant = characterId => call(`${encounterPath}/participants`, owner.cookie, 'POST', { characterId, initiative: 12 });
+const participant = expect(await addParticipant(linked.id), 201);
+const visibleParticipant = expect(await addParticipant(free.id), 201);
+expect(await call(`${encounterPath}/status`, owner.cookie, 'PATCH', { status: 'active' }), 204);
+expect(await call(`${linkedPath}/images/portrait`, player.cookie, 'PUT', png, 'image/png'), 204);
+assert.equal(expect(await call(linkedManagement, owner.cookie), 200).canChangeVisibility, false);
+expect(await call(linkedPublic), 404);
+expect(await call(linkedPath, editor.cookie), 404);
+
+const setVisibility = async (mode, actor = player, status = 204) => {
+  const { version } = expect(await call(linkedPath, actor.cookie), 200);
+  expect(await call(linkedManagement, actor.cookie, 'PATCH', { action: 'visibility', mode, version }), status);
+  return version;
+};
+await setVisibility('public', owner, 403);
+const previousVersion = await setVisibility('public');
+assert.equal(expect(await call(linkedPublic), 200).name, linked.name);
+const publicPortrait = await call(`${linkedPublic}/images/portrait`);
+expect(publicPortrait, 200);
+assert.equal(publicPortrait.headers.get('cache-control'), 'no-store');
+expect(await call(linkedManagement, player.cookie, 'PATCH', { action: 'visibility', mode: 'private', version: previousVersion }), 409);
+
+const viewer = new signalR.HubConnectionBuilder().withUrl(new URL('/api/hubs/sheets', base).href, { headers: { Cookie: owner.cookie }, withCredentials: true }).build();
+let revocationTimeout;
+try {
+  await viewer.start();
+  await viewer.invoke('Subscribe', linked.id);
+  const revoked = new Promise((resolve, reject) => {
+    viewer.on('SheetAccessRevoked', resolve);
+    revocationTimeout = setTimeout(() => reject(new Error('SheetAccessRevoked timeout')), 12000);
+  });
+  await Promise.all([revoked, setVisibility('private')]);
+  await assert.rejects(viewer.invoke('Subscribe', linked.id));
+} finally {
+  clearTimeout(revocationTimeout);
+  await viewer.stop();
+}
+assert.equal(expect(await call(linkedPath, player.cookie), 200).visibility, 'private');
+expect(await call(linkedPath, owner.cookie), 404);
+expect(await call(`${linkedPath}/images/portrait`, owner.cookie), 404);
+expect(await call(linkedPublic), 404);
+expect(await call(`${linkedPublic}/images/portrait`), 404);
+assert.ok(expect(await call(roster, owner.cookie), 200).every(item => item.id !== linked.id));
+assert.ok(expect(await call(roster, player.cookie), 200).some(item => item.id === linked.id));
+const search = `/api/search?q=${encodeURIComponent(linked.name)}`;
+assert.ok(expect(await call(search, owner.cookie), 200).characters.every(item => item.id !== linked.id));
+assert.ok(expect(await call(search, player.cookie), 200).characters.some(item => item.id === linked.id));
+assert.deepEqual(expect(await call(encounterPath, owner.cookie), 200).participants.map(item => item.id), [visibleParticipant.id]);
+assert.deepEqual(expect(await call(encounterPath, player.cookie), 200).participants.map(item => item.id), [visibleParticipant.id]);
+expect(await addParticipant(linked.id), 400);
+expect(await call(`/api/encounter-participants/${participant.id}`, owner.cookie, 'PATCH', { initiative: 10, health: 5, maxHealth: 10, conditions: '' }), 404);
+expect(await call(`/api/encounter-participants/${participant.id}`, owner.cookie, 'DELETE'), 404);
+assert.equal(expect(await call(`${encounterPath}/advance?round=1&turn=0`, owner.cookie, 'POST', {}), 200).round, 2);
+await setVisibility('campaign');
+expect(await call(linkedPath, owner.cookie), 200);
+expect(await call(linkedPublic), 404);
+assert.ok(expect(await call(encounterPath, owner.cookie), 200).participants.some(item => item.id === participant.id));
 
 const policy = expect(await call('/api/profile/closure', editor.cookie), 200);
 if (process.env.SMOKE_EXPECT_CLOSURE !== undefined) assert.equal(policy.available, process.env.SMOKE_EXPECT_CLOSURE === '1');

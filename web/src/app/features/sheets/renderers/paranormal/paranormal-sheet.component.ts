@@ -14,6 +14,7 @@ import { CharacterInventoryComponent } from '../../../characters/character-inven
 import { SheetCollectionFieldComponent } from '../../components/sheet-collection-field.component';
 import { SystemFieldComponent } from '../../editor/specialized-sheet.component';
 import { resourceMaximum, paranormalFieldRoll, paranormalV13BaseResources } from '../../rules/sheet-rules';
+import { ParanormalProgressionComponent } from './paranormal-progression.component';
 import { SHEET_TEMPLATES } from '../../../../system-templates';
 
 type SheetMode = 'read' | 'edit' | 'print';
@@ -170,7 +171,7 @@ export class ParanormalSkillTableComponent {
   rollValues(skill: SystemField) { return { ...this.draft.fields, [skill.key]: this.number(skill.key) + this.detail(skill.key,'treino') + this.detail(skill.key,'outros') }; }
 }
 
-@Component({ selector: 'app-paranormal-sheet', standalone: true, providers: [D20RuleRollContext], imports: [DicePanelComponent, SheetRuleControlsComponent, SheetWeaponListComponent, CommonModule, FormsModule, ParanormalAttributeWheelComponent, ParanormalResourceBarComponent, ParanormalSkillTableComponent, SystemFieldComponent, SheetCollectionFieldComponent, CharacterInventoryComponent, CharacterAbilitiesComponent, CharacterHistoryPanelComponent], template: `
+@Component({ selector: 'app-paranormal-sheet', standalone: true, providers: [D20RuleRollContext], imports: [DicePanelComponent, SheetRuleControlsComponent, SheetWeaponListComponent, CommonModule, FormsModule, ParanormalAttributeWheelComponent, ParanormalResourceBarComponent, ParanormalSkillTableComponent, SystemFieldComponent, SheetCollectionFieldComponent, CharacterInventoryComponent, CharacterAbilitiesComponent, CharacterHistoryPanelComponent, ParanormalProgressionComponent], template: `
   <article class="paranormal-sheet">
     <header class="paranormal-header">
       <div class="paranormal-portrait"><img *ngIf="draft.portraitUrl" [src]="draft.portraitUrl" alt=""><span *ngIf="!draft.portraitUrl">{{ draft.name.slice(0,1) || 'C' }}</span></div>
@@ -199,6 +200,7 @@ export class ParanormalSkillTableComponent {
       <p *ngIf="ritualResult()" role="status">{{ritualResult()}}</p><p *ngIf="ritualError()" role="alert">{{ritualError()}}</p>
     </section>
     <section *ngIf="show('progressao')" class="paranormal-detail"><h2>Progressão e recursos</h2>
+      <app-paranormal-progression *ngIf="mode !== 'print' && ruleContext.supported()" [character]="character" [model]="ruleContext.progression()" [ready]="rulesReady" [isMaster]="isMaster" [visibility]="visibility()" (working)="working.emit($event)" (applied)="restored.emit($event)" />
       <app-sheet-rule-controls *ngIf="mode !== 'print' && ruleContext.supported()" [character]="character" [draft]="draft" [system]="system" [ready]="rulesReady" [isMaster]="isMaster" (working)="working.emit($event)" (applied)="restored.emit($event)" (changed)="changed.emit()" />
     </section>
     <section *ngIf="show('anotacoes')" class="paranormal-detail"><h2>Anotações</h2><label>Histórico e vínculos<textarea *ngIf="mode === 'edit'" [ngModel]="textValue('vinculos')" (ngModelChange)="setField('vinculos',$event)" [ngModelOptions]="{standalone:true}" maxlength="10000" rows="8"></textarea><p *ngIf="mode !== 'edit'">{{ textValue('vinculos') || 'Nenhum registro.' }}</p></label><app-character-history *ngIf="mode !== 'print'" [character]="character" (restored)="restored.emit($event)" /></section>
@@ -233,7 +235,11 @@ export class ParanormalSheetComponent implements OnChanges {
   private api = inject(ApiService);
   constructor() { this.ruleContext.character = () => this.character; this.ruleContext.system = () => this.system; this.ruleContext.ready = () => this.rulesReady; this.ruleContext.applied = character => this.restored.emit(character); this.ruleContext.working = busy => this.working.emit(busy); }
   effectiveDefense() { return hasD20Conditions(this.system) ? d20Defense(this.draft.fields, true, false, this.draft.health) : this.number('defesa'); }
-  effectiveSpeed() { return hasD20Conditions(this.system) ? d20Speed(this.draft) : this.number('deslocamento'); }
+  effectiveSpeed() {
+    const movement = this.ruleContext.progression()?.extraAttributes;
+    const base = this.number('deslocamento') + (movement ? Math.max(0, this.number('agilidade') - 1) * 1.5 : 0);
+    return hasD20Conditions(this.system) ? d20Speed(this.draft, undefined, base) : base;
+  }
   @Input() rulesReady = false;
   @Output() working = new EventEmitter<boolean>();
   @Input({ required: true }) system!: RpgSystem;
@@ -258,7 +264,8 @@ export class ParanormalSheetComponent implements OnChanges {
     const progression = this.ruleContext.progression();
     const nex = progression?.independentNex ? progression.level === 20 ? 99 : progression.level * 5 : this.number('nex');
     const base = paranormalV13BaseResources(this.textValue('classe_regra'), nex, this.number('vigor'), this.number('presenca'));
-    return base && progression?.extraAttributes ? {...base, san:base.san + this.number('intelecto')} : base;
+    return base ? { ...base, pe: base.pe + (progression?.exposureEffort ?? 0),
+      san: base.san + (progression?.extraAttributes ? this.number('intelecto') : 0) } : null;
   }
   applyBaseResources() {
     const base = this.baseResources();

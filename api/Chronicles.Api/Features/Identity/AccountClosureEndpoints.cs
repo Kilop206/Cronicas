@@ -94,6 +94,8 @@ public static class AccountClosureEndpoints
         await db.Characters.Where(x => x.OwnerId == actor && x.CampaignId == null).ExecuteDeleteAsync(ct);
         await db.CharacterImages.Where(x => x.Character.OwnerId == actor).ExecuteDeleteAsync(ct);
         await db.Characters.Where(x => x.OwnerId == actor || x.TransferRecipientId == actor).ExecuteUpdateAsync(set => set
+            .SetProperty(x => x.Published, x => x.OwnerId == actor ? false : x.Published)
+            .SetProperty(x => x.PublicBiography, x => x.OwnerId == actor ? "" : x.PublicBiography)
             .SetProperty(x => x.OverlayKeyHash, x => x.OwnerId == actor ? null : x.OverlayKeyHash)
             .SetProperty(x => x.PortraitUrl, x => x.OwnerId == actor ? null : x.PortraitUrl)
             .SetProperty(x => x.BackgroundUrl, x => x.OwnerId == actor ? null : x.BackgroundUrl)

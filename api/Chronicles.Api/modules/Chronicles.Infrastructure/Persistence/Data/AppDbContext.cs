@@ -138,7 +138,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         });
         model.Entity<Character>(entity =>
         {
-            entity.ToTable("characters");
+            entity.ToTable("characters", table => table.HasCheckConstraint("CK_character_private_in_campaign",
+                "NOT \"PrivateInCampaign\" OR (\"CampaignId\" IS NOT NULL AND NOT \"Published\")"));
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => new { x.CampaignId, x.Name });
             entity.HasIndex(x => x.OwnerId);
@@ -207,6 +208,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 table.HasCheckConstraint("CK_npc_health", "\"Health\" >= 0 AND \"Health\" <= \"MaxHealth\" AND \"MaxHealth\" BETWEEN 1 AND 9999");
                 table.HasCheckConstraint("CK_npc_visibility", "\"Visibility\" IN ('gm','campaign')");
                 table.HasCheckConstraint("CK_npc_status", "\"Status\" IN ('active','missing','deceased','unknown')");
+                table.HasCheckConstraint("CK_npc_template_link", "(\"TemplateSystemId\" IS NULL) = (\"TemplateId\" IS NULL)");
             });
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => new { x.CampaignId, x.Name });
@@ -223,6 +225,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.Property(x => x.SheetJson).HasColumnType("jsonb");
             entity.Property(x => x.HistoryJson).HasColumnType("jsonb");
+            entity.Property(x => x.TemplateId).HasMaxLength(40);
+            entity.HasOne(x => x.TemplateSystem).WithMany().HasForeignKey(x => x.TemplateSystemId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
         });
         model.Entity<CharacterFavorite>(entity =>

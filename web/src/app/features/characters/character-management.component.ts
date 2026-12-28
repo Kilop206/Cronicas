@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize, switchMap } from 'rxjs';
-import { ApiService, Campaign, Character, PublicSheet, SheetManagement, SheetManagementInput, SheetTransfer, apiError } from '../../api';
+import { ApiService, Campaign, Character, PublicSheet, SheetManagement, SheetManagementInput, SheetTransfer, SheetVisibility, apiError } from '../../api';
 
 @Component({
   selector: 'app-character-management', imports: [FormsModule, RouterLink],
@@ -13,14 +13,28 @@ import { ApiService, Campaign, Character, PublicSheet, SheetManagement, SheetMan
       @if (management(); as settings) {
         <button type="button" class="button button-small secondary" [disabled]="busy() || !available()"
           (click)="apply({ action: settings.archivedAt ? 'unarchive' : 'archive' })">{{ settings.archivedAt ? 'Desarquivar ficha' : 'Arquivar ficha' }}</button>
-        @if (settings.personal) {
+        @if (settings.canChangeVisibility ?? settings.personal) {
           <form (ngSubmit)="apply({ action: 'visibility', mode: visibility, biography })">
-            <label>Visibilidade<select name="visibility" [(ngModel)]="visibility"><option value="private">Privada</option><option value="public">Pública</option></select></label>
-            <label>Descrição pública<textarea name="biography" [(ngModel)]="biography" rows="3" maxlength="3000"></textarea></label>
-            <p class="form-hint">A página pública mostra nome, retrato, recursos e a descrição acima.</p>
+            <label>Visibilidade<select name="visibility" [(ngModel)]="visibility" [disabled]="busy() || !available()">
+              <option value="private">Privada</option>
+              @if (item().campaignId) { <option value="campaign">Apenas para a campanha</option> }
+              <option value="public">Pública</option>
+            </select></label>
+            @if (visibility === 'public') {
+              <label>Descrição pública<textarea name="biography" [(ngModel)]="biography" rows="3" maxlength="3000"></textarea></label>
+              <p class="form-hint">Qualquer pessoa com o link pode ver o nome, o retrato, os recursos e a descrição pública.</p>
+            } @else if (visibility === 'campaign') {
+              <p class="form-hint">Apenas participantes da campanha podem acessar a ficha.</p>
+            } @else {
+              <p class="form-hint">{{ item().campaignId ? 'Apenas você pode acessar a ficha.' : 'Apenas você e as contas com acesso individual podem abrir a ficha.' }}</p>
+            }
             <button type="submit" class="button button-small" [disabled]="busy() || !available()">Salvar visibilidade</button>
             @if (settings.published && !settings.archivedAt) { <a [routerLink]="['/fichas-publicas', item().id]" target="_blank" rel="noopener">Abrir ficha pública</a> }
           </form>
+        } @else {
+          <p>Visibilidade: {{ settings.visibility === 'public' ? 'Pública' : 'Apenas para a campanha' }}.</p>
+        }
+        @if (settings.personal) {
           <h3>Compartilhamento individual</h3>
           @for (grant of settings.grants; track grant.userId) {
             <div class="sheet-read-row"><span>{{ grant.displayName }} · {{ grant.role === 'reader' ? 'Leitura' : 'Edição' }}</span>
@@ -74,7 +88,7 @@ export class CharacterManagementComponent {
   readonly campaigns = signal<Campaign[]>([]);
   private readonly api = inject(ApiService);
   private readonly destroy = inject(DestroyRef);
-  visibility = 'private'; biography = ''; email = ''; permission = 'reader'; transferEmail = '';
+  visibility: SheetVisibility = 'private'; biography = ''; email = ''; permission = 'reader'; transferEmail = '';
   campaignSearch = ''; campaign = ''; confirmation = '';
 
   opened(event: Event) {
@@ -84,7 +98,11 @@ export class CharacterManagementComponent {
 
   private reload() {
     this.api.sheetManagement(this.item().id).pipe(takeUntilDestroyed(this.destroy)).subscribe({
-      next: model => { this.management.set(model); this.biography = model.biography; this.visibility = model.published ? 'public' : 'private'; },
+      next: model => {
+        this.management.set(model);
+        this.biography = model.biography;
+        this.visibility = model.visibility ?? (model.published ? 'public' : this.item().campaignId ? 'campaign' : 'private');
+      },
       error: error => this.error.set(apiError(error))
     });
   }
