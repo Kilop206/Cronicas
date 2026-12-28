@@ -129,9 +129,11 @@ public static partial class ParanormalThreatGuide
         var health = individualHealth * count;
         RuleState.Require(remainingHealth >= 0 && remainingHealth <= health, "PV restantes fora do total da horda.");
         var active = (int)Math.Ceiling(remainingHealth / (decimal)individualHealth);
-        var multiplier = active switch { 0 => 0, 1 => 1, <= 3 => 2, <= 7 => 3, <= 15 => 4, <= 31 => 5, _ => 6 };
-        return new(health, individualVd * count, active, multiplier);
+        return new(health, individualVd * count, active, HordeDamageMultiplier(active));
     }
+
+    internal static int HordeDamageMultiplier(int active) =>
+        active switch { 0 => 0, 1 => 1, <= 3 => 2, <= 7 => 3, <= 15 => 4, <= 31 => 5, _ => 6 };
 
     public static int AdditionalPresenceDice(int additionalCreatures)
     {

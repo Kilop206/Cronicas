@@ -6,6 +6,19 @@ public sealed record CharacterRulesQueryResult(CharacterSheetSnapshot Character,
 
 public sealed class ReadCharacterRules(ICharacterRuleStore store, RpgPluginRegistry registry)
 {
+    public async Task<RitualDefinition[]?> RitualCatalogue(Guid id, Guid actor, CancellationToken ct = default)
+    {
+        var character = await store.Load(id, actor, ct);
+        if (character?.System is not { } system || CharacterAccessPolicy.IsIndividualGrant(character.Role) ||
+            !ParanormalThreatSchema.CampaignSupports(system) || registry.RulesFor(system) is not CompiledRulesPlugin)
+            return null;
+        var state = new RuleState(character.State, campaignRules: character.CampaignRules);
+        var progression = ParanormalProgression.Read(state, character.CampaignRules);
+        return ParanormalRitualCatalogue.Available(character.CampaignRules)
+            .Concat(ParanormalRituals.Read(state, progression).Known.Select(item => ParanormalRitualCatalogue.Get(item.Id)!).OfType<RitualDefinition>())
+            .DistinctBy(item => item.Id).ToArray();
+    }
+
     public async Task<CharacterRulesQueryResult?> Read(Guid id, Guid actor, CancellationToken ct = default)
     {
         var character = await store.Load(id, actor, ct);

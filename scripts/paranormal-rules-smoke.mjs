@@ -160,6 +160,29 @@ const unaffected = (await request(instance(second.id),'GET',gm)).body;
 assert.deepEqual([unaffected.health, unaffected.sheet.effort, unaffected.sheet.state.cond_caido], [25, 5, undefined]);
 assert.equal(unaffected.sheet.soloBoss, undefined);
 assert.equal((await request(npcPath,'GET',gm)).body.health, 25);
+await request(participants, 'POST', gm, { npcId: npc.id, initiative: 8, hordeCount: 1 }, 400);
+await request(participants, 'POST', player, { npcId: npc.id, initiative: 8, hordeCount: 16 }, 403);
+const hordeParticipant = (await request(participants, 'POST', gm, { npcId: npc.id, initiative: 8, hordeCount: 16 }, 201)).body;
+const hordePath = instance(hordeParticipant.id);
+let hordeInstance = (await request(hordePath, 'GET', gm)).body;
+assert.deepEqual([hordeInstance.health, hordeInstance.maxHealth, hordeInstance.sheet.challenge], [400, 400, npc.sheet.challenge * 16]);
+await request(hordePath, 'GET', player, undefined, 403);
+const hordeAction = async (command, expected = 200) => {
+  const response = (await request(`${hordePath}/rolls`, 'POST', gm, { expectedVersion: hordeInstance.version, command }, expected)).body;
+  if (expected === 200) hordeInstance = response.npc;
+  return response;
+};
+await hordeAction({ action: 'health', amount: 100 });
+assert.deepEqual(hordeInstance.horde, { initialCount: 16, active: 4, capableAttackers: 4, damageMultiplier: 3, additionalPresenceDice: 2 });
+const groupDamage = await hordeAction({ action: 'attack-damage', option: 'garras' });
+assert.match(groupDamage.rolls[0].expression, /×3$/);
+assert.equal(groupDamage.rolls[0].total % 3, 0);
+await hordeAction({ action: 'horde-capable', amount: 0 });
+await hordeAction({ action: 'attack-damage', option: 'garras' }, 400);
+await hordeAction({ action: 'horde-reset' });
+await hordeAction(startBoss, 400);
+assert.equal((await request(hordePath, 'GET', gm)).body.health, 100);
+assert.equal((await request(npcPath, 'GET', gm)).body.horde, undefined);
 console.log('Ordem: configuração, permissões, rolagens sem efeitos, histórico e estados independentes validados.');
 
 if (process.env.ORDEM_SMOKE_WEB_URL) {
@@ -197,6 +220,19 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     await instanceView.getByText(/Rodada 1.*0\/3 pontos restantes/).waitFor();
     await instanceView.getByRole('button', { name: 'Confirmar próxima rodada do chefe', exact: true }).click();
     await instanceView.getByText(/Rodada 2.*3\/3 pontos restantes/).waitFor();
+    await page.getByRole('button', { name: 'Ficha da instância', exact: true }).nth(2).click();
+    await instanceView.getByText(/4\/16 integrantes ativos.*dano ×3/).waitFor();
+    await instanceView.getByLabel('Integrantes capazes de atacar').fill('2');
+    await instanceView.getByRole('button', { name: 'Confirmar atacantes' }).click();
+    await instanceView.getByText(/2 podem atacar.*dano ×2/).waitFor();
+    const addForm = page.locator('.encounter-add');
+    await addForm.locator('select[name="actor"]').selectOption(`npc:${npc.id}`);
+    await addForm.getByLabel('Integrantes da horda').fill('2');
+    const added = page.waitForResponse(item => item.url().endsWith(participants) && item.request().method() === 'POST');
+    await addForm.getByRole('button', { name: 'Adicionar', exact: true }).click();
+    const newHorde = await added;
+    assert.equal(newHorde.status(), 201, await newHorde.text());
+    assert.equal((await newHorde.json()).maxHealth, 50);
     assert.deepEqual(errors,[]);
     console.log('Chromium: rolagem sem alvo, ficha de instância e relógios verificados na interface.');
   } finally { await browser.close(); }

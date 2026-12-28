@@ -16,4 +16,8 @@ Em campanhas com **Combate Narrativo**, o mestre pode selecionar o modo na ficha
 
 Com o Guia ativo, abra **Chefe solitário** na ficha da instância de um encontro. Consulte as faixas de VD antes de escolher turnos e reações especiais. O mestre confirma cada uso. Deslocar, interagir e preparar consomem 1 ponto. Ataque simples e condição moderada consomem 2. Habilidade especial consome 3. Os pontos e demais contadores são renovados ao confirmar a próxima rodada. Cada instância mantém seus próprios valores.
 
-Em **Horda e Presença coletiva**, informe os valores individuais, o tamanho inicial, os PV restantes e as criaturas adicionais. A consulta devolve VD, PV coletivos, integrantes ativos, multiplicador de dano e dados mentais adicionais. A horda ainda precisa ser cadastrada manualmente para participar de um encontro. Fases, orçamento completo de ações, protocolo de testes em mesa e biblioteca de referência continuam pendentes. Veja a [matriz](RULES_TRACEABILITY.md).
+Em **Horda e Presença coletiva**, o assistente estima os valores de referência. Para usá-los em jogo, selecione uma ameaça de Ordem no encontro e preencha **Integrantes da horda**. A instância usa o PV e o VD individuais da ficha multiplicados pela quantidade inicial. O formulário aceita ao menos dois integrantes, VD individual de 1 a 1000 e totais de até 9.999 na ficha de encontro.
+
+Abra a ficha da instância para ver os integrantes ativos calculados pelos PV e confirmar quantos podem atacar. A rolagem de dano multiplica o total de cada golpe pela faixa correspondente. Quando a ameaça tem Presença Perturbadora, a rolagem inclui os dados extras pelos integrantes adicionais ativos. A mesa confirma os PV restantes, quem é coberto por efeitos de área e qualquer consequência. A horda ocupa uma posição própria na iniciativa.
+
+Fases, orçamento completo de ações, protocolo de testes em mesa e biblioteca de referência continuam pendentes. Veja a [matriz](RULES_TRACEABILITY.md).

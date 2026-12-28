@@ -10,4 +10,8 @@ As referências de equipamento seguem os mesmos identificadores de material. Par
 
 **Combate Narrativo** disponibiliza o cálculo de iniciativa e dano fixo para as cenas em que a mesa escolher essa regra.
 
+Para os rituais, permita `ordem-1.3` e `sobrevivendo-1.3` conforme a mesa. Para o catálogo de Estudos, permita `estudos-outro-lado` e habilite **Rituais** de Estudos ou **Todos os módulos de Estudos do Outro Lado**. A lista de aprovações aceita um identificador de ritual ou do material. Aprendizados já registrados continuam disponíveis caso a campanha restrinja um material depois.
+
+**Aprendizado lento** e **Aprendizado em campo** são alternativas entre si. O primeiro libera vagas nos marcos ímpares. O segundo conserva as três vagas iniciais e oferece rolagens de estudo por círculo com confirmação do mestre. **Conjurando Rituais Desconhecidos** pode ser habilitado em separado.
+
 Para representar Alpha & Ômega, selecione **NEX e Experiência**, nível inicial 14, limite de criação em 65%, Oficial de operações, dois poderes paranormais adicionais e todos os módulos de Estudos. Em conteúdo sujeito a aprovação, use o identificador `arquivos-secretos`. Ative o Guia para disponibilizar o assistente de ameaças. A configuração armazena essas escolhas. A concessão dos poderes e a aprovação de Arquivos Secretos ainda precisam de ações e validações próprias.

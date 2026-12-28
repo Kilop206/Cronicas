@@ -2,7 +2,11 @@
 
 Use **Rolar ataque**, **Rolar dano** ou **Rolar dano crítico** na ficha de Ordem. A rolagem de ataque inclui a perícia ou o atributo do ataque e os ajustes circunstanciais. A margem de crítico fica disponível para a mesa. Dano crítico multiplica os dados-base, preserva o modificador fixo e rola os dados extras uma vez. Cada golpe de uma sequência de ameaça gera sua própria entrada.
 
-A ameaça rola a própria parte de uma manobra. O outro participante pode rolar a oposição pela própria ficha. Presença Perturbadora apresenta somente a rolagem de dano mental e sua DT de Vontade. Para rituais de personagens, a seção de rituais aceita uma fórmula de efeito e a aba de progressão permite rolar Concentração e Custo Paranormal. O mestre registra mudanças de PV, PE, SAN e condições com os controles da ficha.
+A ameaça rola a própria parte de uma manobra. O outro participante pode rolar a oposição pela própria ficha. Presença Perturbadora apresenta a rolagem de dano mental e sua DT de Vontade. O mestre registra mudanças de PV, PE, SAN e condições com os controles da ficha.
+
+Em **Rituais**, pesquise o catálogo e selecione a forma normal, discente ou verdadeira. Em um ritual conhecido, consulte o custo e a DT e role o Custo do Paranormal. Rituais de Medo exibem a perda direta de SAN. A fórmula do catálogo, quando disponível, rola um efeito individual por uso do controle. A fórmula livre e os testes de Concentração continuam disponíveis. Informe modificadores circunstanciais de Ocultismo e o custo final de PE quando a mesa confirmar um ajuste.
+
+Com **Conjurando Rituais Desconhecidos** ativo, registre a confirmação da referência e das etapas antes de rolar Ocultismo. Em caso de falha, a mesa pode confirmar um comando separado para rolar o desastre e seus dados. O resultado fica disponível para a mesa decidir seus efeitos.
 
 A API valida expressões com os parsers do domínio e usa sorteio uniforme por meio da biblioteca padrão do .NET. Fórmulas permitem operadores e referências numéricas explícitas. A rolagem de efeito aceita, por exemplo, `2d6+{presenca}`. A campanha pode registrar rolagens compartilhadas, privadas ou exclusivas para mestres. Rolagens pessoais são privadas.
 

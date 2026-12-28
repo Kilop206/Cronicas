@@ -9,7 +9,7 @@
 | EO | Estudos do Outro Lado | Revisão do Google Docs modificada em 27/12/2026 às 15:35 UTC. A cópia local de 185 páginas inclui os capítulos consultados. Os títulos das seções identificam a revisão online, pois o sumário e as páginas da exportação local podem divergir. [Documento autorizado](https://docs.google.com/document/d/1qayPbnAQlhpE_qmTHqCq6KHw9Q-wJXtivVdDC_LnS0M/edit) |
 | G | Guia de Criação de Ameaças, v0.2 experimental | `referências/Guia_de_Criacao_de_Ameacas.pdf`, 12 páginas. Considerado homebrew. |
 
-O inventário abaixo registra regras verificadas e lacunas identificadas por seção. A enumeração individual dos catálogos ainda está pendente. “Parcial” significa que o código executa o comportamento descrito na linha, com o restante identificado na mesma linha.
+O inventário abaixo registra regras verificadas e lacunas por seção. Cada entrada do catálogo de rituais tem uma referência de edição e página em `ritual-catalogue.json`. A enumeração individual dos demais catálogos está pendente. “Parcial” significa que o código executa o comportamento descrito na linha, com o restante identificado na mesma linha.
 
 ## Livro de Regras
 
@@ -39,8 +39,11 @@ O inventário abaixo registra regras verificadas e lacunas identificadas por se�
 | Manobras e oposição | OP pp. 85–86 e 179 | Parcial | Rolagem independente com tamanho; mesa registra a consequência. | `ParanormalThreatManeuverTests` |
 | Interlúdio, dormir e relaxar | OP pp. 92–93 | Parcial | `ParanormalRules.cs` calcula recuperação para ajuste manual | `SheetRuleActionTests` |
 | Sanidade, afinidade e poderes paranormais | OP pp. 110–116 | Parcial | Saldos e condições manuais. Aquisição, benefícios e requisitos pendentes. | Smoke de regras |
-| Ritual, Concentração e Custo Paranormal | OP pp. 117–121 | Parcial | Rolagens independentes de efeito, Vontade e Ocultismo. Escolhas, aquisição e custos específicos pendentes. | Smoke, `D20ConditionTests` |
-| Lista de rituais e versões | OP pp. 122–143 | Pendente | Catálogo da edição | — |
+| Escolhido pelo Outro Lado, vagas por marco e novos círculos | OP pp. 32–33, tabela 1.5 | Executável | `ParanormalRituals` registra as vagas e valida o círculo no marco de aquisição. | `ParanormalCoverageTests`, `paranormal-ritual-smoke.mjs` |
+| Aprender Ritual e rituais concedidos por trilha | OP pp. 114 e 123 | Parcial | `ParanormalRituals` valida Intelecto e NEX para Aprender Ritual, e trilha e marco para as concessões. A mesa confirma a fonte. Aquisição completa do poder, substituição de um ritual conhecido e Transcender seguem pendentes. | `ParanormalCoverageTests`, `paranormal-ritual-smoke.mjs` |
+| Custo por círculo, aprimoramentos e DT de resistência | OP pp. 119–121 | Parcial | `ParanormalRituals` calcula PE e DT, valida círculo e afinidade, consulta margem no turno e aceita custo final ajustado pela mesa. Aplicações específicas de catalisadores, componentes e poderes continuam pendentes. | `ParanormalCoverageTests`, `paranormal-ritual-smoke.mjs` |
+| Custo do Paranormal e perda direta de SAN de Medo | OP p. 121 | Executável como rolagem e consulta | `ParanormalRituals` calcula Ocultismo DT 20 + PE, identifica a margem de falha e indica as perdas. Fornece a perda direta por forma de Medo. A mesa registra os recursos e decide a conjuração. | `ParanormalCoverageTests`, `paranormal-ritual-smoke.mjs` |
+| Lista de rituais e versões | OP pp. 122–143 | Parcial | `ritual-catalogue.json` identifica 85 opções individuais, incluindo os quatro elementos de Amaldiçoar Arma. Cicatrização (p. 126) e Decadência (p. 129) oferecem fórmulas por forma. As demais fórmulas e efeitos particulares continuam pendentes. | `ParanormalCoverageTests` |
 | Itens amaldiçoados e componentes | OP pp. 118 e 144–151 | Pendente | Catálogo e regras de aquisição | — |
 | Personagem NEX 0, idade variada, munição, lesões, inspiração e loucura não letal | OP pp. 171–175 | Parcial | Configuração reconhece munição e inspiração; movimentação de munição pode ser registrada pelo mestre. | `ParanormalThreatTests` |
 | Presença Perturbadora, imunidades e Enigma | OP pp. 178–181 | Parcial | Dados, DT, NEX indicado e controles manuais. As defesas podem ser condicionadas ao Enigma. | Smoke, `ParanormalThreatTests` |
@@ -54,21 +57,25 @@ O inventário abaixo registra regras verificadas e lacunas identificadas por se�
 | Nível separado do NEX real | SH p. 98 | Executável | `ParanormalProgression.cs`, regras da campanha e comandos de ficha | Smoke, `ParanormalGuideProgressionTests` |
 | Graduação de perícias em níveis 7 e 14 com NEX e Experiência | SH p. 98 e OP pp. 26, 30 e 34 | Executável | `ParanormalTraining` consulta o nível real | `ParanormalCoverageTests`, `paranormal-progression-smoke.mjs` |
 | Exposição branda, moderada, profunda e total | SH pp. 98–99 | Executável | `ParanormalProgression.Exposure`, confirmação do mestre | `ParanormalGuideProgressionTests` |
-| Exposição ao aprender ritual e teto natural | SH p. 99 | Parcial | Exposição confirmada soma o círculo. Catálogo e aprendizado guiado pendentes. | `ParanormalGuideProgressionTests` |
+| Exposição ao aprender ritual e teto natural | SH p. 99 | Executável | `ParanormalRituals` registra o aprendizado e soma o círculo respeitando o teto da campanha com NEX e Experiência. Exposições externas continuam disponíveis ao mestre. | `ParanormalCoverageTests`, `paranormal-ritual-smoke.mjs` |
 | Redução de exposição repetida a critério do mestre | SH p. 99 | Executável | `ParanormalRules`, redução limitada ao grau selecionado | `paranormal-progression-smoke.mjs` |
 | Alterações gerais em NEX 25% e 35% | SH p. 99 | Executável | `ParanormalExposureRules`, bônus de Ocultismo treinado, penalidades escolhidas e referência de PE | `ParanormalGuideProgressionTests`, `paranormal-progression-smoke.mjs` |
 | Afinidade e Transcender | SH pp. 98–103 | Parcial | Elegibilidade em NEX 50%. Conexão, poderes e alterações elementais pendentes. | `ParanormalGuideProgressionTests` |
 | Concessão de perícias das 19 origens do suplemento | SH pp. 8–13 | Executável | `ParanormalOriginCatalogue` e `ParanormalTraining`; Profetizado escolhe a perícia ligada à premonição | `ParanormalCoverageTests` |
 | Poderes de origem, trilhas, classe Sobrevivente e poderes gerais | SH pp. 7–36 | Pendente | Catálogo executável da edição | — |
 | Categoria e espaços dos novos equipamentos gerais | SH p. 40, tabela 1.5 | Executável | `ParanormalEquipmentCatalogue` preenche o inventário com o material permitido, incluindo espaços fracionários | `ParanormalCoverageTests`, `paranormal-inventory-smoke.mjs` |
-| Efeitos dos equipamentos, novas armas, poderes paranormais, rituais e itens amaldiçoados | SH pp. 37–61 | Pendente | Efeitos de ficha e catálogos específicos | — |
+| Rituais do suplemento | SH pp. 48–56 | Parcial | `ritual-catalogue.json` identifica 16 opções e suas formas. Esfolar (p. 48) fornece os dados de dano nas três formas. Os demais efeitos específicos seguem pendentes. | `ParanormalCoverageTests` |
+| Efeitos de equipamentos, novas armas, poderes paranormais e itens amaldiçoados | SH pp. 37–61 | Pendente | Efeitos de ficha e catálogos específicos | — |
 | Investigações, medo, perseguições, furtividade e fabricação | SH pp. 81–97 | Pendente | Registros específicos, testes estendidos e progressão | — |
 | Jogando sem Sanidade, Ferimentos Debilitantes e Jogando sem Mapa | SH pp. 104–107 | Pendente | Módulos opcionais | — |
-| Evolução por Patentes, Limites da Compreensão, Conjuração Complexa | SH pp. 108–116 | Pendente | Substituições e validações de progressão | — |
+| Aprendizado lento | SH p. 113 | Executável | `ParanormalRituals` oferece vagas nos marcos ímpares e preserva as três iniciais. | `ParanormalCoverageTests` |
+| Aprendizado em campo | SH p. 113 | Parcial | Calcula DTs 20/25/30/35, rola Ocultismo e oferece confirmação separada. O mestre confirma fonte e ação de interlúdio e controla consumo de selos. O número de registros compartilha o limite técnico do estado da ficha. | `ParanormalCoverageTests`, `paranormal-ritual-smoke.mjs` |
+| Evolução por Patentes e Conjuração Complexa | SH pp. 108–117 | Pendente | Progressão por patente, estágios, preparação e substituições de poderes. | — |
 | Iniciativa sem rolagem no Combate Narrativo | SH p. 119 | Executável como cálculo | `ParanormalNarrativeCombat` soma +3 por d20 ao bônus. O mestre ordena participantes e medeia empates. | `ParanormalCoverageTests`, `paranormal-progression-smoke.mjs` |
 | Dano fixo, crítico ×2 e crítico ×3 no Combate Narrativo | SH p. 120 | Executável | `ParanormalNarrativeCombat` usa médias baixas e altera somente os dados multiplicáveis. Comandos de personagem e ameaça preservam recursos. | `ParanormalCoverageTests`, `paranormal-progression-smoke.mjs` |
-| Coreografias, distância narrativa e rituais desconhecidos | SH pp. 117–121 | Pendente | Sequências e exceções continuam a cargo da mesa | — |
-| Desastres e novas ameaças | SH pp. 117–118 e cap. 3 | Pendente | Catálogo e estado específico | — |
+| Conjuração de rituais desconhecidos | SH p. 117 | Parcial | Exige opção da campanha, treinamento e confirmação da fonte e etapas. `ParanormalRituals` verifica Ocultismo DT 25 + PE. A mesa gerencia preparação, limites especiais e custos. | `ParanormalCoverageTests`, `paranormal-ritual-smoke.mjs` |
+| Desastres paranormais | SH p. 118 | Executável como rolagem e consulta | d8 com oito resultados. Surto e Assalto rolam dano por círculo. Consumo indica VD de referência. A mesa decide condições, perdas, criaturas e demais consequências. | `ParanormalCoverageTests`, `paranormal-ritual-smoke.mjs` |
+| Coreografias, distância narrativa e novas ameaças | SH pp. 119–121 e cap. 3 | Pendente | Ferramentas adicionais e catálogo | — |
 
 ## Estudos do Outro Lado
 
@@ -97,7 +104,8 @@ O inventário abaixo registra regras verificadas e lacunas identificadas por se�
 | Engenharia, fabricação, projetos, Invasão, Investigação e Interlúdio | Regras | Pendente | Ações estendidas e seus estados | — |
 | Combate, confiança, vínculos e interação social | Regras | Pendente | Mecânicas específicas e condições | — |
 | Anomalias, mutações, enxertos, parasitas e simbiose | O Outro Lado | Pendente | Benefícios, custos, rejeição e outras progressões | — |
-| Poderes, rituais e itens amaldiçoados | O Outro Lado | Pendente | Catálogo e efeitos de ficha | — |
+| Rituais e formas avançadas | Rituais, PDF pp. 147–162 | Parcial | `ritual-catalogue.json` identifica 62 opções na edição local, incluindo as duas entradas de invocação. Boca de Sutura (p. 149), Descarga de Contato (p. 152) e Última Pulsação (p. 162) oferecem fórmulas por forma. O estado e as tabelas de invocação e os efeitos das demais entradas ainda estão pendentes. | `ParanormalCoverageTests`, `paranormal-ritual-smoke.mjs` |
+| Poderes e itens amaldiçoados | O Outro Lado | Pendente | Catálogo e efeitos de ficha | — |
 | Cerimônias, pactos, Membrana e territórios | O Outro Lado | Pendente | Estado, requisitos e dependências | — |
 | Ameaças progressivas, adaptação, ecologia, investigação e consequências persistentes | O Mestre | Pendente | Ferramentas de cena específicas | — |
 
@@ -116,8 +124,8 @@ O inventário abaixo registra regras verificadas e lacunas identificadas por se�
 | Probabilidade de acerto e iniciativa narrativa | G p. 8 | Executável | `ParanormalThreatGuide.cs` e calculadora do assistente | `ParanormalGuideProgressionTests`, `paranormal-progression-smoke.mjs` |
 | Custo de controle de leve a extremo | G pp. 8–9 | Executável | `ParanormalThreatGuide.Control` calcula a reserva e o saldo. Área, duração e ausência de resistência pedem ajuste do mestre. | `ParanormalCoverageTests`, `paranormal-progression-smoke.mjs` |
 | Identidade paranormal e integração com subsistemas | G p. 9 | Pendente | Orientações específicas por ficha e por subsistema | — |
-| PV e VD coletivos, integrantes e multiplicador | G p. 10 | Parcial | Cálculos no assistente. Ficha e instância específicas de horda pendentes. | `ParanormalGuideProgressionTests` |
-| Dados mentais adicionais da horda | G p. 10 | Parcial | Cálculo no assistente. Rolagem operacional de horda pendente. | `ParanormalGuideProgressionTests` |
+| PV e VD coletivos, integrantes e multiplicador | G p. 10 | Executável | `ParanormalHorde` usa PV e VD individuais e quantidade inicial. Ataques e críticos usam a faixa dos integrantes capazes de atacar. O mestre controla essa participação e a cobertura de áreas. | `ParanormalCoverageTests`, `paranormal-rules-smoke.mjs` |
+| Dados mentais adicionais da horda | G p. 10 | Executável | `ParanormalThreatRules` soma os d6 pela faixa dos integrantes adicionais ativos à Presença da ameaça. | `ParanormalGuideProgressionTests`, `ParanormalCoverageTests` |
 | Classificação e mecânica de enfrentamento | G pp. 10–11 | Executável | Faixas no assistente | `ParanormalGuideProgressionTests` |
 | Humanos, animais e máquinas | G p. 11 | Executável | Ajustes de referência, fonte de RD e supressão da Presença no assistente | `ParanormalGuideProgressionTests` |
 | Orçamento de encontro por nível do grupo, dificuldade e fator de capacidade | G p. 2 | Executável | `ParanormalThreatGuide.Encounter` e calculadora do assistente | `ParanormalGuideProgressionTests`, `paranormal-progression-smoke.mjs` |

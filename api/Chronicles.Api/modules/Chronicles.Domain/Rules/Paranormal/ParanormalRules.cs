@@ -30,6 +30,20 @@ public static class ParanormalRules
             progression = progression with { Inventory = ParanormalInventory.Read(s, totals) };
             actions = [.. actions, new("inventory-rank", "Registrar patente", Options: ParanormalInventory.RankOptions)];
         }
+        if (system?.Fields.Any(field => field.Key == "nex" && field.Type == "number") == true)
+        {
+            var rituals = ParanormalRituals.Read(s, progression);
+            progression = progression with { Rituals = rituals };
+            actions = [.. actions, new("ritual-register", "Registrar aprendizado", Hidden: true),
+                new("ritual-assess", "Consultar conjuração", Hidden: true),
+                new("ritual-known-cost", "Rolar ou consultar Custo do Paranormal", Hidden: true),
+                new("ritual-known-effect", "Rolar efeito de ritual conhecido", Hidden: true)];
+            if (rituals.FieldStudy)
+                actions = [.. actions, new("ritual-study-check", "Rolar estudo de ritual", Hidden: true)];
+            if (rituals.UnknownAllowed)
+                actions = [.. actions, new("ritual-unknown-check", "Rolar tentativa de ritual desconhecido", Hidden: true),
+                    new("ritual-disaster", "Rolar desastre paranormal", Hidden: true)];
+        }
         if (progression.IndependentNex)
             actions = [.. actions, new("experience-level", "Registrar nível confirmado", "Nível"),
                 new("nex-exposure", "Registrar exposição confirmada", Options: [
@@ -193,7 +207,7 @@ public static class ParanormalRules
                     exposure = reduced;
                 }
                 var nex = ParanormalProgression.ProgressNex(progression.Nex, exposure, rules!.MaximumNex);
-                s.Field("nex", nex);
+                ParanormalProgression.ApplyExposure(s, progression.Level, nex);
                 return $"NEX registrado: {nex}%.";
             case "nex-social":
             case "nex-physical":
@@ -213,6 +227,7 @@ public static class ParanormalRules
                 return EstudosMastery.Choose(system!, s, command.Option);
             default:
                 if (EstudosLanguages.Handles(command.Action)) return EstudosLanguages.Apply(s, command);
+                if (ParanormalRituals.Handles(command.Action)) return ParanormalRituals.Apply(s, command, progression);
                 throw new ArgumentException("Ação desconhecida.");
         }
     }

@@ -24,6 +24,7 @@ export class ParanormalThreatSheetComponent implements OnChanges,OnDestroy {
   bossTurns = 1;
   bossReactions = 0;
   bossAction = 'move';
+  hordeAttackers = 0;
   readonly bossActions = [
     { value: 'move', label: 'Deslocar', cost: 1 }, { value: 'interact', label: 'Interagir', cost: 1 },
     { value: 'prepare', label: 'Preparar', cost: 1 }, { value: 'attack', label: 'Ataque simples', cost: 2 },
@@ -45,6 +46,7 @@ export class ParanormalThreatSheetComponent implements OnChanges,OnDestroy {
       this.contextDirty = false;
     }
     this.health = this.npc.health; this.effort = this.sheet.effort;
+    this.hordeAttackers = this.npc.horde?.capableAttackers ?? 0;
     if (this.currentCampaign !== this.npc.campaignId) {
       this.campaignRules?.unsubscribe();
       this.currentCampaign = this.npc.campaignId;

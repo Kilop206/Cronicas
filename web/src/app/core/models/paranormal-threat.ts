@@ -11,6 +11,14 @@ export interface ThreatBossRound { round:number;turns:number;points:number;react
 export const blankManeuverProfile=():ThreatManeuverProfile=>({configured:false,attribute:'forca',bonus:0,includesSize:true});
 export const blankSensoryAbilities=():ThreatSensoryAbilities=>({scent:false,blindsightRange:0,lowLightVision:false,darkvision:false});
 export const blankSensoryContext=():ThreatSensoryContext=>({active:false,distance:null,concealment:0,cause:'other',opponentUnseen:false,unavailable:false});
+export interface ThreatHordeView {
+  initialCount: number;
+  active: number;
+  capableAttackers: number;
+  damageMultiplier: number;
+  additionalPresenceDice: number;
+}
+
 export interface ParanormalThreatSheet {
   templateId:'ordem_paranormal';version:1;rulesetVersion:'1.3';systemId:string|null;kind:'paranormal'|'human'|'animal';challenge:number;element:string;size:string;descriptors:string;senses:string;movement:string;speed:number;defense:number;criticalImmune:boolean;
   attributes:ThreatAttributes;skills:ThreatSkill[];attacks:ThreatAttack[];abilities:ThreatAbility[];defenses:ThreatDefense[];conditionImmunities:string[];

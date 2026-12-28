@@ -125,7 +125,9 @@ public static partial class NpcEndpoints
         if (master)
         {
             result["secrets"] = npc.Secrets;
-            result["sheet"] = ParanormalThreatSchema.Read(npc.SheetJson);
+            var sheet = ParanormalThreatSchema.Read(npc.SheetJson);
+            result["sheet"] = sheet;
+            if (sheet?.Horde is { } horde) result["horde"] = ParanormalHorde.Read(horde, npc.Health);
             result["templateId"] = npc.TemplateId;
             result["templateSystemId"] = npc.TemplateSystemId;
         }

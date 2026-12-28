@@ -31,3 +31,5 @@ Com `SMOKE_BASE_URL` configurado, execute `node scripts/system-sheet-updates-smo
 Execute `node scripts/paranormal-progression-smoke.mjs` para validar atributos, concessões de origem, graduações, exposição, idiomas, Combate Narrativo e consultas de VD e controle contra a API. O teste confirma que os cálculos de iniciativa e dano fixo preservam a versão e os recursos da ficha. Configure `ORDEM_SMOKE_WEB_URL` para exercitar os controles no Chromium.
 
 Com a mesma API, execute `node scripts/paranormal-inventory-smoke.mjs` para testar classificação de itens, carga fracionária, penalidades, armazenamento, permissões e escritas simultâneas. O smoke de regras inclui os contadores de chefes e a renovação na ficha da instância.
+
+Execute `node scripts/paranormal-ritual-smoke.mjs` para validar o catálogo por campanha, as vagas de aprendizado, as aprovações e o NEX por exposição. O teste verifica que conjuração, cura, custo e desastre preservam recursos e versão. O smoke de regras verifica horda, PV e VD coletivos, multiplicador, ajustes manuais e isolamento da instância. Configure `ORDEM_SMOKE_WEB_URL` para verificar os controles em Chromium.

@@ -4,11 +4,12 @@ public sealed record ParanormalResources(int Pv, int Pe, int San);
 public sealed record ParanormalProgressionView(int Level, int Nex, bool IndependentNex, ParanormalResources? BaseResources,
     ParanormalAttributeUses? ExtraAttributes = null, int ExposureEffort = 0, ParanormalAttributeProgression? AttributeProgression = null,
     EstudosLanguagesView? Languages = null, ParanormalTrainingView? Training = null, EstudosMasteryView? Mastery = null,
-    bool NarrativeCombat = false, ParanormalInventoryView? Inventory = null);
+    bool NarrativeCombat = false, ParanormalInventoryView? Inventory = null, ParanormalRitualView? Rituals = null);
 
 public static class ParanormalProgression
 {
     public const string LevelKey = "nivel_experiencia";
+    internal const string ExposureLevelKey = "op_nivel_base_exposicao";
     private sealed record Advancement(int InitialPv, int InitialPe, int InitialSan, int StepPv, int StepPe, int StepSan);
     private static readonly Dictionary<string, Advancement> Classes = new(StringComparer.Ordinal)
     {
@@ -22,7 +23,8 @@ public static class ParanormalProgression
     {
         var nex = state.N("nex");
         var independent = rules?.Has("nex-experiencia") == true;
-        var level = independent ? state.Get(LevelKey, Math.Clamp(CoreLevel(nex), rules!.InitialLevel, rules.MaximumLevel)) : CoreLevel(nex);
+        var level = independent ? state.Get(LevelKey, state.Get(ExposureLevelKey,
+            Math.Clamp(CoreLevel(nex), rules!.InitialLevel, rules.MaximumLevel))) : CoreLevel(nex);
         var resources = BaseResources(state.Text("classe_regra"), level, state.N("vigor"), state.N("presenca"));
         var attributes = rules?.Has("estudos-atributos") == true
             ? EstudosAttributeRules.Project(state.N("forca"), state.N("agilidade"), state.N("intelecto"), state.N("presenca"), state.N("vigor"))
@@ -57,6 +59,13 @@ public static class ParanormalProgression
         RuleState.Require(currentNex >= 0 && currentNex <= maximum && maximum <= 99 && exposure is >= 0 and <= 5,
             "NEX atual, teto ou exposição fora dos limites.");
         return Math.Min(currentNex + exposure, maximum);
+    }
+
+    internal static void ApplyExposure(RuleState state, int level, int nex)
+    {
+        if (nex != state.N("nex") && state.Get(LevelKey) == 0 && state.Get(ExposureLevelKey) == 0)
+            state.Set(ExposureLevelKey, level);
+        state.Field("nex", nex);
     }
 
     public static string? ValidateNex(int nex, ParanormalCampaignRules rules, bool creating)

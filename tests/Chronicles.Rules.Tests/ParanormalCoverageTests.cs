@@ -23,7 +23,74 @@ public static class ParanormalCoverageTests
         VerifyControlBudget();
         VerifyInventory();
         VerifyBossEconomy();
-        Console.WriteLine("Ordem: treinamento, origens, atributos de Estudos, Combate Narrativo, carga e contadores de ameaças validados.");
+        VerifyRituals();
+        VerifyHorde();
+        Console.WriteLine("Ordem: treinamento, atributos de Estudos, Combate Narrativo, inventário, rituais, chefes e hordas validados.");
+    }
+
+    private static void VerifyRituals()
+    {
+        var catalogue = ParanormalRitualCatalogue.Available(null);
+        Check(catalogue.GroupBy(item => item.Material).Select(group => group.Count()).SequenceEqual([85, 16, 62]) &&
+            catalogue.All(item => item.Page > 0 && item.Circle is >= 1 and <= 4), "Catálogo e referências das três edições.");
+        var rules = new ParanormalCampaignRules { Options = ["nex-experiencia", ParanormalRituals.UnknownRitual, ParanormalRituals.FieldLearning],
+            AllowedMaterials = ["ordem-1.3", "sobrevivendo-1.3", "estudos-outro-lado"] };
+        Check(ParanormalRitualCatalogue.Available(rules).Length == 101 &&
+            ParanormalRitualCatalogue.Available(rules with { Options = [..rules.Options, "estudos-rituais"] }).Length == 163,
+            "Estudos depende da opção da campanha.");
+        var character = Input("ocultista");
+        character.Fields!["pericias_detalhes"] = JsonSerializer.SerializeToElement(new[] { new { chave = "per_ocultismo", treino = 5, outros = 0 } });
+        var state = new RuleState(character, draw: _ => 2, campaignRules: rules);
+        state.Set(ParanormalProgression.LevelKey, 5);
+        var progress = ParanormalProgression.Read(state, rules);
+        var view = ParanormalRituals.Read(state, progress);
+        Check(view.FieldStudy && view.ClassSlots is [{ Level: 1, Remaining: 3, MaximumCircle: 1 }] && view.MaximumCircle == 2,
+            "Estudo em campo mantém as vagas iniciais e a abertura de círculos.");
+        var slow = new RuleState(character, campaignRules: rules with { Options = [ParanormalRituals.SlowLearning] });
+        Check(ParanormalRituals.Read(slow, progress).ClassSlots.Select(slot => slot.Level).SequenceEqual([1, 3, 5]),
+            "Aprendizado lento concede rituais nos marcos ímpares.");
+        var learn = new RuleCommand("ritual-register", Option: "cicatrizacao");
+        ParanormalRituals.Apply(state, learn, progress);
+        Check(state.N("nex") == 6 && ParanormalRituals.Read(state, progress).ClassSlots[0].Remaining == 2,
+            "Aprender o ritual consome uma vaga e concede exposição do círculo.");
+        Reject(() => ParanormalRituals.Apply(state, learn, progress));
+        Reject(() => ParanormalRituals.Apply(state, learn with { Option = "esfolar", Ritual = new(Stage: 5) }, progress));
+        Reject(() => ParanormalRituals.Apply(state, learn with { Option = "canalizar-o-medo", Ritual = new(Source: "granted", Confirmed: true) }, progress));
+        Reject(() => ParanormalRituals.Apply(state, learn with { Option = "descarga-de-contato" }, progress));
+        var prepared = state.Export();
+        var cure = SheetRuleActions.Apply(System, prepared, new("ritual-known-effect", Option: "cicatrizacao",
+            Ritual: new("discente")), _ => 2, rules);
+        Check(cure.Character == prepared && cure.Rolls.Single().Total == 15, "A cura discente registra os dados sem atualizar a ficha.");
+        var cost = SheetRuleActions.Apply(System, prepared, new("ritual-known-cost", Option: "cicatrizacao"), _ => 2, rules);
+        Check(cost.Character == prepared && cost.Message.Contains("1 SAN e 1 SAN máxima"), "Custo do Paranormal sinaliza a perda com margem de cinco.");
+        var attempt = SheetRuleActions.Apply(System, prepared, new("ritual-unknown-check", Option: "esfolar", Ritual: new(Confirmed: true)), _ => 2, rules);
+        Check(attempt.Character == prepared && attempt.Message.Contains("DT 26") && attempt.Message.Contains("Conjuração falhou"),
+            "Conjuração desconhecida tem DT adicional e mantém os recursos.");
+        var disaster = SheetRuleActions.Apply(System, prepared, new("ritual-disaster", Option: "esfolar", Ritual: new(Confirmed: true)), _ => 2, rules);
+        Check(disaster.Character == prepared && disaster.Rolls.Length == 2 && disaster.Rolls[1].Total == 6,
+            "Surto elemental usa 3d12 por círculo sem alterar fichas.");
+        var study = SheetRuleActions.Apply(System, prepared, new("ritual-study-check", Option: "esfolar", Ritual: new(Confirmed: true)), _ => 2, rules);
+        Check(study.Character == prepared && study.Message.Contains("DT 20"), "O teste de estudo fica separado do aprendizado.");
+    }
+
+    private static void VerifyHorde()
+    {
+        var profile = new ThreatHorde(25, 10, 16);
+        Check(ParanormalHorde.Read(profile, 101) is { Active: 5, DamageMultiplier: 3, AdditionalPresenceDice: 3 } &&
+            ParanormalHorde.Read(profile, 100) is { Active: 4, DamageMultiplier: 3, AdditionalPresenceDice: 2 } &&
+            ParanormalHorde.Read(profile, 0) is { Active: 0, DamageMultiplier: 0, AdditionalPresenceDice: 0 },
+            "Horda conserva o arredondamento de PV e os patamares de dano e Presença.");
+        var sheet = new ParanormalThreatSheet { Kind = "paranormal", Element = "sangue", Challenge = 160, Horde = profile,
+            Attacks = [new("garras", "Garras", Damage: "1d6+2")], Presence = new(true, 13, "1d6") };
+        var damage = ParanormalThreatRules.Apply(sheet, 100, 400, new("attack-damage", "garras"), _ => 3);
+        Check(damage.Sheet == sheet && damage.Health == 100 && damage.Rolls.Single().Total == 15 &&
+            damage.Rolls.Single().Rolls.SequenceEqual([3]), "O multiplicador afeta o total registrado e preserva a ficha.");
+        var modified = ParanormalThreatRules.Apply(sheet, 100, 400, new("horde-capable", Amount: 1), _ => 3);
+        Check(modified.Sheet.Horde?.CapableAttackers == 1 && modified.Rolls.Length == 0, "O mestre controla a participação da horda.");
+        var fear = ParanormalThreatRules.Apply(modified.Sheet, 100, 400, new("presence"), _ => 3);
+        Check(fear.Rolls.Single().Total == 9 && fear.Health == 100, "Presença usa o número de integrantes ativos.");
+        Reject(() => ParanormalThreatRules.Apply(sheet, 0, 400, new("attack", "garras"), _ => 3));
+        Reject(() => ParanormalThreatRules.Apply(sheet, 100, 400, new("boss-start", Boss: new(2, 2)), _ => 3, bossEnabled: true));
     }
 
     private static void VerifyTraining()

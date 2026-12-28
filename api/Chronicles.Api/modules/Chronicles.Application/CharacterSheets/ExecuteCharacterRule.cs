@@ -22,7 +22,8 @@ public sealed class ExecuteCharacterRule(ICharacterRuleStore store, RpgPluginReg
         if (paranormal && !master && (command.Action is "experience-level" or "nex-exposure" or "language-budget" or "language-permanent-intellect" or "estudos-intellect-skill" or "inventory-rank" ||
             command.Action == "language-native" && EstudosLanguages.HasNative(current.State) ||
             command.Action == "training-initial" && current.CampaignId is not null &&
-                ParanormalOriginCatalogue.RequiresMaster(current.CampaignRules, command.Training?.OriginId)))
+                ParanormalOriginCatalogue.RequiresMaster(current.CampaignRules, command.Training?.OriginId) ||
+            ParanormalRituals.NeedsMaster(current.CampaignRules, command)))
             return new(Failure: RuleFailure.Forbidden, Message: "Esta ação de progressão precisa ser confirmada pelo mestre.");
         var custom = command.Action == "declarative-effect";
         var effect = custom ? current.System.CustomEffects?.FirstOrDefault(item => item.Id == command.Option) : null;
@@ -39,6 +40,8 @@ public sealed class ExecuteCharacterRule(ICharacterRuleStore store, RpgPluginReg
                     master, ruleExecution: true, ruleValidator: engine);
             if (errors is not null) return new(Failure: RuleFailure.Invalid, Errors: errors);
             var source = command.Action + (command.Option is { Length: > 0 and <= 80 } option ? $" / {option}" : "");
+            if (command.Ritual?.Variant is "discente" or "verdadeiro" && ParanormalRituals.Handles(command.Action))
+                source += $" / {command.Ritual.Variant}";
             var saved = await store.Commit(new(current, result, actorId, command.Visibility, source[..Math.Min(source.Length, 160)]), ct);
             return saved is null
                 ? new(Failure: RuleFailure.Conflict, Message: "A ficha mudou. A ação não foi aplicada; atualize a página.")

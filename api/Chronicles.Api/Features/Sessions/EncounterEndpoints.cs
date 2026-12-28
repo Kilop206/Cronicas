@@ -83,6 +83,15 @@ public static partial class EncounterEndpoints
                 ? await db.Npcs.AsNoTracking().SingleOrDefaultAsync(x => x.Id == npcId && x.CampaignId == encounter.CampaignId) : null;
             if (character is null && npc is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["actor"] = ["Participante indisponível."] });
             var threat = ParanormalThreatSchema.Read(npc?.SheetJson);
+            ThreatHorde? horde = null;
+            if (input.HordeCount is { } count)
+            {
+                if (threat is null || !await ParanormalCampaignRuleEndpoints.OptionEnabled(db, encounter.CampaignId, "guia-ameacas", http.RequestAborted))
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["hordeCount"] = ["Selecione uma ameaça de Ordem com o Guia habilitado na campanha."] });
+                horde = new(npc!.MaxHealth, threat.Challenge, count);
+                if (!ParanormalHorde.Valid(horde))
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["hordeCount"] = ["Informe ao menos dois integrantes, VD individual positivo e totais de até 9.999 PV e VD."] });
+            }
             if (threat is null && await db.EncounterParticipants.AnyAsync(x => x.EncounterId == id &&
                 (input.CharacterId != null && x.CharacterId == input.CharacterId || input.NpcId != null && x.NpcId == input.NpcId)))
                 return Results.Conflict(new { message = "Participante já está neste encontro." });
@@ -91,8 +100,10 @@ public static partial class EncounterEndpoints
             if (threat is not null)
             {
                 var instance = threat with { State = [], SensoryContext = new(), PresenceTargets = [], ManeuverLog = [], EnigmaSolved = false, SoloBoss = null,
+                    Horde = horde, Challenge = horde is null ? threat.Challenge : horde.IndividualVd * horde.InitialCount,
                     Effort = threat.MaxEffort, Abilities = threat.Abilities.Select(ability => ability with { RemainingUses = ability.MaximumUses }).ToArray() };
-                participant.Health = npc!.MaxHealth;
+                participant.MaxHealth = horde is null ? npc!.MaxHealth : horde.IndividualHealth * horde.InitialCount;
+                participant.Health = participant.MaxHealth;
                 participant.ThreatInstanceJson = JsonSerializer.Serialize(instance);
                 participant.Revision = 1;
                 participant.Conditions = NpcEndpoints.ConditionText(instance, participant.Health, participant.MaxHealth);
@@ -120,6 +131,9 @@ public static partial class EncounterEndpoints
                 return Results.Conflict(new { message = "A instância mudou. Atualize o encontro." });
             if (input.MaxHealth is < 1 or > 9999 || input.Health < 0 || input.Health > input.MaxHealth || input.Initiative is < -999 or > 999 || input.Conditions is null || input.Conditions.Length > 1000)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["participant"] = ["Verifique vida, iniciativa e condições."] });
+            var instance = ParanormalThreatSchema.Read(participant.ThreatInstanceJson);
+            if (instance?.Horde is { } horde && input.MaxHealth != horde.IndividualHealth * horde.InitialCount)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["maxHealth"] = ["O máximo da horda é definido pelos PV individuais e pela quantidade inicial."] });
             if(participant.Npc?.SheetJson is not null && input.Conditions.Trim()!=participant.Conditions.Trim())return Results.ValidationProblem(new Dictionary<string,string[]>{["conditions"]=["Altere as condições na ficha da ameaça para aplicar suas regras e imunidades."]});
             participant.Health = input.Health; participant.MaxHealth = input.MaxHealth; participant.Initiative = input.Initiative; participant.Conditions = input.Conditions.Trim();
             if (participant.Character is { } character)
@@ -129,7 +143,7 @@ public static partial class EncounterEndpoints
                 if(await CharacterEncounterConditions.Definition(db,participant.Encounter.CampaignId,character.Id) is {} definition)
                 {try{participant.Conditions=CharacterEncounterConditions.Project(character,definition,participant.Conditions);}catch(ArgumentException error){return Results.ValidationProblem(new Dictionary<string,string[]>{["conditions"]=[error.Message]});}}
             }
-            else if (ParanormalThreatSchema.Read(participant.ThreatInstanceJson) is { } instance)
+            else if (instance is not null)
             {
                 var state = new Dictionary<string, int>(instance.State);
                 if (state.TryGetValue("cura_impedida", out var blocked))
@@ -222,6 +236,6 @@ public static partial class EncounterEndpoints
     };
     public sealed record CreateEncounterInput(string Title);
     public sealed record StatusInput(string Status);
-    public sealed record AddParticipantInput(Guid? CharacterId, Guid? NpcId, int Initiative);
+    public sealed record AddParticipantInput(Guid? CharacterId, Guid? NpcId, int Initiative, int? HordeCount = null);
     public sealed record ParticipantInput(int Initiative, int Health, int MaxHealth, string Conditions, int? ExpectedRevision = null);
 }

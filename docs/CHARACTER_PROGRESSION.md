@@ -2,13 +2,15 @@
 
 No Livro de Regras, a progressão básica corresponde aos patamares de NEX 5% a 95% em passos de cinco, com o último patamar em 99%. A indicação de nível na ficha usa 1 a 20 para esses patamares.
 
-Em **NEX e Experiência**, nível e NEX podem avançar independentemente. Na aba **Progressão**, o mestre registra o nível e as exposições confirmadas. O nível governa a referência básica de PV, PE, SAN e o limite de PE por turno. NEX usa o valor real e respeita o teto salvo na campanha. Fichas sem nível registrado usam o patamar correspondente ao NEX, limitado pela faixa da campanha, até o mestre registrar o nível correto.
+Em **NEX e Experiência**, nível e NEX podem avançar independentemente. Na aba **Progressão**, o mestre registra o nível e as exposições confirmadas. O nível governa a referência básica de PV, PE, SAN e o limite de PE por turno. NEX usa o valor real e respeita o teto salvo na campanha. Fichas antigas sem nível registrado usam o patamar correspondente ao NEX, limitado pela faixa da campanha. Na primeira exposição que altera o NEX, o Crônicas conserva esse nível de referência até o mestre registrar outro nível.
 
 Exposição branda soma 0%, moderada soma 1%, profunda soma 2% e total soma 5%. O mestre pode reduzir o ganho de uma exposição repetida, inclusive para zero. O aprendizado confirmado de um ritual soma seu círculo integral. Em NEX 25% e 35%, as ações de progressão registram as perícias afetadas e o atributo que acrescenta PE. O valor alimenta a referência de máximos da ficha. Em NEX 50%, a ficha indica a elegibilidade para afinidade na próxima transcendência.
 
 Os aumentos de atributo ficam disponíveis em NEX 20%, 50%, 80% e 95%, ou nos níveis 4, 10, 16 e 19 com NEX e Experiência. Cada marco concede um ponto e pode ser usado uma vez. Registre a distribuição inicial e escolha uma das três classes básicas para usar o painel. Ajustes temporários podem ser registrados nos valores atuais e ficam fora da contagem de pontos permanentes.
 
 Após registrar o treinamento inicial, use **Treinamento de perícias** para gastar os saldos de NEX 35% e 70%, ou de níveis 7 e 14. Cada graduação passa de treinado a veterano ou de veterano a expert, conforme o marco. Aumentos de Intelecto registrados no painel criam vagas para perícias adicionais e aumentam os saldos de graduação. A ficha usa o maior grau entre o treinamento guiado e o anteriormente preenchido.
+
+Na aba **Rituais**, selecione um ritual do catálogo e o marco de classe que concede a vaga. A progressão do Ocultista abre o 2º, 3º e 4º círculos nos níveis 5, 11 e 17, equivalentes a NEX 25%, 55% e 85% quando o nível acompanha o NEX. O mestre pode confirmar Aprender Ritual, estudo em campo ou a habilidade de trilha quando os requisitos se cumprirem. Em NEX e Experiência, registrar o aprendizado soma o círculo ao NEX, até o máximo da campanha.
 
 Quando **Usos Extras de Atributos** está ativo, o painel **Atingindo 5 em um atributo** acompanha os pontos obtidos por aumentos registrados. Vigor acrescenta seu valor à Defesa efetiva. O mestre aprova a perícia que recebe o bônus de Intelecto, com exceção de Luta e Pontaria. Reduções abaixo de 5 suspendem o benefício. O painel também informa os limites de empurrão, movimento adicional e aliados para a mesa.
 

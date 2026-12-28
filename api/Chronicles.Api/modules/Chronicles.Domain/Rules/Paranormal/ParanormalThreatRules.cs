@@ -22,11 +22,12 @@ public static class ParanormalThreatRules
             "Habilite Combate Narrativo na campanha.");
         if (ParanormalBossEconomy.Handles(command.Action))
         {
-            RuleState.Require(bossEnabled, "Use uma instância com o Guia de Criação de Ameaças habilitado na campanha.");
+            RuleState.Require(bossEnabled && sheet.Horde is null, "Use uma instância individual com o Guia de Criação de Ameaças habilitado.");
             var (round, update) = ParanormalBossEconomy.Apply(sheet, command);
             return new(sheet with { SoloBoss = round }, health, update, []);
         }
         var s=ParanormalThreatSchema.ToState(sheet,health,maximum,draw);
+        var horde = sheet.Horde is { } hordeProfile ? ParanormalHorde.Read(hordeProfile, health) : null;
         var perception=command.Action is "attack" or "check" or "maneuver"?ParanormalThreatPerception.Prepare(sheet,s):ParanormalThreatPerception.Resolve(sheet,s);
         var attacks=sheet.Attacks.ToArray();var abilities=sheet.Abilities.ToArray();
         string message;
@@ -38,6 +39,7 @@ public static class ParanormalThreatRules
             case "attack-damage":
             case "attack-critical":
                 var attack = attacks.SingleOrDefault(a => a.Id == command.Option) ?? throw new ArgumentException("Ataque não encontrado.");
+                RuleState.Require(horde is null || horde.CapableAttackers > 0, "A horda está sem integrantes capazes de atacar.");
                 var totals = new List<int>();
                 for (var i = 0; i < attack.Count; i++)
                 {
@@ -51,9 +53,10 @@ public static class ParanormalThreatRules
                     else
                     {
                         var multiplier = command.Action == "attack-critical" ? attack.Multiplier : 1;
+                        var groupMultiplier = horde?.DamageMultiplier ?? 1;
                         totals.Add(command.Narrative
-                            ? ParanormalNarrativeCombat.Damage(attack.Damage, s, multiplier, attack.ExtraDamage, command.Circumstance)
-                            : DamageFormula.Roll(attack.Damage, s, multiplier, attack.ExtraDamage, command.Circumstance));
+                            ? ParanormalNarrativeCombat.Damage(attack.Damage, s, multiplier, attack.ExtraDamage, command.Circumstance) * groupMultiplier
+                            : ParanormalHorde.MultiplyRoll(s, DamageFormula.Roll(attack.Damage, s, multiplier, attack.ExtraDamage, command.Circumstance), groupMultiplier));
                     }
                 }
                 return Result($"{attack.Name}{(command.Narrative && command.Action != "attack" ? " · dano narrativo" : "")}: {string.Join(" / ", totals)}.");
@@ -67,7 +70,9 @@ public static class ParanormalThreatRules
             case "presence":
                 RuleState.Require(sheet.Kind == "paranormal" && sheet.Presence.Enabled && command.AdditionalCreatures is >= 0 and <= 20,
                     "Configure a Presença e informe de zero a vinte criaturas adicionais.");
-                var mentalDamage = DamageFormula.Roll(sheet.Presence.Damage, s, extra: command.AdditionalCreatures > 0 ? $"{command.AdditionalCreatures}d6" : "0");
+                RuleState.Require(horde is null || horde.Active > 0, "A horda está sem integrantes ativos.");
+                var presenceDice = horde?.AdditionalPresenceDice ?? command.AdditionalCreatures;
+                var mentalDamage = DamageFormula.Roll(sheet.Presence.Damage, s, extra: presenceDice > 0 ? $"{presenceDice}d6" : "0");
                 return Result($"Presença Perturbadora: {mentalDamage} de dano mental. Vontade DT {sheet.Presence.Difficulty}.");
             case "maneuver":
                 var profile = sheet.ManeuverProfile;
@@ -97,6 +102,12 @@ public static class ParanormalThreatRules
                 s.Set("cura_impedida", Math.Clamp(s.Get("cura_impedida") - Math.Max(0, command.Amount - s.Health), 0, maximum - command.Amount));
                 s.Health = command.Amount;
                 return Result($"PV atualizados: {s.Health}/{maximum}.");
+            case "horde-capable":
+            case "horde-reset":
+                RuleState.Require(sheet.Horde is not null && (command.Action == "horde-reset" || command.Amount <= horde!.Active),
+                    "Informe um número de atacantes entre zero e a quantidade de integrantes ativos.");
+                sheet = sheet with { Horde = sheet.Horde! with { CapableAttackers = command.Action == "horde-reset" ? null : command.Amount } };
+                return Result("Participação dos integrantes atualizada pelo mestre.");
             case "effort":
                 RuleState.Require(command.Amount <= sheet.MaxEffort, "Os PE informados excedem o máximo da ficha.");
                 s.Mana = command.Amount;

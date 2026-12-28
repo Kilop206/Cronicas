@@ -58,10 +58,12 @@ export class ParanormalCampaignRulesComponent implements OnInit {
     ['nex-experiencia', 'NEX e Experiência'], ['combate-narrativo', 'Combate Narrativo'],
     ['municao', 'Contagem de Munição'], ['inspiracao-resoluta', 'Inspiração Resoluta'],
     ['rituais-desconhecidos', 'Conjurando Rituais Desconhecidos'], ['guia-ameacas', 'Guia de Criação de Ameaças'],
+    ['aprendizado-lento', 'Limites da Compreensão: aprendizado lento'],
+    ['aprendizado-em-campo', 'Limites da Compreensão: aprendizado em campo'],
     ['estudos-todas', 'Todos os módulos de Estudos do Outro Lado']
   ];
   readonly studies = [
-    ['atributos','Atributos'],['origens','Origens'],['idiomas','Idiomas'],['ferimentos','Medicina e Ferimentos'],['toxicologia','Toxicologia'],
+    ['atributos','Atributos'],['origens','Origens'],['idiomas','Idiomas'],['rituais','Rituais'],['ferimentos','Medicina e Ferimentos'],['toxicologia','Toxicologia'],
     ['implantes','Implantes e próteses'],['psicologia','Psicologia'],['engenharia','Engenharia'],['robotica','Robótica'],
     ['drones','Drones'],['vigilancia','Vigilância'],['invasao','Invasão'],['investigacao','Investigação'],
     ['interludio','Interlúdio'],['combate','Combate'],['interacao-social','Interação social'],['anomalias','Anomalias'],
@@ -81,7 +83,9 @@ export class ParanormalCampaignRulesComponent implements OnInit {
   toggle(key: string, event: Event) {
     if (!this.settings || !this.canEdit) return;
     const checked = (event.target as HTMLInputElement).checked;
-    this.settings.options = checked ? [...this.settings.options, key] : this.settings.options.filter(option => option !== key);
+    const counterpart = key === 'aprendizado-lento' ? 'aprendizado-em-campo' : key === 'aprendizado-em-campo' ? 'aprendizado-lento' : null;
+    const options = this.settings.options.filter(option => option !== key && (!checked || option !== counterpart));
+    this.settings.options = checked ? [...options, key] : options;
   }
   list(key: typeof this.restrictions[number]['key'], event: Event) {
     if (!this.settings || !this.canEdit) return;

@@ -12,6 +12,10 @@ As regras de Ordem passam pelo registro de plugins existente e pelo domínio em 
 
 `ParanormalInventory` projeta a carga e a referência por patente a partir dos perfis dos itens. O executor usa a sobrecarga como condição derivada durante os testes. O repositório verifica se a carga calculada mudou enquanto prepara a rolagem. `ParanormalBossEconomy` mantém os contadores de chefe solitário no estado da própria instância.
 
+`ParanormalRitualCatalogue` carrega as definições e referências de edição de um recurso embutido. `ParanormalRituals` reserva as chaves de aprendizado no estado versionado, valida fontes e separa consultas, rolagens e confirmação de registro. O catálogo é consultado em `GET /api/characters/{id}/ritual-catalogue` com as permissões da ficha. O campo comum de estado da ficha tem um limite compartilhado de 100 indicadores, que também limita os registros possíveis de aprendizado em campo.
+
+`ParanormalHorde` usa o perfil individual preservado no JSON da instância para calcular a quantidade ativa, a faixa de dano e os dados de Presença. Os comandos de ajuste dos atacantes têm a mesma proteção de revisão dos outros ajustes da instância.
+
 O fluxo de rolagem de Ordem persiste apenas os dados e a identificação da origem. Comandos distintos registram os ajustes manuais de PV, PE, SAN, munição e condições. Uma instância de ameaça tem a própria revisão. Os modelos anteriores e outros plugins continuam com seus contratos de armazenamento.
 
 A [matriz](RULES_TRACEABILITY.md) define a cobertura atual. Consulte também [criação](CHARACTER_CREATION.md), [progressão](CHARACTER_PROGRESSION.md), [ameaças](THREAT_CREATION.md), [rolagens](DICE_ROLLING.md) e [regras por campanha](CAMPAIGN_RULES.md).

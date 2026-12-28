@@ -4,7 +4,7 @@ namespace Chronicles.Domain;
 
 public sealed record RuleCommand(string Action, int Amount = 0, string? Option = null, string Visibility = "campaign", string? Expression = null, DamageEvent? Damage = null, WeaponContext? Weapon = null, FmActionContext? Jujutsu = null, int Circumstance = 0,
     ParanormalAttributeAllocation? InitialAttributes = null, int? ExposureGain = null, LanguageCommand? Language = null,
-    ParanormalTrainingSelection? Training = null, bool Narrative = false);
+    ParanormalTrainingSelection? Training = null, bool Narrative = false, RitualCommand? Ritual = null);
 public sealed record RuleChoice(string Value, string Label);
 public sealed record RuleAction(string Id, string Label, string? AmountLabel = null, RuleChoice[]? Options = null, bool Hidden = false);
 public sealed record RuleStat(string Label, string Value);
@@ -119,7 +119,8 @@ public static class SheetRuleActions
             "call_of_cthulhu_7e" => CthulhuRules.Apply(s, command),
             _ => throw new ArgumentException("Nenhum executor compilado para este sistema.")
         };
-        var rollOnly = system.TemplateId == "ordem_paranormal" && command.Action is "ritual-roll" or "ritual-concentration" or "ritual-cost" or "sleep" or "relax" or "language-test" or "language-study" or "initiative-narrative";
+        var rollOnly = system.TemplateId == "ordem_paranormal" && (ParanormalRituals.IsQuery(command.Action) ||
+            command.Action is "ritual-roll" or "ritual-concentration" or "ritual-cost" or "sleep" or "relax" or "language-test" or "language-study" or "initiative-narrative");
         return new(rollOnly ? input : s.Export(), message, s.Rolls.ToArray());
     }
 
@@ -148,12 +149,14 @@ public static class SheetRuleActions
             {
                 var managed = next.State.Keys.Union(old.State.Keys).Where(key => ParanormalAttributes.Reserved(key) ||
                     ParanormalExposureRules.Reserved(key) || EstudosLanguages.Reserved(key) || ParanormalTraining.Reserved(key) ||
-                    EstudosMastery.Reserved(key) || key is ParanormalInventory.RankKey or ParanormalOriginCatalogue.EstivadorKey);
+                    EstudosMastery.Reserved(key) || ParanormalRituals.Reserved(key) ||
+                    key is ParanormalInventory.RankKey or ParanormalOriginCatalogue.EstivadorKey or ParanormalProgression.ExposureLevelKey);
                 if (!ruleExecution && !restoringHistory && managed.Any(key => next.Get(key) != old.Get(key)))
-                    return "Use as ações de progressão para alterar atributos, exposições, idiomas, perícias e patente registrados.";
+                    return "Use as ações de progressão para alterar atributos, exposições, idiomas, perícias, rituais e patente registrados.";
                 if (!ParanormalInventory.ValidRecordedRank(next.Get(ParanormalInventory.RankKey))) return "Patente registrada inválida.";
+                if (next.Get(ParanormalProgression.ExposureLevelKey) is < 0 or > 20) return "Nível de referência da exposição inválido.";
                 var progressionError = ParanormalAttributes.Validate(next) ?? EstudosLanguages.Validate(old, next, ruleExecution || restoringHistory) ??
-                    ParanormalTraining.Validate(system, next) ?? EstudosMastery.Validate(system, next);
+                    ParanormalTraining.Validate(system, next) ?? EstudosMastery.Validate(system, next) ?? ParanormalRituals.Validate(next);
                 if (progressionError is not null) return progressionError;
             }
             var settings = Describe(system, empty with { Fields = after }).Settings;

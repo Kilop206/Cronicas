@@ -15,6 +15,7 @@ import { SheetCollectionFieldComponent } from '../../components/sheet-collection
 import { SystemFieldComponent } from '../../editor/specialized-sheet.component';
 import { resourceMaximum, paranormalFieldRoll, paranormalV13BaseResources } from '../../rules/sheet-rules';
 import { ParanormalProgressionComponent } from './paranormal-progression.component';
+import { ParanormalRitualPanelComponent } from './paranormal-ritual-panel.component';
 import { SHEET_TEMPLATES } from '../../../../system-templates';
 
 type SheetMode = 'read' | 'edit' | 'print';
@@ -176,7 +177,7 @@ export class ParanormalSkillTableComponent {
   rollValues(skill: SystemField) { return { ...this.draft.fields, [skill.key]: this.number(skill.key) + this.training(skill.key) + this.detail(skill.key,'outros') }; }
 }
 
-@Component({ selector: 'app-paranormal-sheet', standalone: true, providers: [D20RuleRollContext], imports: [DicePanelComponent, SheetRuleControlsComponent, SheetWeaponListComponent, CommonModule, FormsModule, ParanormalAttributeWheelComponent, ParanormalResourceBarComponent, ParanormalSkillTableComponent, SystemFieldComponent, SheetCollectionFieldComponent, CharacterInventoryComponent, CharacterAbilitiesComponent, CharacterHistoryPanelComponent, ParanormalProgressionComponent], template: `
+@Component({ selector: 'app-paranormal-sheet', standalone: true, providers: [D20RuleRollContext], imports: [DicePanelComponent, SheetRuleControlsComponent, SheetWeaponListComponent, CommonModule, FormsModule, ParanormalAttributeWheelComponent, ParanormalResourceBarComponent, ParanormalSkillTableComponent, SystemFieldComponent, SheetCollectionFieldComponent, CharacterInventoryComponent, CharacterAbilitiesComponent, CharacterHistoryPanelComponent, ParanormalProgressionComponent, ParanormalRitualPanelComponent], template: `
   <article class="paranormal-sheet">
     <header class="paranormal-header">
       <div class="paranormal-portrait"><img *ngIf="draft.portraitUrl" [src]="draft.portraitUrl" alt=""><span *ngIf="!draft.portraitUrl">{{ draft.name.slice(0,1) || 'C' }}</span></div>
@@ -198,7 +199,14 @@ export class ParanormalSkillTableComponent {
     <section *ngIf="show('combate')" class="paranormal-detail"><h2>Combate</h2><div class="paranormal-combat-grid"><div><div class="paranormal-block-label">RECURSOS E DEFESAS</div><div class="paranormal-resource-stack"><app-paranormal-resource [draft]="draft" key="health" label="Vida" [canEdit]="character.canEdit" [mode]="mode" (changed)="changed.emit()" /><app-paranormal-resource [draft]="draft" key="mana" label="Esforço" [canEdit]="character.canEdit" [mode]="mode" (changed)="changed.emit()" /></div><div class="paranormal-secondary"><app-system-field *ngFor="let key of ['defesa','bloqueio','esquiva','protecao','resistencias','equip_defesa','outros_defesa']" [field]="field(key)" [draft]="draft" [campaignId]="character.campaignId" [mode]="mode" [isMaster]="isMaster" (changed)="changed.emit()" /></div></div><div><div class="paranormal-block-label">ATAQUES</div><app-sheet-weapon-list [system]="system" [character]="character" [draft]="draft" [ready]="rulesReady" [mode]="mode" [isMaster]="isMaster" [narrativeAvailable]="ruleContext.progression()?.narrativeCombat === true" (working)="working.emit($event)" (applied)="restored.emit($event)" (changed)="changed.emit()" /><app-sheet-collection-field *ngIf="(mode === 'edit' || !field('ataques_regras') || $any(draft.fields['ataques'])?.length ? field('ataques') : null) as attack" [field]="attack" [draft]="draft" [campaignId]="character.campaignId" [mode]="mode" (changed)="changed.emit()" /><app-system-field [field]="field('condicoes')" [draft]="draft" [campaignId]="character.campaignId" [mode]="mode" [isMaster]="isMaster" (changed)="changed.emit()" /></div></div></section>
     <section *ngIf="show('inventario')" class="paranormal-detail"><div class="paranormal-inline-fields"><app-system-field *ngFor="let key of inventoryFields()" [field]="field(key)" [draft]="draft" [campaignId]="character.campaignId" [mode]="mode" [isMaster]="isMaster" (changed)="changed.emit()" /></div><app-character-inventory [character]="character" [paranormal]="ruleContext.progression()?.inventory ?? null" (inventoryChanged)="ruleContext.refresh(true)" /></section>
     <section *ngIf="show('habilidades')" class="paranormal-detail"><h2>Habilidades</h2><app-character-abilities [character]="character" /></section>
-    <section *ngIf="show('rituais')" class="paranormal-detail"><h2>Rituais</h2><app-sheet-collection-field *ngIf="field('rituais') as ritual" [field]="ritual" [draft]="draft" [campaignId]="character.campaignId" [mode]="mode" (changed)="changed.emit()" /></section>
+    <section *ngIf="show('rituais')" class="paranormal-detail">
+      <h2>Rituais</h2>
+      <app-paranormal-ritual-panel *ngIf="mode !== 'print' && ruleContext.supported() && field('nex')"
+        [character]="character" [model]="ruleContext.progression()?.rituals ?? null" [ready]="rulesReady" [isMaster]="isMaster"
+        [visibility]="visibility()" [narrative]="ruleContext.progression()?.narrativeCombat === true"
+        (working)="working.emit($event)" (applied)="restored.emit($event)" />
+      <app-sheet-collection-field *ngIf="field('rituais') as ritual" [field]="ritual" [draft]="draft" [campaignId]="character.campaignId" [mode]="mode" (changed)="changed.emit()" />
+    </section>
     <section *ngIf="show('rituais') && mode !== 'print' && character.canEdit && ruleContext.supported()" class="paranormal-detail" aria-label="Rolagem de efeito ritualístico">
       <label>Fórmula do efeito<input type="text" [ngModel]="ritualExpression()" (ngModelChange)="ritualExpression.set($event)" [ngModelOptions]="{standalone:true}" maxlength="160" placeholder="2d6+{presenca}"></label>
       <button type="button" [disabled]="ritualBusy() || !rulesReady || !ritualExpression().trim()" (click)="rollRitual()">Rolar efeito de ritual</button>

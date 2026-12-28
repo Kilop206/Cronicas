@@ -62,6 +62,8 @@ public sealed record ParanormalThreatSheet
     public Dictionary<string, int> State { get; init; } = [];
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ThreatBossRound? SoloBoss { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ThreatHorde? Horde { get; init; }
 }
 
 public static class ParanormalThreatSchema
@@ -100,6 +102,8 @@ public static class ParanormalThreatSchema
             Require(sheet.Effort >= 0 && sheet.Effort <= sheet.MaxEffort && sheet.MaxEffort is >= 0 and <= 9999, "PE fora dos limites.");
             Require(sheet.State is not null && sheet.State.Count <= 100 && sheet.State.All(pair=>Id(pair.Key) && pair.Value is >= -1 and <= 10000), "Estado de ameaça inválido.");
             if (ParanormalBossEconomy.Validate(sheet.Challenge, sheet.SoloBoss) is { } bossError) throw new ArgumentException(bossError);
+            Require(sheet.Horde is not { } horde || ParanormalHorde.Valid(horde) && sheet.SoloBoss is null &&
+                sheet.Challenge == horde.IndividualVd * horde.InitialCount, "Dados da horda fora dos limites da ficha.");
             Require(sheet.Skills is {Length: <= 40} && sheet.Attacks is {Length: <= 20} && sheet.Abilities is {Length: <= 30} && sheet.Defenses is {Length: <= 40}, "Quantidade de componentes acima do limite.");
             var ids=new HashSet<string>();
             foreach(var skill in sheet.Skills!) Require(skill is not null && Id(skill.Id) && ids.Add(skill.Id) && Text(skill.Name,120) && skill.Name.Length>0 && Attributes.Contains(skill.Attribute) && skill.Bonus is >= -999 and <= 9999, "Perícia de ameaça inválida ou repetida.");

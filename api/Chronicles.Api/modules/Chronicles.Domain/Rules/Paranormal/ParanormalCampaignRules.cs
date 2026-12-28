@@ -20,6 +20,7 @@ public sealed record ParanormalCampaignRules
     public static readonly string[] OptionalRules =
     [
         "nex-experiencia", "combate-narrativo", "municao", "inspiracao-resoluta", "rituais-desconhecidos",
+        "aprendizado-lento", "aprendizado-em-campo", "estudos-rituais",
         "guia-ameacas", "estudos-todas", "estudos-atributos", "estudos-origens", "estudos-idiomas", "estudos-ferimentos",
         "estudos-toxicologia", "estudos-implantes", "estudos-psicologia", "estudos-engenharia",
         "estudos-robotica", "estudos-drones", "estudos-vigilancia", "estudos-invasao",
@@ -36,6 +37,8 @@ public sealed record ParanormalCampaignRules
     {
         if (SchemaVersion != 1) return "Versão de regras da campanha indisponível.";
         if (!Keys(Options) || Options.Any(option => !OptionalRules.Contains(option))) return "Informe regras opcionais reconhecidas e sem repetições.";
+        if (Has(ParanormalRituals.SlowLearning) && Has(ParanormalRituals.FieldLearning))
+            return "Escolha um único modo opcional de aprendizado de rituais.";
         if (InitialLevel < 1 || MaximumLevel > 20 || InitialLevel > MaximumLevel) return "Use níveis de 1 a 20 e um intervalo válido.";
         if (InitialNex < 0 || MaximumNex > 99 || InitialNex > CreationNexLimit || CreationNexLimit > MaximumNex)
             return "Use NEX de 0 a 99 e mantenha o NEX inicial dentro do limite de criação.";

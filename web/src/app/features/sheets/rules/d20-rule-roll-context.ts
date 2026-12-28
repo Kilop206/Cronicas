@@ -2,6 +2,7 @@ import { Injectable, OnDestroy, inject, signal } from '@angular/core';
 import { Subscription, finalize } from 'rxjs';
 import { ApiService, Character, RpgSystem, apiError } from '../../../api';
 import type { ParanormalInventoryView } from '../../../core/models/paranormal-campaign-rules';
+import type { ParanormalRitualView } from '../../../core/models/paranormal-rituals';
 
 type Checks = Record<string, {expression: string | null; error: string | null}>;
 type RuleChoice = { value: string; label: string };
@@ -22,6 +23,7 @@ export type ParanormalProgression = {
   } | null;
   narrativeCombat?: boolean;
   inventory?: ParanormalInventoryView | null;
+  rituals?: ParanormalRitualView | null;
   languages?: {
     budget: number; spent: number;
     entries: { nome: string; familia: string; pagos: number; estudados: number; nativo: boolean; sucessos: number }[];
