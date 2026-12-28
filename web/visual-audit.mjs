@@ -105,6 +105,7 @@ try{
       else if(p==='/api/worlds')body=[world];else if(p==='/api/worlds/'+world.id)body=world;else if(p.endsWith('/articles'))body=pageOf([article]);else if(p==='/api/world-articles/'+article.id)body=article;
       else if(p==='/api/homebrews')body=pageOf([]);
       else if(p.startsWith('/api/entries/entry-'))body=entry(p.slice('/api/entries/entry-'.length));else if(p.includes('/entries/'))body=pageOf([entry(p.split('/').at(-1))]);
+      else if(p.endsWith('/paranormal-rules'))body={revision:0,settings:{options:[]}};
       else if(p.endsWith('/npcs'))body=pageOf([npc]);else if(p==='/api/npcs/'+npc.id)body=npc;else if(p.endsWith('/encounters'))body=[encounter];else if(p==='/api/encounters/'+encounter.id)body=encounter;
       else if(p==='/api/search')body={campaigns:[campaign],characters:[{...characters[0],campaignName:title}],npcs:[{...npc,campaignName:title}],worlds:[world],articles:[{...article,worldName:title}],entries:[{...entry('sessions'),campaignName:title}]};
       else if(p==='/api/auth/sessions')body=[{id:'session',createdAt:now,lastSeenAt:now,expiresAt:now,userAgent:'Mozilla/5.0 · Navegador de teste com identificação prolongada',ipAddress:'127.0.0.1',current:true}];

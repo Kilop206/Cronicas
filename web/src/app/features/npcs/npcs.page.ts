@@ -89,7 +89,7 @@ export class NpcsPage implements OnInit, OnDestroy {
       if (master && campaign.systemId) this.api.system(campaign.systemId).subscribe({ next: system => {
       this.system.set(system);this.npcTemplates.set(system.npcTemplates || []);
       if (this.supportsThreats()) this.api.paranormalCampaignRules(this.campaignId).subscribe({
-        next: doc => this.guideEnabled.set(doc.settings.options.includes('guia-ameacas')),
+        next: doc => this.guideEnabled.set(doc.settings?.options?.includes('guia-ameacas') === true),
         error: error => this.error.set(apiError(error))
       });
     }, error: error => this.error.set(apiError(error)) }); }, error: error => this.error.set(apiError(error)) });
