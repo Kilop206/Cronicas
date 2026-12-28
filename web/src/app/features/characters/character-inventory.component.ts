@@ -1,22 +1,54 @@
 import { CommonModule } from '@angular/common';
-import { Component, Input, OnInit, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
-import { ApiService, Character, InventoryInput, InventoryItem, apiError } from '../../api';
+import { ApiService, Character, InventoryInput, InventoryItem, ParanormalItemProfile, apiError } from '../../api';
+import type { ParanormalInventoryView } from '../../core/models/paranormal-campaign-rules';
 
 const blank = (): InventoryInput => ({ name: '', category: 'item', quantity: 1, weight: 0, notes: '', version: 1 });
+const blankProfile = (): ParanormalItemProfile => ({ spaces: 1, tier: null, carried: true, requisitioned: false });
 
 @Component({
   selector: 'app-character-inventory', standalone: true, imports: [CommonModule, FormsModule],
   template: `
     <section class="editor-panel inventory-panel">
       <div class="panel-heading"><span>PERTENCES</span><h2>Inventário</h2></div>
-      <p class="inventory-summary">{{ items().length }} itens · Peso total {{ totalWeight().toLocaleString('pt-BR', { maximumFractionDigits: 2 }) }}</p>
+      @if (paranormal; as load) {
+        <p class="inventory-summary" role="status">{{ load.spaces | number:'1.0-2' }} espaços carregados · {{ load.capacity }} sem penalidade · máximo {{ load.maximum }}</p>
+        @if (load.overMaximum) { <p class="notice error">A carga excede o máximo. Guarde ou descarte parte do equipamento.</p> }
+        @else if (load.overloaded) { <p class="notice">Sobrecarregado. −5 em Defesa e perícias afetadas por carga, −3 m de deslocamento.</p> }
+        @if (load.unclassified) { <p class="inventory-summary">{{ load.unclassified }} registros aguardam a definição de espaços.</p> }
+        <details class="inventory-quotas">
+          <summary>Patente e requisições</summary>
+          <p>{{ load.rank.name }} · crédito {{ load.rank.credit }} · referência de {{ load.rank.prestige }} pontos de prestígio</p>
+          <ul>
+            @for (label of tierLabels.slice(1); track label; let index = $index) {
+              <li>Categoria {{ label }} · {{ load.requisitioned[index] }}/{{ load.rank.limits[index] }} no inventário
+                @if (load.requisitioned[index] > load.rank.limits[index]) { <strong> · acima da referência</strong> }
+              </li>
+            }
+          </ul>
+          <p>Categoria 0 é livre. A mesa confere o total requisitado durante a missão.</p>
+        </details>
+      } @else {
+        <p class="inventory-summary">{{ items().length }} itens · Peso total {{ totalWeight().toLocaleString('pt-BR', { maximumFractionDigits: 2 }) }}</p>
+      }
       <p *ngIf="loading()" class="muted">Carregando inventário...</p>
       <p *ngIf="error()" class="notice error" role="alert">{{ error() }}</p>
       <div *ngIf="!loading()" class="inventory-list">
         <article *ngFor="let item of items()" class="inventory-row">
-          <div><strong>{{ item.name }}</strong><small>{{ categoryLabel(item.category) }} · {{ item.quantity }} × {{ item.weight }} de peso</small><p *ngIf="item.notes">{{ item.notes }}</p></div>
+          <div>
+            <strong>{{ item.name }}</strong>
+            @if (paranormal) {
+              @if (item.paranormal; as profile) {
+                <small>{{ item.quantity }} × {{ profile.spaces | number:'1.0-2' }} espaços · {{ profile.carried ? 'Carregado' : 'Armazenado' }}
+                  @if (profile.tier !== null) { · categoria {{ tierLabels[profile.tier] }} }
+                  @if (profile.requisitioned) { · requisitado }
+                </small>
+              } @else { <small>{{ item.quantity }} unidades · espaços a definir</small> }
+            } @else { <small>{{ categoryLabel(item.category) }} · {{ item.quantity }} × {{ item.weight }} de peso</small> }
+            <p *ngIf="item.notes">{{ item.notes }}</p>
+          </div>
           <div *ngIf="character.canEdit" class="inventory-actions">
             <div class="inventory-quantity" role="group" [attr.aria-label]="'Quantidade de ' + item.name">
               <button type="button" [attr.aria-label]="'Diminuir quantidade de ' + item.name" [disabled]="busy() || !!editingId() || item.quantity <= 1" (click)="adjustQuantity(item, -1)">−</button>
@@ -24,6 +56,10 @@ const blank = (): InventoryInput => ({ name: '', category: 'item', quantity: 1, 
               <button type="button" [attr.aria-label]="'Aumentar quantidade de ' + item.name" [disabled]="busy() || !!editingId() || item.quantity >= 9999" (click)="adjustQuantity(item, 1)">+</button>
             </div>
             <button type="button" class="text-link" (click)="edit(item)" [disabled]="busy()">Editar</button>
+            @if (paranormal && item.paranormal; as profile) {
+              <button type="button" class="text-link" [disabled]="busy() || !!editingId()" (click)="move(item, profile)"
+                [attr.aria-label]="(profile.carried ? 'Armazenar ' : 'Carregar ') + item.name">{{ profile.carried ? 'Armazenar' : 'Carregar' }}</button>
+            }
             <button type="button" class="text-link danger" (click)="remove(item)" [disabled]="busy()">{{ removingId() === item.id ? 'Confirmar exclusão' : 'Excluir' }}</button>
           </div>
         </article>
@@ -31,12 +67,42 @@ const blank = (): InventoryInput => ({ name: '', category: 'item', quantity: 1, 
       </div>
       <form *ngIf="character.canEdit && !loading()" class="inventory-form" (ngSubmit)="save()" #form="ngForm">
         <div class="section-heading"><h3>{{ editingId() ? 'Editar item' : 'Adicionar item' }}</h3><button *ngIf="editingId()" type="button" class="text-link" (click)="cancel()">Cancelar</button></div>
+        @if (paranormal && !editingId()) {
+          <label>Referência de equipamento
+            <select name="reference" [ngModel]="profileDraft.reference || ''" (ngModelChange)="selectReference($event)">
+              <option value="">Cadastro manual</option>
+              @for (material of materials; track material.id) {
+                <optgroup [label]="material.name">
+                  @for (entry of paranormal.catalogue; track entry.id) {
+                    @if (entry.material === material.id) {
+                      <option [value]="entry.id">{{ entry.label }} (p. {{ entry.page }})</option>
+                    }
+                  }
+                </optgroup>
+              }
+            </select>
+          </label>
+        }
         <div class="inventory-fields">
           <label class="inventory-name">Nome<input name="name" [(ngModel)]="draft.name" required maxlength="120" placeholder="Nome do item"></label>
-          <label>Categoria<select name="category" [(ngModel)]="draft.category"><option value="item">Item</option><option value="equipment">Equipamento</option><option value="weapon">Arma</option><option value="consumable">Consumível</option><option value="other">Outro</option></select></label>
+          <label>{{ paranormal ? 'Tipo de item' : 'Categoria' }}<select name="category" [(ngModel)]="draft.category"><option value="item">Item</option><option value="equipment">Equipamento</option><option value="weapon">Arma</option><option value="consumable">Consumível</option><option value="other">Outro</option></select></label>
           <label>Quantidade<input name="quantity" [(ngModel)]="draft.quantity" type="number" required min="1" max="9999"></label>
-          <label>Peso por unidade<input name="weight" [(ngModel)]="draft.weight" type="number" required min="0" max="9999.99" step="0.01"></label>
+          @if (paranormal) {
+            <label>Espaços por unidade<input name="spaces" [(ngModel)]="profileDraft.spaces" type="number" required min="0" max="9999.99" step="0.01"></label>
+            <label>Categoria efetiva
+              <select name="tier" [(ngModel)]="profileDraft.tier" [required]="profileDraft.requisitioned">
+                <option [ngValue]="null">Sem categoria</option>
+                @for (label of tierLabels; track label; let index = $index) { <option [ngValue]="index">{{ label }}</option> }
+              </select>
+            </label>
+          } @else {
+            <label>Peso por unidade<input name="weight" [(ngModel)]="draft.weight" type="number" required min="0" max="9999.99" step="0.01"></label>
+          }
         </div>
+        @if (paranormal) {
+          <label class="inventory-check"><input type="checkbox" name="carried" [(ngModel)]="profileDraft.carried"> Carregado</label>
+          <label class="inventory-check"><input type="checkbox" name="requisitioned" [(ngModel)]="profileDraft.requisitioned"> Requisitado pela Ordem</label>
+        }
         <label>Notas<textarea name="notes" [(ngModel)]="draft.notes" maxlength="1000" rows="2" placeholder="Propriedades, origem ou uso"></textarea></label>
         <button class="button button-small" [disabled]="form.invalid || busy()">{{ busy() ? 'Salvando...' : editingId() ? 'Salvar item' : 'Adicionar ao inventário' }}</button>
       </form>
@@ -58,6 +124,9 @@ const blank = (): InventoryInput => ({ name: '', category: 'item', quantity: 1, 
     .inventory-form { border-top: 1px solid var(--border); padding-top: 18px; }
     .inventory-fields { display: grid; grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(95px, 1fr)); gap: 12px; }
     .inventory-form label { margin-bottom: 12px; }
+    .inventory-form .inventory-check { display: flex; gap: 8px; align-items: center; }
+    .inventory-check input { width: auto; }
+    .inventory-quotas ul { margin-block: 8px; }
     @media (max-width: 720px) { .inventory-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } .inventory-name { grid-column: 1 / -1; } }
     @media (max-width: 430px) { .inventory-row { display: block; } .inventory-actions { margin-top: 10px; } }
     @media print { .inventory-panel { color: #171717; border: 0; padding: 14px 0; background: white; } .inventory-summary, .inventory-row small { color: #444; } .inventory-actions, .inventory-form { display: none; } }
@@ -65,22 +134,50 @@ const blank = (): InventoryInput => ({ name: '', category: 'item', quantity: 1, 
 })
 export class CharacterInventoryComponent implements OnInit {
   @Input({ required: true }) character!: Character;
+  @Input() paranormal: ParanormalInventoryView | null = null;
+  @Output() inventoryChanged = new EventEmitter<void>();
   private api = inject(ApiService);
   items = signal<InventoryItem[]>([]); loading = signal(true); busy = signal(false); error = signal('');
   editingId = signal<string | null>(null); removingId = signal<string | null>(null); draft = blank();
+  profileDraft = blankProfile();
+  readonly tierLabels = ['0', 'I', 'II', 'III', 'IV'];
+  readonly materials = [{ id: 'ordem-1.3', name: 'Livro de Regras' }, { id: 'sobrevivendo-1.3', name: 'Sobrevivendo ao Horror' }];
   ngOnInit() { this.load(); }
   load() { this.api.inventory(this.character.id).pipe(finalize(() => this.loading.set(false))).subscribe({ next: items => this.items.set(items), error: e => this.error.set(apiError(e)) }); }
   totalWeight() { return this.items().reduce((sum, item) => sum + item.quantity * item.weight, 0); }
   categoryLabel(category: InventoryItem['category']) { return ({ item: 'Item', equipment: 'Equipamento', weapon: 'Arma', consumable: 'Consumível', other: 'Outro' })[category]; }
-  edit(item: InventoryItem) { this.editingId.set(item.id); this.removingId.set(null); this.draft = { name: item.name, category: item.category, quantity: item.quantity, weight: item.weight, notes: item.notes, version: item.version }; }
-  cancel() { this.editingId.set(null); this.draft = blank(); }
+  edit(item: InventoryItem) {
+    this.editingId.set(item.id); this.removingId.set(null); this.draft = this.input(item);
+    this.profileDraft = item.paranormal ? { ...item.paranormal } : blankProfile();
+  }
+  cancel() { this.editingId.set(null); this.draft = blank(); this.profileDraft = blankProfile(); }
+  selectReference(id: string) {
+    const entry = this.paranormal?.catalogue.find(item => item.id === id);
+    if (!entry) { this.profileDraft.reference = null; return; }
+    this.draft.name = entry.label;
+    this.draft.category = 'equipment';
+    this.profileDraft = { spaces: entry.spaces, tier: entry.tier, carried: entry.carried, requisitioned: false, reference: entry.id };
+  }
+  private input(item: InventoryItem): InventoryInput {
+    return { name: item.name, category: item.category, quantity: item.quantity, weight: item.weight,
+      notes: item.notes, version: item.version, paranormal: item.paranormal };
+  }
   adjustQuantity(item: InventoryItem, delta: -1 | 1) {
     const quantity = item.quantity + delta;
-    if (this.busy() || this.editingId() || quantity < 1 || quantity > 9999) return;
+    if (quantity < 1 || quantity > 9999) return;
+    this.updateItem(item, { ...this.input(item), quantity });
+  }
+  move(item: InventoryItem, profile: ParanormalItemProfile) {
+    this.updateItem(item, { ...this.input(item), paranormal: { ...profile, carried: !profile.carried } });
+  }
+  private updateItem(item: InventoryItem, input: InventoryInput) {
+    if (this.busy() || this.editingId()) return;
     this.error.set(''); this.busy.set(true); this.removingId.set(null);
-    const input: InventoryInput = { name: item.name, category: item.category, quantity, weight: item.weight, notes: item.notes, version: item.version };
     this.api.updateInventoryItem(this.character.id, item.id, input).pipe(finalize(() => this.busy.set(false))).subscribe({
-      next: updated => this.items.update(items => items.map(current => current.id === updated.id ? updated : current)),
+      next: updated => {
+        this.items.update(items => items.map(current => current.id === updated.id ? updated : current));
+        this.inventoryChanged.emit();
+      },
       error: e => this.error.set(apiError(e))
     });
   }
@@ -88,17 +185,19 @@ export class CharacterInventoryComponent implements OnInit {
     if (this.busy()) return;
     this.error.set(''); this.busy.set(true);
     const id = this.editingId();
-    const request = id ? this.api.updateInventoryItem(this.character.id, id, this.draft) : this.api.createInventoryItem(this.character.id, this.draft);
+    const input = this.paranormal ? { ...this.draft, paranormal: this.profileDraft } : this.draft;
+    const request = id ? this.api.updateInventoryItem(this.character.id, id, input) : this.api.createInventoryItem(this.character.id, input);
     request.pipe(finalize(() => this.busy.set(false))).subscribe({ next: item => {
       this.items.update(items => [...items.filter(x => x.id !== item.id), item].sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)));
       this.cancel();
+      this.inventoryChanged.emit();
     }, error: e => this.error.set(apiError(e)) });
   }
   remove(item: InventoryItem) {
     if (this.removingId() !== item.id) { this.removingId.set(item.id); return; }
     this.error.set(''); this.busy.set(true);
     this.api.deleteInventoryItem(this.character.id, item.id, item.version).pipe(finalize(() => this.busy.set(false))).subscribe({
-      next: () => { this.items.update(items => items.filter(x => x.id !== item.id)); this.removingId.set(null); },
+      next: () => { this.items.update(items => items.filter(x => x.id !== item.id)); this.removingId.set(null); this.inventoryChanged.emit(); },
       error: e => { this.error.set(apiError(e)); this.removingId.set(null); }
     });
   }

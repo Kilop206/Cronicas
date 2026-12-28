@@ -4,6 +4,7 @@ using Chronicles.Api;
 using Chronicles.Api.Data;
 using Chronicles.Api.Models;
 using Chronicles.Application.CharacterSheets;
+using Chronicles.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace Chronicles.Infrastructure.Characters;
@@ -16,7 +17,12 @@ public sealed class CryptographicGameRandom : IGameRandom
 
 public sealed class EfCharacterRuleStore(AppDbContext db) : ICharacterRuleStore
 {
-    public Task<CharacterSheetSnapshot?> Load(Guid id, Guid actor, CancellationToken ct) => CharacterSheetPersistence.Load(db, id, actor, ct);
+    public async Task<CharacterSheetSnapshot?> Load(Guid id, Guid actor, CancellationToken ct)
+    {
+        var sheet = await CharacterSheetPersistence.Load(db, id, actor, ct);
+        return sheet is not null && ParanormalThreatSchema.CampaignSupports(sheet.System)
+            ? sheet with { Inventory = await EfCharacterInventoryStore.ReadTotals(db, id, ct) } : sheet;
+    }
 
     public async Task<CharacterSheetSnapshot?> Commit(CharacterRuleChange change, CancellationToken ct)
     {
@@ -30,7 +36,7 @@ public sealed class EfCharacterRuleStore(AppDbContext db) : ICharacterRuleStore
             var fresh = await Load(before.Id, change.ActorId, ct);
             if (fresh is null || !CharacterAccessPolicy.CanEdit(fresh.OwnerId, change.ActorId, fresh.Role) || fresh.Role != before.Role ||
                 fresh.CampaignId != before.CampaignId || fresh.State.Version != before.State.Version || fresh.SystemId != before.SystemId ||
-                fresh.CampaignRulesRevision != before.CampaignRulesRevision ||
+                fresh.CampaignRulesRevision != before.CampaignRulesRevision || fresh.Inventory != before.Inventory ||
                 JsonSerializer.Serialize(fresh.System) != JsonSerializer.Serialize(before.System)) return null;
             var character = await db.Characters.SingleAsync(c => c.Id == before.Id, ct);
             var state = change.Result.Character;

@@ -196,7 +196,7 @@ export class ParanormalSkillTableComponent {
       <div class="paranormal-right"><div class="paranormal-block-label">PERÍCIAS <small>{{ skillCount() }} TESTES</small></div><app-paranormal-skill-table [system]="system" [draft]="draft" [character]="character" [mode]="mode" [visibility]="visibility()" (changed)="changed.emit()" (rolled)="lastRoll.set($event)" /></div>
     </div>
     <section *ngIf="show('combate')" class="paranormal-detail"><h2>Combate</h2><div class="paranormal-combat-grid"><div><div class="paranormal-block-label">RECURSOS E DEFESAS</div><div class="paranormal-resource-stack"><app-paranormal-resource [draft]="draft" key="health" label="Vida" [canEdit]="character.canEdit" [mode]="mode" (changed)="changed.emit()" /><app-paranormal-resource [draft]="draft" key="mana" label="Esforço" [canEdit]="character.canEdit" [mode]="mode" (changed)="changed.emit()" /></div><div class="paranormal-secondary"><app-system-field *ngFor="let key of ['defesa','bloqueio','esquiva','protecao','resistencias','equip_defesa','outros_defesa']" [field]="field(key)" [draft]="draft" [campaignId]="character.campaignId" [mode]="mode" [isMaster]="isMaster" (changed)="changed.emit()" /></div></div><div><div class="paranormal-block-label">ATAQUES</div><app-sheet-weapon-list [system]="system" [character]="character" [draft]="draft" [ready]="rulesReady" [mode]="mode" [isMaster]="isMaster" [narrativeAvailable]="ruleContext.progression()?.narrativeCombat === true" (working)="working.emit($event)" (applied)="restored.emit($event)" (changed)="changed.emit()" /><app-sheet-collection-field *ngIf="(mode === 'edit' || !field('ataques_regras') || $any(draft.fields['ataques'])?.length ? field('ataques') : null) as attack" [field]="attack" [draft]="draft" [campaignId]="character.campaignId" [mode]="mode" (changed)="changed.emit()" /><app-system-field [field]="field('condicoes')" [draft]="draft" [campaignId]="character.campaignId" [mode]="mode" [isMaster]="isMaster" (changed)="changed.emit()" /></div></div></section>
-    <section *ngIf="show('inventario')" class="paranormal-detail"><h2>Inventário</h2><div class="paranormal-inline-fields"><app-system-field *ngFor="let key of ['carga_atual','carga_limite','proficiencias']" [field]="field(key)" [draft]="draft" [campaignId]="character.campaignId" [mode]="mode" [isMaster]="isMaster" (changed)="changed.emit()" /></div><app-character-inventory [character]="character" /></section>
+    <section *ngIf="show('inventario')" class="paranormal-detail"><div class="paranormal-inline-fields"><app-system-field *ngFor="let key of inventoryFields()" [field]="field(key)" [draft]="draft" [campaignId]="character.campaignId" [mode]="mode" [isMaster]="isMaster" (changed)="changed.emit()" /></div><app-character-inventory [character]="character" [paranormal]="ruleContext.progression()?.inventory ?? null" (inventoryChanged)="ruleContext.refresh(true)" /></section>
     <section *ngIf="show('habilidades')" class="paranormal-detail"><h2>Habilidades</h2><app-character-abilities [character]="character" /></section>
     <section *ngIf="show('rituais')" class="paranormal-detail"><h2>Rituais</h2><app-sheet-collection-field *ngIf="field('rituais') as ritual" [field]="ritual" [draft]="draft" [campaignId]="character.campaignId" [mode]="mode" (changed)="changed.emit()" /></section>
     <section *ngIf="show('rituais') && mode !== 'print' && character.canEdit && ruleContext.supported()" class="paranormal-detail" aria-label="Rolagem de efeito ritualístico">
@@ -243,12 +243,18 @@ export class ParanormalSheetComponent implements OnChanges {
   effectiveDefense() {
     const bonus = this.ruleContext.progression()?.mastery?.defenseBonus ?? 0;
     const defense = this.number('defesa') + bonus;
-    return hasD20Conditions(this.system) ? d20Defense({ ...this.draft.fields, defesa: defense }, true, false, this.draft.health) : defense;
+    return hasD20Conditions(this.system)
+      ? d20Defense({ ...this.draft.fields, defesa: defense }, true, false, this.draft.health, undefined, undefined, this.inventoryConditions())
+      : defense;
   }
   effectiveSpeed() {
     const movement = this.ruleContext.progression()?.extraAttributes;
     const base = this.number('deslocamento') + (movement ? Math.max(0, this.number('agilidade') - 1) * 1.5 : 0);
-    return hasD20Conditions(this.system) ? d20Speed(this.draft, undefined, base) : base;
+    return hasD20Conditions(this.system) ? d20Speed(this.draft, undefined, base, this.inventoryConditions()) : base;
+  }
+  private inventoryConditions() { return this.ruleContext.progression()?.inventory?.overloaded ? ['sobrecarregado'] : []; }
+  inventoryFields() {
+    return this.ruleContext.progression()?.inventory ? ['proficiencias'] : ['carga_atual', 'carga_limite', 'proficiencias'];
   }
   @Input() rulesReady = false;
   @Output() working = new EventEmitter<boolean>();

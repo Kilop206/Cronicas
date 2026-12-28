@@ -61,7 +61,7 @@ export class ParanormalCampaignRulesComponent implements OnInit {
     ['estudos-todas', 'Todos os módulos de Estudos do Outro Lado']
   ];
   readonly studies = [
-    ['atributos','Atributos'],['idiomas','Idiomas'],['ferimentos','Medicina e Ferimentos'],['toxicologia','Toxicologia'],
+    ['atributos','Atributos'],['origens','Origens'],['idiomas','Idiomas'],['ferimentos','Medicina e Ferimentos'],['toxicologia','Toxicologia'],
     ['implantes','Implantes e próteses'],['psicologia','Psicologia'],['engenharia','Engenharia'],['robotica','Robótica'],
     ['drones','Drones'],['vigilancia','Vigilância'],['invasao','Invasão'],['investigacao','Investigação'],
     ['interludio','Interlúdio'],['combate','Combate'],['interacao-social','Interação social'],['anomalias','Anomalias'],

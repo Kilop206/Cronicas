@@ -106,7 +106,7 @@ assert.deepEqual((await request(`${path}/rolls?subject=${character.id}`, 'GET', 
 const currentCharacter = (await request(characterPath, 'GET', gm)).body;
 const npc = (await request(`${path}/npcs`, 'POST', gm, {name:'Ameaça para teste', portraitUrl:null, appearance:'', personality:'',
   motivation:'', relationships:'', location:'', secrets:'Informação privada', status:'active', visibility:'gm', health:25, maxHealth:25,
-  sheet:{challenge:10, presence:{enabled:true,difficulty:15,damage:'2d6',immuneNex:25},
+  sheet:{challenge:250, presence:{enabled:true,difficulty:15,damage:'2d6',immuneNex:25},
     skills:[{id:'iniciativa',name:'Iniciativa',attribute:'agilidade',bonus:5}],
     attacks:[{id:'garras',name:'Garras',bonus:5,ammunition:2,damage:'1d6+2'}], effort:3,maxEffort:5}
 }, 201)).body;
@@ -141,9 +141,24 @@ const adjusted = (await request(`${instance(first.id)}/rolls`,'POST',gm,{expecte
 const effort = (await request(`${instance(first.id)}/rolls`,'POST',gm,{expectedVersion:adjusted.npc.version,command:{action:'effort',amount:2}})).body;
 const condition = (await request(`${instance(first.id)}/rolls`,'POST',gm,{expectedVersion:effort.npc.version,command:{action:'condition',option:'caido',source:'manual'}})).body;
 assert.deepEqual([condition.npc.health, condition.npc.sheet.effort, condition.npc.sheet.state.cond_caido], [7, 2, 1]);
+const startBoss = { action: 'boss-start', boss: { turns: 2, reactions: 2 } };
+await request(`${npcPath}/rules`, 'POST', gm, { expectedVersion: npc.version, command: startBoss }, 400);
+await request(`${instance(first.id)}/rolls`, 'POST', player, { expectedVersion: condition.npc.version, command: startBoss }, 403);
+const solo = (await request(`${instance(first.id)}/rolls`, 'POST', gm, {
+  expectedVersion: condition.npc.version, command: startBoss
+})).body;
+assert.deepEqual(solo.npc.sheet.soloBoss, { round: 1, turns: 2, points: 3, reactions: 2, completedTurns: 0, spentPoints: 0, usedReactions: 0 });
+const spent = (await request(`${instance(first.id)}/rolls`, 'POST', gm, {
+  expectedVersion: solo.npc.version, command: { action: 'boss-spend', option: 'special' }
+})).body;
+assert.deepEqual([spent.npc.sheet.soloBoss.spentPoints, spent.npc.health, spent.npc.sheet.effort, spent.rolls.length], [3, 7, 2, 0]);
+await request(`${instance(first.id)}/rolls`, 'POST', gm, {
+  expectedVersion: spent.npc.version, command: { action: 'boss-spend', option: 'move' }
+}, 400);
 await request(`${instance(first.id)}/rolls`,'POST',gm,{expectedVersion:original.version,command:{action:'health',amount:2}},409);
 const unaffected = (await request(instance(second.id),'GET',gm)).body;
 assert.deepEqual([unaffected.health, unaffected.sheet.effort, unaffected.sheet.state.cond_caido], [25, 5, undefined]);
+assert.equal(unaffected.sheet.soloBoss, undefined);
 assert.equal((await request(npcPath,'GET',gm)).body.health, 25);
 console.log('Ordem: configuração, permissões, rolagens sem efeitos, histórico e estados independentes validados.');
 
@@ -176,7 +191,12 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     await page.goto(`${uiOrigin}/campaigns/${campaign.id}/screen`);
     await page.getByRole('heading',{name:'Relógios narrativos',exact:true}).waitFor({timeout:12000});
     await page.getByRole('button',{name:'Ficha da instância',exact:true}).first().click();
-    await page.getByRole('region',{name:'Instância de ameaça'}).getByRole('button',{name:'Rolar ataque',exact:true}).waitFor({timeout:12000});
+    const instanceView = page.getByRole('region', { name: 'Instância de ameaça' });
+    await instanceView.getByRole('button',{name:'Rolar ataque',exact:true}).waitFor({timeout:12000});
+    await instanceView.getByText('Chefe solitário', { exact: true }).click();
+    await instanceView.getByText(/Rodada 1.*0\/3 pontos restantes/).waitFor();
+    await instanceView.getByRole('button', { name: 'Confirmar próxima rodada do chefe', exact: true }).click();
+    await instanceView.getByText(/Rodada 2.*3\/3 pontos restantes/).waitFor();
     assert.deepEqual(errors,[]);
     console.log('Chromium: rolagem sem alvo, ficha de instância e relógios verificados na interface.');
   } finally { await browser.close(); }

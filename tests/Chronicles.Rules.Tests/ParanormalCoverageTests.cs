@@ -5,7 +5,8 @@ public static class ParanormalCoverageTests
     private static readonly string[] Skills =
     [
         "luta", "pontaria", "fortitude", "reflexos", "ocultismo", "vontade", "investigacao",
-        "ciencias", "tecnologia", "diplomacia", "adestramento", "pilotagem", "iniciativa", "crime", "medicina"
+        "ciencias", "tecnologia", "diplomacia", "adestramento", "pilotagem", "iniciativa", "crime", "medicina",
+        "acrobacia", "atletismo", "profissao_1"
     ];
     private static readonly SystemDefinition System = new(
         [.. ParanormalAttributes.Choices.Select(item => Field(item.Value, "number", $"{{{item.Value}}}d20kh1")),
@@ -20,7 +21,9 @@ public static class ParanormalCoverageTests
         VerifyMastery();
         VerifyNarrativeCombat();
         VerifyControlBudget();
-        Console.WriteLine("Ordem: treinamento, origens, atributos de Estudos, Combate Narrativo e custo de controle validados.");
+        VerifyInventory();
+        VerifyBossEconomy();
+        Console.WriteLine("Ordem: treinamento, origens, atributos de Estudos, Combate Narrativo, carga e contadores de ameaças validados.");
     }
 
     private static void VerifyTraining()
@@ -136,6 +139,64 @@ public static class ParanormalCoverageTests
             "Áreas sinalizam custo adicional sem impor um percentual não especificado na fonte.");
         Reject(() => ParanormalThreatGuide.Control(-1, "severa", false, false, false));
         Reject(() => ParanormalThreatGuide.Control(100, "automatica", false, false, false));
+    }
+
+    private static void VerifyInventory()
+    {
+        var rules = new ParanormalCampaignRules
+        {
+            Options = ["estudos-origens"], InitialRank = "operador",
+            AllowedMaterials = ["ordem-1.3", "sobrevivendo-1.3", "estudos-outro-lado"]
+        };
+        var state = new RuleState(Input("combatente"), campaignRules: rules);
+        ParanormalAttributes.Assign(state, new(2, 0, 3, 2, 2));
+        ParanormalTraining.Apply(System, state, 1, new("training-initial", Training: new(
+            ["per_atletismo", "per_profissao_1"], ["per_luta", "per_fortitude"],
+            ["per_acrobacia", "per_investigacao", "per_reflexos", "per_vontade"], "estivador")));
+        var inventory = new ParanormalInventoryTotals()
+            .Add(1, null).Add(3, new(0.5m, 1, Requisitioned: true))
+            .Add(4, new(1, 2)).Add(1, new(5m, 2, Carried: false, Requisitioned: true))
+            .Add(2, new(0, 1, Reference: ParanormalEquipmentCatalogue.MilitaryBackpack));
+        var view = ParanormalInventory.Read(state, inventory);
+        Check(view is { Spaces: 5.5m, Unclassified: 1, Capacity: 6, Maximum: 12, Overloaded: false } &&
+            view.Requisitioned.SequenceEqual(new[] { 3, 1, 0, 0 }) &&
+            view.Rank.Limits.SequenceEqual(new[] { 3, 1, 0, 0 }),
+            "Espaços fracionários, armazenamento, requisições e os bônus independentes de mochila e Estivador.");
+        Check(view.Catalogue.Single(entry => entry.Id == "sh-antibiotico").Spaces == 0.5m &&
+            !ParanormalEquipmentCatalogue.Available(new()).Any(entry => entry.Material == "sobrevivendo-1.3"),
+            "A referência de Sobrevivendo ao Horror respeita o material permitido.");
+        var overload = SheetRuleActions.Describe(System, state.Export(), rules, inventory.Add(2, new(1, null)));
+        Check(overload.Progression!.Inventory!.Overloaded && overload.Checks!["per_acrobacia"].Expression == "2d20kh1+0",
+            "Sobrecarga aplica -5 às perícias correspondentes sem salvar uma condição manual.");
+        Check(!state.State.ContainsKey("cond_sobrecarregado") &&
+            ParanormalInventory.Read(state, inventory.Add(10, new(1, null))).OverMaximum,
+            "Excesso do teto pode ser diagnosticado sem alterar a ficha.");
+        Check(new ParanormalItemProfile(0.001m, 1).Validate() is not null &&
+            new ParanormalItemProfile(1, null, Requisitioned: true).Validate() is not null,
+            "Espaços e categoria de requisições são validados.");
+    }
+
+    private static void VerifyBossEconomy()
+    {
+        var baseSheet = new ParanormalThreatSheet { Challenge = 650, Effort = 4, MaxEffort = 5 };
+        static int NoRoll(int _) => throw new InvalidOperationException("Economia de ações não deve gerar rolagens.");
+        ThreatResult Confirm(ParanormalThreatSheet sheet, ThreatCommand command) =>
+            ParanormalThreatRules.Apply(sheet, 30, 35, command, NoRoll, bossEnabled: true);
+        Reject(() => ParanormalThreatRules.Apply(baseSheet, 30, 35, new("boss-start"), NoRoll));
+        Reject(() => Confirm(baseSheet, new("boss-start", Boss: new(4, 3))));
+        var boss = Confirm(baseSheet, new("boss-start", Boss: new(3, 3))).Sheet;
+        Check(boss.SoloBoss == new ThreatBossRound(1, 3, 5, 3), "Guia p. 7: VD 650 permite três turnos e cinco pontos.");
+        boss = Confirm(boss, new("boss-turn")).Sheet;
+        boss = Confirm(boss, new("boss-spend", "special")).Sheet;
+        boss = Confirm(boss, new("boss-spend", "attack")).Sheet;
+        Reject(() => Confirm(boss, new("boss-spend", "move")));
+        boss = Confirm(boss, new("boss-reaction")).Sheet;
+        Check(boss.SoloBoss is { CompletedTurns: 1, SpentPoints: 5, UsedReactions: 1 },
+            "Turnos, pontos e reações especiais têm contadores independentes.");
+        var next = Confirm(boss, new("boss-next-round"));
+        Check(next.Sheet.SoloBoss == new ThreatBossRound(2, 3, 5, 3) &&
+            next is { Health: 30, Rolls.Length: 0 } && next.Sheet.Effort == 4 && baseSheet.SoloBoss is null,
+            "A rodada seguinte renova os contadores sem efeitos sobre recursos nem ficha original.");
     }
 
     private static CharacterSheetState Input(string characterClass)

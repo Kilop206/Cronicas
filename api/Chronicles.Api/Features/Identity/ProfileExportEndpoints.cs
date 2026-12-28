@@ -35,7 +35,7 @@ public static class ProfileExportEndpoints
             var systemVersions = await db.RpgSystemVersions.AsNoTracking().Where(v => versionIds.Contains(v.Id))
                 .Select(v => new { v.Id, v.RpgSystemId, v.Name, v.Description, v.DefinitionJson, v.ContentHash, v.SourceRevision, v.CreatedAt }).ToListAsync();
             var inventory = await db.CharacterInventoryItems.AsNoTracking().Where(x => characterIds.Contains(x.CharacterId))
-                .Select(x => new { x.Id, x.CharacterId, x.Name, x.Category, x.Quantity, x.Weight, x.Notes, x.Version, x.CreatedAt, x.UpdatedAt }).ToListAsync();
+                .Select(x => new { x.Id, x.CharacterId, x.Name, x.Category, x.Quantity, x.Weight, x.Notes, x.Version, x.CreatedAt, x.UpdatedAt, x.ParanormalJson }).ToListAsync();
             var abilities = await db.CharacterAbilities.AsNoTracking().Where(x => characterIds.Contains(x.CharacterId))
                 .Select(x => new { x.Id, x.CharacterId, x.Name, x.Description, x.Cost, x.Effect, x.Duration,
                     x.Limitations, x.Recharge, x.RollExpression, x.Version, x.CreatedAt, x.UpdatedAt }).ToListAsync();

@@ -461,6 +461,9 @@ namespace Chronicles.Api.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<string>("ParanormalJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
 

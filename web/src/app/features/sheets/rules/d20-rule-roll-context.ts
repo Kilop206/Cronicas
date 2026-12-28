@@ -1,6 +1,7 @@
 import { Injectable, OnDestroy, inject, signal } from '@angular/core';
 import { Subscription, finalize } from 'rxjs';
 import { ApiService, Character, RpgSystem, apiError } from '../../../api';
+import type { ParanormalInventoryView } from '../../../core/models/paranormal-campaign-rules';
 
 type Checks = Record<string, {expression: string | null; error: string | null}>;
 type RuleChoice = { value: string; label: string };
@@ -20,6 +21,7 @@ export type ParanormalProgression = {
     intellectSkill: string | null; intellectChoices: RuleChoice[];
   } | null;
   narrativeCombat?: boolean;
+  inventory?: ParanormalInventoryView | null;
   languages?: {
     budget: number; spent: number;
     entries: { nome: string; familia: string; pagos: number; estudados: number; nativo: boolean; sucessos: number }[];
@@ -38,11 +40,13 @@ export class D20RuleRollContext implements OnDestroy {
   private version = '';
   readonly checks = signal<Checks>({});
   readonly progression = signal<ParanormalProgression | null>(null);
-  refresh() {
+  refresh(force = false) {
     const character = this.character();
     const version = `${character?.id}:${character?.version}:${this.system()?.id}`;
-    if (this.version === version) return;
-    this.version = version; this.request?.unsubscribe(); this.checks.set({}); this.progression.set(null);
+    if (!force && this.version === version) return;
+    this.version = version;
+    this.request?.unsubscribe();
+    if (!force) { this.checks.set({}); this.progression.set(null); }
     if (!character || !this.supported()) return;
     this.request = this.api.characterRules(character.id).subscribe({ next: result => {
       if (!result.supported) return;

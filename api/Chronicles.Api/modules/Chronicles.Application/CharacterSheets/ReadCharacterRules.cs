@@ -4,7 +4,7 @@ namespace Chronicles.Application.CharacterSheets;
 
 public sealed record CharacterRulesQueryResult(CharacterSheetSnapshot Character, RPGSystemPlugin? Plugin, RuleView? Rules);
 
-public sealed class ReadCharacterRules(ICharacterSheetReader store, RpgPluginRegistry registry)
+public sealed class ReadCharacterRules(ICharacterRuleStore store, RpgPluginRegistry registry)
 {
     public async Task<CharacterRulesQueryResult?> Read(Guid id, Guid actor, CancellationToken ct = default)
     {
@@ -14,7 +14,7 @@ public sealed class ReadCharacterRules(ICharacterSheetReader store, RpgPluginReg
         var plugin = system is null ? null : registry.Resolve(system);
         var engine = system is null || CharacterAccessPolicy.IsIndividualGrant(character.Role) ? null : registry.RulesFor(system);
         var view = engine is CompiledRulesPlugin && ParanormalThreatSchema.CampaignSupports(system)
-            ? SheetRuleActions.Describe(system!, character.State, character.CampaignRules)
+            ? SheetRuleActions.Describe(system!, character.State, character.CampaignRules, character.Inventory)
             : engine?.Describe(system!, character.State);
         if (system?.CustomEffects is { Length: > 0 } effects && !CharacterAccessPolicy.IsIndividualGrant(character.Role))
         {
@@ -28,7 +28,7 @@ public sealed class ReadCharacterRules(ICharacterSheetReader store, RpgPluginReg
             }
         }
         if (view is not null) view = view with { Actions = view.Actions.Where(a => !a.Hidden && (a.Options is null || a.Options.Length > 0) &&
-            (a.Id is not ("experience-level" or "nex-exposure") || CharacterAccessPolicy.IsMaster(character.Role))).ToArray() };
+            (a.Id is not ("experience-level" or "nex-exposure" or "inventory-rank") || CharacterAccessPolicy.IsMaster(character.Role))).ToArray() };
         return new(character, plugin, view);
     }
 }

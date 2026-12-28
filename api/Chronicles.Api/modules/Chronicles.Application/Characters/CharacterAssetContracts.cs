@@ -7,7 +7,9 @@ public enum CharacterAssetFailure { NotFound, Forbidden, Conflict, Invalid }
 public sealed record CharacterAssetResult<T>(T? Value = default, CharacterAssetFailure? Failure = null,
     string? Message = null, Dictionary<string, string[]>? Errors = null);
 public sealed record InventoryItemDocument(Guid Id, Guid CharacterId, string Name, string Category, int Quantity,
-    decimal Weight, string Notes, int Version, DateTime CreatedAt, DateTime UpdatedAt);
+    decimal Weight, string Notes, int Version, DateTime CreatedAt, DateTime UpdatedAt,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ParanormalItemProfile? Paranormal = null);
 public sealed record CharacterAbilityDocument(Guid Id, Guid CharacterId, string Name, string Description, string Cost, string Effect,
     string Duration, string Limitations, string Recharge, string? RollExpression, int Version, DateTime CreatedAt, DateTime UpdatedAt);
 

@@ -6,6 +6,8 @@ A configuração registra nível e NEX iniciais e máximos, limite de NEX na cri
 
 Para oferecer origens com concessões de perícias, use os identificadores de material `ordem-1.3` e `sobrevivendo-1.3`. Os filtros usam identificadores como `academico`, `cultista-arrependido` e `reporter-investigativo`. A lista de aprovações pode conter o identificador da origem ou do material. Amnésico requer que o mestre confirme as perícias em campanha.
 
+As referências de equipamento seguem os mesmos identificadores de material. Para usar a origem Estivador, habilite **Origens** de Estudos e permita `estudos-outro-lado`. A patente inicial também fornece a referência de inventário até o mestre registrar outra patente na ficha.
+
 **Combate Narrativo** disponibiliza o cálculo de iniciativa e dano fixo para as cenas em que a mesa escolher essa regra.
 
 Para representar Alpha & Ômega, selecione **NEX e Experiência**, nível inicial 14, limite de criação em 65%, Oficial de operações, dois poderes paranormais adicionais e todos os módulos de Estudos. Em conteúdo sujeito a aprovação, use o identificador `arquivos-secretos`. Ative o Guia para disponibilizar o assistente de ameaças. A configuração armazena essas escolhas. A concessão dos poderes e a aprovação de Arquivos Secretos ainda precisam de ações e validações próprias.

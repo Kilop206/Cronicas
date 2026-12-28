@@ -1,6 +1,7 @@
 namespace Chronicles.Domain;
 
-public sealed record InventoryItemValues(string Name, string Category, int Quantity, decimal Weight, string Notes)
+public sealed record InventoryItemValues(string Name, string Category, int Quantity, decimal Weight, string Notes,
+    ParanormalItemProfile? Paranormal = null)
 {
     public const int Capacity = 200;
     public Dictionary<string, string[]>? Validate()
@@ -11,6 +12,7 @@ public sealed record InventoryItemValues(string Name, string Category, int Quant
         if (Quantity is < 1 or > 9999) errors["quantity"] = ["Quantidade entre 1 e 9999."];
         if (Weight is < 0 or > 9999.99m || decimal.Round(Weight, 2) != Weight) errors["weight"] = ["Peso entre 0 e 9999,99 com até duas casas decimais."];
         if (Notes is null || Notes.Length > 1000) errors["notes"] = ["Notas com até 1000 caracteres."];
+        if (Paranormal?.Validate() is { } profileError) errors["paranormal"] = [profileError];
         return errors.Count == 0 ? null : errors;
     }
 

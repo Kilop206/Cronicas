@@ -12,4 +12,6 @@ Em **Progressão**, abra **Distribuição e aumentos de atributo** e registre 9 
 
 Em **Treinamento de perícias**, selecione a origem e as perícias exigidas pela classe. As origens do Livro de Regras e de Sobrevivendo ao Horror preenchem as concessões fixas. Escolhas abertas, como a segunda perícia de Profetizado, dependem da mesa. Se uma perícia da classe já veio da origem, selecione outra no grupo de escolhas livres. Registre a distribuição para aplicar os graus às rolagens.
 
+Em **Inventário**, escolha uma referência de equipamento ou informe espaços, categoria efetiva e quantidade. **Armazenar** libera os espaços ocupados na ficha. **Carregar** contabiliza as unidades e verifica o máximo. O inventário mostra a referência de crédito e compara as requisições presentes com os limites da patente. A ação **Registrar patente** fica na aba **Progressão** e requer permissão de mestre em campanha.
+
 A matriz acompanha os poderes de origem e os catálogos de trilhas, poderes, rituais e equipamentos. [Matriz de rastreabilidade](RULES_TRACEABILITY.md)

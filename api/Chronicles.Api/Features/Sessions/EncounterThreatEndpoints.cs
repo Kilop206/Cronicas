@@ -37,8 +37,10 @@ public static partial class EncounterEndpoints
             try
             {
                 var narrative = await ParanormalCampaignRuleEndpoints.NarrativeEnabled(db, participant.Encounter.CampaignId, command, ct);
+                var bossEnabled = ParanormalBossEconomy.Handles(command.Action) &&
+                    await ParanormalCampaignRuleEndpoints.OptionEnabled(db, participant.Encounter.CampaignId, "guia-ameacas", ct);
                 var result = ParanormalThreatRules.Apply(sheet, participant.Health, participant.MaxHealth, command,
-                    sides => RandomNumberGenerator.GetInt32(1, sides + 1), narrative);
+                    sides => RandomNumberGenerator.GetInt32(1, sides + 1), narrative, bossEnabled);
                 if (!rollOnly)
                 {
                     if (ParanormalThreatSchema.Validate(result.Sheet) is { } invalid) throw new ArgumentException(invalid);

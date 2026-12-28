@@ -29,3 +29,5 @@ O fluxo de CI e os testes de navegador existentes estão em [Desenvolvimento e t
 Com `SMOKE_BASE_URL` configurado, execute `node scripts/system-sheet-updates-smoke.mjs` para validar a atualização e restauração de fichas de personagens e NPCs. O teste cobre renomeações, fórmulas, dados personalizados, conflitos de revisão e a independência das instâncias em encontros.
 
 Execute `node scripts/paranormal-progression-smoke.mjs` para validar atributos, concessões de origem, graduações, exposição, idiomas, Combate Narrativo e consultas de VD e controle contra a API. O teste confirma que os cálculos de iniciativa e dano fixo preservam a versão e os recursos da ficha. Configure `ORDEM_SMOKE_WEB_URL` para exercitar os controles no Chromium.
+
+Com a mesma API, execute `node scripts/paranormal-inventory-smoke.mjs` para testar classificação de itens, carga fracionária, penalidades, armazenamento, permissões e escritas simultâneas. O smoke de regras inclui os contadores de chefes e a renovação na ficha da instância.

@@ -19,7 +19,7 @@ public sealed class ExecuteCharacterRule(ICharacterRuleStore store, RpgPluginReg
         if (current.System is null) return Invalid("A campanha não tem sistema associado.");
         var engine = plugins.RulesFor(current.System);
         var paranormal = engine is CompiledRulesPlugin && ParanormalThreatSchema.CampaignSupports(current.System);
-        if (paranormal && !master && (command.Action is "experience-level" or "nex-exposure" or "language-budget" or "language-permanent-intellect" or "estudos-intellect-skill" ||
+        if (paranormal && !master && (command.Action is "experience-level" or "nex-exposure" or "language-budget" or "language-permanent-intellect" or "estudos-intellect-skill" or "inventory-rank" ||
             command.Action == "language-native" && EstudosLanguages.HasNative(current.State) ||
             command.Action == "training-initial" && current.CampaignId is not null &&
                 ParanormalOriginCatalogue.RequiresMaster(current.CampaignRules, command.Training?.OriginId)))
@@ -32,7 +32,7 @@ public sealed class ExecuteCharacterRule(ICharacterRuleStore store, RpgPluginReg
         try
         {
             var result = effect is not null ? DeclarativeEffects.Apply(effect, current.State, master)
-                : paranormal ? SheetRuleActions.Apply(current.System, current.State, command, random.Draw, current.CampaignRules)
+                : paranormal ? SheetRuleActions.Apply(current.System, current.State, command, random.Draw, current.CampaignRules, current.Inventory)
                 : engine!.Execute(current.System, current.State, command, random.Draw);
             var errors = CharacterSheetValidation.Validate(result.Character) ??
                 CharacterSheetValidation.ValidateFields(current.System, result.Character.Fields, current.State.Fields,

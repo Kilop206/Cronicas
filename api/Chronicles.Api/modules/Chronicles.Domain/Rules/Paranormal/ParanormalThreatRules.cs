@@ -3,7 +3,7 @@ namespace Chronicles.Domain;
 public sealed record ThreatCommand(string Action, string? Option = null, int Amount = 0, string Visibility = "gm",
     bool Half = false, bool IgnoreResistance = false, string Source = "normal", bool Critical = false, int? NormalAmount = null,
     int AdditionalCreatures = 0, int SneakDamage = 0, ThreatSensoryContext? PerceptionContext = null, int Circumstance = 0,
-    bool Narrative = false);
+    bool Narrative = false, ThreatBossSetup? Boss = null);
 public sealed record ThreatDamageResult(int Raw, int AfterSave, int Multiplier, int Reduction, int Applied, bool Immune, string[] Sources, bool CriticalPrevented = false, int? FortificationRoll = null, bool SneakPrevented = false);
 public sealed record ThreatResult(ParanormalThreatSheet Sheet,int Health,string Message,RuleRoll[] Rolls,ThreatDamageResult? Damage=null,ThreatPerceptionView? Perception=null);
 
@@ -13,13 +13,19 @@ public static class ParanormalThreatRules
         "presence" or "maneuver" or "check" or "damage-preview" or "ability" or "initiative-narrative";
 
     public static ThreatResult Apply(ParanormalThreatSheet sheet,int health,int maximum,ThreatCommand command,Func<int,int> draw,
-        bool narrativeEnabled = false)
+        bool narrativeEnabled = false, bool bossEnabled = false)
     {
         if(ParanormalThreatSchema.Validate(sheet) is {} error) throw new ArgumentException(error);
         RuleState.Require(command.Amount is >= 0 and <= 9999 && command.Circumstance is >= -999 and <= 999 &&
             command.Visibility is "gm" or "private" or "campaign", "Valor ou privacidade inválidos.");
         RuleState.Require(!command.Narrative && command.Action != "initiative-narrative" || narrativeEnabled,
             "Habilite Combate Narrativo na campanha.");
+        if (ParanormalBossEconomy.Handles(command.Action))
+        {
+            RuleState.Require(bossEnabled, "Use uma instância com o Guia de Criação de Ameaças habilitado na campanha.");
+            var (round, update) = ParanormalBossEconomy.Apply(sheet, command);
+            return new(sheet with { SoloBoss = round }, health, update, []);
+        }
         var s=ParanormalThreatSchema.ToState(sheet,health,maximum,draw);
         var perception=command.Action is "attack" or "check" or "maneuver"?ParanormalThreatPerception.Prepare(sheet,s):ParanormalThreatPerception.Resolve(sheet,s);
         var attacks=sheet.Attacks.ToArray();var abilities=sheet.Abilities.ToArray();

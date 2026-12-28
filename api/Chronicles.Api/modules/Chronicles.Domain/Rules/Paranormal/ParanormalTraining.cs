@@ -102,6 +102,7 @@ public static class ParanormalTraining
                     catalogue.Slots.Select((slot, index) => slot.Any(skill => skill.Value == origin[index])).All(allowed => allowed),
                     "Escolha uma origem permitida e confirme as perícias que ela concede.");
                 state.Fields["origem"] = System.Text.Json.JsonSerializer.SerializeToElement(catalogue!.Label);
+                if (catalogue.Value == "estivador") state.Set(ParanormalOriginCatalogue.EstivadorKey, 1);
             }
             else RuleState.Require(view.ManualOrigin, "Selecione uma das origens permitidas pela campanha.");
             var fromClass = ReadChoices(view, selection?.Class, view.ClassSkills.Length);
@@ -133,6 +134,9 @@ public static class ParanormalTraining
 
     public static string? Validate(SystemDefinition system, RuleState state)
     {
+        var estivador = state.Get(ParanormalOriginCatalogue.EstivadorKey);
+        if (estivador is < 0 or > 1 || estivador == 1 && state.Get(Initial) == 0)
+            return "A origem Estivador registrada está inválida.";
         if (!state.State.Keys.Any(Reserved)) return null;
         var id = state.Get(Initial);
         var skills = Skills(system);

@@ -30,9 +30,10 @@ O inventário abaixo registra regras verificadas e lacunas identificadas por se�
 | Habilidades das origens básicas | OP pp. 16–21 | Pendente | Execução de poderes e efeitos específicos | — |
 | Aumentos de atributo em NEX 20%, 50%, 80% e 95%, com teto 5 | OP pp. 26, 30, 34 | Executável | `ParanormalAttributes.Increase`, com registro de cada marco | `ParanormalGuideProgressionTests`, `paranormal-progression-smoke.mjs` |
 | Poderes e trilhas | OP pp. 24–35 | Pendente | Saldo e escolha estruturada por classe | — |
-| Patentes, crédito e limites de categoria | OP pp. 51–53 | Parcial | `ParanormalCampaignRules.cs` registra patente inicial | Smoke de regras |
-| Capacidade de carga e excesso | OP p. 53 | Parcial | `ParanormalRules.cs` calcula o limite básico a partir de FOR. Inventário usa coleção existente. | — |
-| Armas, proteção e equipamento geral | OP pp. 54–67 | Parcial | Armas cadastradas possuem ação de dados. Catálogo e bônus por equipamento pendentes. | Smoke de regras |
+| Patentes, crédito e limites de categoria | OP pp. 51–53, tabela 3.1 | Parcial | `ParanormalInventory` calcula a referência por patente. O inventário compara os itens requisitados presentes com a tabela. Prestígio e acumulação de requisições por missão seguem registro da mesa. | `ParanormalCoverageTests`, `paranormal-inventory-smoke.mjs` |
+| Capacidade de carga, máximo e sobrecarga | OP p. 53 | Executável para itens com espaços definidos | `ParanormalInventory` agrega quantidades carregadas. `EfCharacterInventoryStore` valida o máximo sob bloqueio da ficha. Defesa, deslocamento e perícias afetadas usam a condição calculada. | `ParanormalCoverageTests`, `paranormal-inventory-smoke.mjs` |
+| Proteções, equipamentos gerais e itens paranormais básicos | OP pp. 62–67, tabelas 3.6, 3.8 e 3.10 | Parcial | `ParanormalEquipmentCatalogue` registra categoria e espaços. Mochila militar acrescenta 2 à carga quando carregada (p. 66). Equipar e aplicar demais efeitos ainda estão pendentes. | `ParanormalCoverageTests`, `paranormal-inventory-smoke.mjs` |
+| Armas e modificações | OP pp. 54–62 | Parcial | Armas cadastradas possuem ação de dados. Preenchimento guiado do catálogo e modificações pendentes. | Smoke de regras |
 | Defesa e deslocamento por condições | OP pp. 82–89 e 310–312 | Parcial | `D20Conditions.cs` e projeção Angular | `D20ConditionTests` |
 | Ataque, dano e crítico | OP pp. 84–86 | Executável | `WeaponActions.cs`, `ParanormalThreatRules.cs`, `DamageFormula.cs` | Smoke, `SheetRuleActionTests`, `ParanormalThreatTests` |
 | Manobras e oposição | OP pp. 85–86 e 179 | Parcial | Rolagem independente com tamanho; mesa registra a consequência. | `ParanormalThreatManeuverTests` |
@@ -59,7 +60,8 @@ O inventário abaixo registra regras verificadas e lacunas identificadas por se�
 | Afinidade e Transcender | SH pp. 98–103 | Parcial | Elegibilidade em NEX 50%. Conexão, poderes e alterações elementais pendentes. | `ParanormalGuideProgressionTests` |
 | Concessão de perícias das 19 origens do suplemento | SH pp. 8–13 | Executável | `ParanormalOriginCatalogue` e `ParanormalTraining`; Profetizado escolhe a perícia ligada à premonição | `ParanormalCoverageTests` |
 | Poderes de origem, trilhas, classe Sobrevivente e poderes gerais | SH pp. 7–36 | Pendente | Catálogo executável da edição | — |
-| Equipamentos, poderes paranormais, rituais e itens amaldiçoados | SH pp. 37–61 | Pendente | Catálogo executável da edição | — |
+| Categoria e espaços dos novos equipamentos gerais | SH p. 40, tabela 1.5 | Executável | `ParanormalEquipmentCatalogue` preenche o inventário com o material permitido, incluindo espaços fracionários | `ParanormalCoverageTests`, `paranormal-inventory-smoke.mjs` |
+| Efeitos dos equipamentos, novas armas, poderes paranormais, rituais e itens amaldiçoados | SH pp. 37–61 | Pendente | Efeitos de ficha e catálogos específicos | — |
 | Investigações, medo, perseguições, furtividade e fabricação | SH pp. 81–97 | Pendente | Registros específicos, testes estendidos e progressão | — |
 | Jogando sem Sanidade, Ferimentos Debilitantes e Jogando sem Mapa | SH pp. 104–107 | Pendente | Módulos opcionais | — |
 | Evolução por Patentes, Limites da Compreensão, Conjuração Complexa | SH pp. 108–116 | Pendente | Substituições e validações de progressão | — |
@@ -84,7 +86,8 @@ O inventário abaixo registra regras verificadas e lacunas identificadas por se�
 | Relógios de 3, 4, 6, 8 ou 12 segmentos | Relógios narrativos | Executável | `ParanormalClockEndpoints.cs` e escudo do mestre | Smoke, `ParanormalGuideProgressionTests` |
 | Avanço, conclusão e regressão manual | Relógios narrativos | Executável | `ParanormalClockRules.cs` | Smoke, `ParanormalGuideProgressionTests` |
 | Relógio público, parcial e secreto | Relógios narrativos | Executável | Projeção autorizada em `ParanormalClockEndpoints.cs` | Smoke de regras |
-| Origens, poderes gerais, Combatente, Especialista e Ocultista | Criação de Personagem e Classes | Pendente | Opções e efeitos individuais | — |
+| Estivador, perícias e Distribuição de Peso | Origens, PDF p. 10 | Executável | `ParanormalTraining` registra Atletismo e Profissão. `ParanormalInventory` aumenta a capacidade em 2 sem alterar Força. | `ParanormalCoverageTests` |
+| Demais origens, poderes gerais, Combatente, Especialista e Ocultista | Criação de Personagem e Classes | Pendente | Opções e efeitos individuais | — |
 | Venenos, substâncias, reagentes, implantes, próteses e modificações | Equipamento | Pendente | Catálogos e regras de corpos/equipamentos | — |
 | Robótica, drones, vigilância, veículos, montaria e subaquático | Equipamento e Regras | Pendente | Catálogos, estado e medições | — |
 | Saldo, aumentos permanentes, idioma nativo gratuito e compra de proficiência | Idiomas, PDF pp. 60–61 | Executável | `EstudosLanguages.cs` e painel de Progressão | `ParanormalGuideProgressionTests`, `paranormal-progression-smoke.mjs` |
@@ -108,7 +111,7 @@ O inventário abaixo registra regras verificadas e lacunas identificadas por se�
 | Atributos, máximos e três resistências | G pp. 4–5 | Executável | Faixas exatas e comparação com atributos cadastrados | `ParanormalGuideProgressionTests` |
 | RD, regeneração, mobilidade e PV efetivos | G pp. 5–6 | Parcial | Faixas no assistente e cálculo de PV efetivos no domínio | `ParanormalGuideProgressionTests` |
 | Presença por VD e NEX imune | G p. 6 | Executável | Tabela e aplicação explícita pelo mestre | `ParanormalGuideProgressionTests` |
-| Turnos de chefe, pontos e reações | G p. 7 | Parcial | Referências no assistente. Contabilidade de ações pendente. | `ParanormalGuideProgressionTests` |
+| Turnos de chefe, pontos e reações especiais por rodada | G p. 7 | Executável como contadores | `ParanormalBossEconomy` usa as faixas de VD e os custos de 1, 2 e 3 pontos. O mestre confirma turnos, gastos, reações e renovação na instância. | `ParanormalCoverageTests`, `paranormal-rules-smoke.mjs` |
 | Repertório, passivas, ações, reações e fases | G p. 8 | Parcial | Faixas e alertas no assistente. Estado de fases pendente. | `ParanormalGuideProgressionTests` |
 | Probabilidade de acerto e iniciativa narrativa | G p. 8 | Executável | `ParanormalThreatGuide.cs` e calculadora do assistente | `ParanormalGuideProgressionTests`, `paranormal-progression-smoke.mjs` |
 | Custo de controle de leve a extremo | G pp. 8–9 | Executável | `ParanormalThreatGuide.Control` calcula a reserva e o saldo. Área, duração e ausência de resistência pedem ajuste do mestre. | `ParanormalCoverageTests`, `paranormal-progression-smoke.mjs` |

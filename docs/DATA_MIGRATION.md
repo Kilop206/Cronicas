@@ -8,11 +8,14 @@ As migrações adicionam regras versionadas às campanhas, estado de instâncias
 | `20261227161000_EncounterThreatInstances` | JSONB e revisão por participante | Participantes antigos conservam o vínculo com a ficha de NPC. Novas instâncias são cópias independentes. |
 | `20261227162000_DiceRollSubjects` | Identidade e origem opcionais de rolagem | Resultados e privacidade existentes permanecem no histórico. |
 | `20261227163000_ParanormalClocks` | Relógios por campanha | Campanhas anteriores passam a ter uma lista inicialmente vazia. |
+| `20261228120000_ParanormalInventoryProfiles` | Perfil opcional por item, com espaços, categoria, armazenamento e referência | Itens anteriores mantêm peso, quantidade, notas e revisão. Os espaços ficam pendentes até o usuário classificá-los. |
 
 As revisões de NPC e os registros de manobras e presença anteriores são preservados. O novo fluxo deixa o histórico anterior disponível no contexto em que foi registrado.
 
 O registro de treinamento e a escolha de Intelecto de Estudos usam o estado versionado já existente. Fichas antigas conservam bônus e perícias manuais. O registro guiado fica disponível após a distribuição de atributos e as escolhas necessárias. A atualização dispensa migração SQL.
 
 O [SQL idempotente de Ordem](architecture/releases/ordem-paranormal-up.sql) parte da migração `20261221203348_CommunityAndPrivacy`. A suíte de persistência gera e executa esse intervalo em PostgreSQL local. A inicialização em produção exige as migrações aplicadas antes de colocar a versão em serviço.
+
+A migração de inventário parte de `20261227194500_NpcSystemTemplateLinks`. O PostgreSQL só permite reverter a coluna quando ela estiver vazia. [SQL idempotente de inventário](architecture/releases/paranormal-inventory-up.sql)
 
 Valide as migrações em banco descartável e em uma cópia de homologação antes de aplicar a produção. A reversão de instâncias para o índice antigo exige que o encontro possa ser representado sem duplicatas. A reversão dos novos campos de rolagem exige que os resultados existentes caibam nos limites antigos de tamanho. O PostgreSQL rejeita a reversão se essas condições não forem satisfeitas.

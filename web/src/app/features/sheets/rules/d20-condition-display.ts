@@ -26,8 +26,8 @@ export function d20Defense(values: Record<string, SheetFieldValue>, paranormal: 
   const prone = active.has('caido') ? ranged ? 5 : -5 : 0;
   return Number(values['defesa'] || 0) - (prone < 0 && paranormal ? Math.max(penalty, -prone) : penalty) + (prone < 0 && paranormal ? 0 : prone);
 }
-export function d20Speed(draft: CharacterInput, immunities: ReadonlySet<string> = new Set(), base = Number(draft.fields['deslocamento'] || 0)) {
-  const active = d20ConditionState(draft.fields, draft.health,immunities);
+export function d20Speed(draft: CharacterInput, immunities: ReadonlySet<string> = new Set(), base = Number(draft.fields['deslocamento'] || 0), contextConditions: readonly string[] = []) {
+  const active = d20ConditionState(draft.fields, draft.health, immunities, new Set(), contextConditions);
   if (active.has('imovel') || active.has('inconsciente')) return 0;
   let speed = base;
   if (active.has('lento')) speed = Math.floor(speed / 3) * 1.5;

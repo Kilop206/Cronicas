@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace Chronicles.Domain;
@@ -59,6 +60,8 @@ public sealed record ParanormalThreatSheet
     public string Enigma { get; init; } = "";
     public bool EnigmaSolved { get; init; }
     public Dictionary<string, int> State { get; init; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ThreatBossRound? SoloBoss { get; init; }
 }
 
 public static class ParanormalThreatSchema
@@ -96,6 +99,7 @@ public static class ParanormalThreatSchema
             Require(sheet.Attributes is not null && new[]{sheet.Attributes.Agilidade,sheet.Attributes.Forca,sheet.Attributes.Intelecto,sheet.Attributes.Presenca,sheet.Attributes.Vigor}.All(n=>n is >= 0 and <= 20), "Atributos devem ficar entre 0 e 20.");
             Require(sheet.Effort >= 0 && sheet.Effort <= sheet.MaxEffort && sheet.MaxEffort is >= 0 and <= 9999, "PE fora dos limites.");
             Require(sheet.State is not null && sheet.State.Count <= 100 && sheet.State.All(pair=>Id(pair.Key) && pair.Value is >= -1 and <= 10000), "Estado de ameaça inválido.");
+            if (ParanormalBossEconomy.Validate(sheet.Challenge, sheet.SoloBoss) is { } bossError) throw new ArgumentException(bossError);
             Require(sheet.Skills is {Length: <= 40} && sheet.Attacks is {Length: <= 20} && sheet.Abilities is {Length: <= 30} && sheet.Defenses is {Length: <= 40}, "Quantidade de componentes acima do limite.");
             var ids=new HashSet<string>();
             foreach(var skill in sheet.Skills!) Require(skill is not null && Id(skill.Id) && ids.Add(skill.Id) && Text(skill.Name,120) && skill.Name.Length>0 && Attributes.Contains(skill.Attribute) && skill.Bonus is >= -999 and <= 9999, "Perícia de ameaça inválida ou repetida.");

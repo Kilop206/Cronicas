@@ -6,6 +6,8 @@ public static class ParanormalOriginCatalogue
 {
     public const string Core = "ordem-1.3";
     public const string Horror = "sobrevivendo-1.3";
+    public const string Estudos = "estudos-outro-lado";
+    public const string EstivadorKey = "op_estudos_estivador";
 
     // Only the origin's skill grants. Powers are tracked separately in the rules matrix.
     private static readonly ParanormalOriginTraining[] Origins =
@@ -54,10 +56,12 @@ public static class ParanormalOriginCatalogue
         new("nerd-entusiasta", "Nerd Entusiasta", Horror, "ciencias", "tecnologia"),
         new("psicologo", "Psicólogo", Horror, "intuicao", "profissao"),
         new("profetizado", "Profetizado", Horror, "vontade", null),
-        new("reporter-investigativo", "Repórter Investigativo", Horror, "atualidades", "investigacao")
+        new("reporter-investigativo", "Repórter Investigativo", Horror, "atualidades", "investigacao"),
+        new("estivador", "Estivador", Estudos, "atletismo", "profissao")
     ];
 
     public static ParanormalOriginTraining[] Available(ParanormalCampaignRules? rules) => Origins.Where(origin =>
+        (origin.Material != Estudos || rules?.Has("estudos-origens") == true) &&
         (rules?.AllowedMaterials is not { Length: > 0 } materials || materials.Contains(origin.Material)) &&
         (rules?.AllowedOrigins is not { Length: > 0 } allowed || allowed.Contains(origin.Id))).ToArray();
 

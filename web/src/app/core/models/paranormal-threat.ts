@@ -7,6 +7,7 @@ export interface ThreatSensoryAbilities {scent:boolean;blindsightRange:number;lo
 export interface ThreatSensoryContext {active:boolean;distance:number|null;concealment:number;cause:'other'|'darkness'|'paranormal-darkness'|'invisibility'|'blindness';opponentUnseen:boolean;unavailable:boolean;}
 export interface ThreatManeuverProfile {configured:boolean;attribute:keyof ThreatAttributes;bonus:number;includesSize:boolean;}
 export interface ThreatManeuverRecord {id:string;targetId:string;targetKind:'character'|'npc';targetName:string;kind:'trip'|'push';outcome:string;attackerTotal:number;defenderTotal:number;ties:number;displacement:number;proneApplied:boolean;at:string;}
+export interface ThreatBossRound { round:number;turns:number;points:number;reactions:number;completedTurns:number;spentPoints:number;usedReactions:number; }
 export const blankManeuverProfile=():ThreatManeuverProfile=>({configured:false,attribute:'forca',bonus:0,includesSize:true});
 export const blankSensoryAbilities=():ThreatSensoryAbilities=>({scent:false,blindsightRange:0,lowLightVision:false,darkvision:false});
 export const blankSensoryContext=():ThreatSensoryContext=>({active:false,distance:null,concealment:0,cause:'other',opponentUnseen:false,unavailable:false});
@@ -16,9 +17,10 @@ export interface ParanormalThreatSheet {
   incorporeal?:boolean;fortification?:number;conditionImmunityGroups?:string[];
   sensoryAbilities?:ThreatSensoryAbilities;sensoryContext?:ThreatSensoryContext;
   maneuverProfile?:ThreatManeuverProfile;maneuverImmune?:boolean;maneuverLog?:ThreatManeuverRecord[];
+  soloBoss?:ThreatBossRound;
   presence:{enabled:boolean;difficulty:number;damage:string;immuneNex:number|null};presenceTargets:string[];fastHealing:{amount:number;except:string[]|null};effort:number;maxEffort:number;enigma:string;enigmaSolved:boolean;state:Record<string,number>;
 }
-export interface ThreatCommand { action:string;option?:string|null;amount?:number;visibility?:'gm'|'private'|'campaign';half?:boolean;ignoreResistance?:boolean;source?:string;critical?:boolean;normalAmount?:number|null;additionalCreatures?:number;circumstance?:number;sneakDamage?:number;perceptionContext?:ThreatSensoryContext;narrative?:boolean; }
+export interface ThreatCommand { action:string;option?:string|null;amount?:number;visibility?:'gm'|'private'|'campaign';half?:boolean;ignoreResistance?:boolean;source?:string;critical?:boolean;normalAmount?:number|null;additionalCreatures?:number;circumstance?:number;sneakDamage?:number;perceptionContext?:ThreatSensoryContext;narrative?:boolean;boss?:{turns:number;reactions:number}; }
 export const THREAT_ATTRIBUTES=[{key:'agilidade',label:'AGI'},{key:'forca',label:'FOR'},{key:'intelecto',label:'INT'},{key:'presenca',label:'PRE'},{key:'vigor',label:'VIG'}] as const;
 export const THREAT_DAMAGE_TYPES=[{value:'balistico',label:'Balístico'},{value:'corte',label:'Corte'},{value:'impacto',label:'Impacto'},{value:'perfuracao',label:'Perfuração'},{value:'fogo',label:'Fogo'},{value:'frio',label:'Frio'},{value:'eletricidade',label:'Eletricidade'},{value:'quimico',label:'Químico'},{value:'mental',label:'Mental'},{value:'sangue',label:'Sangue'},{value:'morte',label:'Morte'},{value:'conhecimento',label:'Conhecimento'},{value:'energia',label:'Energia'},{value:'medo',label:'Medo'}];
 export const THREAT_ELEMENTS=[{value:'none',label:'Nenhum'},...THREAT_DAMAGE_TYPES.filter(t=>['sangue','morte','conhecimento','energia','medo'].includes(t.value))];

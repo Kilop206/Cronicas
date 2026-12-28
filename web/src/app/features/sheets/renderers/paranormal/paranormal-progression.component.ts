@@ -244,7 +244,10 @@ export class ParanormalProgressionComponent implements OnChanges {
   language = { name: '', family: '', reference: false, related: false, tutor: false, paranormal: false };
   private initializedFor = '';
   trainingExpanded = false;
-  readonly originMaterials = [{id: 'ordem-1.3', label: 'Livro de Regras'}, {id: 'sobrevivendo-1.3', label: 'Sobrevivendo ao Horror'}];
+  readonly originMaterials = [
+    {id: 'ordem-1.3', label: 'Livro de Regras'}, {id: 'sobrevivendo-1.3', label: 'Sobrevivendo ao Horror'},
+    {id: 'estudos-outro-lado', label: 'Estudos do Outro Lado'}
+  ];
   originId = '';
   originSkills = ['', ''];
   classSkills: string[] = [];

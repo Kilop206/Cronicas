@@ -14,4 +14,6 @@ Em **Custo de controle no dano por rodada**, a recomendação de VD preenche o o
 
 Em campanhas com **Combate Narrativo**, o mestre pode selecionar o modo na ficha da ameaça ou da instância. A iniciativa usa o bônus da perícia e +3 por d20. Ataques e críticos podem apresentar dano fixo. A mesa confirma acertos e registra os PV que mudaram.
 
+Com o Guia ativo, abra **Chefe solitário** na ficha da instância de um encontro. Consulte as faixas de VD antes de escolher turnos e reações especiais. O mestre confirma cada uso. Deslocar, interagir e preparar consomem 1 ponto. Ataque simples e condição moderada consomem 2. Habilidade especial consome 3. Os pontos e demais contadores são renovados ao confirmar a próxima rodada. Cada instância mantém seus próprios valores.
+
 Em **Horda e Presença coletiva**, informe os valores individuais, o tamanho inicial, os PV restantes e as criaturas adicionais. A consulta devolve VD, PV coletivos, integrantes ativos, multiplicador de dano e dados mentais adicionais. A horda ainda precisa ser cadastrada manualmente para participar de um encontro. Fases, orçamento completo de ações, protocolo de testes em mesa e biblioteca de referência continuam pendentes. Veja a [matriz](RULES_TRACEABILITY.md).

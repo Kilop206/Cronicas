@@ -42,6 +42,12 @@ export interface ThreatGuideRecommendation {
 export interface HordeRecommendation { health: number; vd: number; active: number; damageMultiplier: number; presenceDice: number; }
 export interface ThreatEncounterBudget { groupVd: number; difficultyFactor: number; capacityFactor: number; recommendedVd: number; }
 export interface ThreatAccuracy { hitProbability: number; narrativeInitiative: number; }
+export interface ParanormalEquipmentEntry { id: string; label: string; material: string; page: number; tier: number; spaces: number; carried: boolean; }
+export interface ParanormalInventoryView {
+  spaces: number; unclassified: number; capacity: number; maximum: number; overloaded: boolean; overMaximum: boolean;
+  rank: { id: string; name: string; prestige: number; credit: string; limits: number[] };
+  requisitioned: number[]; catalogue: ParanormalEquipmentEntry[];
+}
 export interface ThreatControlBudget {
   percent: Range; minimumCost: number; maximumCost: number;
   remainingAtMinimum: number; remainingAtMaximum: number; needsAdjustment: boolean;

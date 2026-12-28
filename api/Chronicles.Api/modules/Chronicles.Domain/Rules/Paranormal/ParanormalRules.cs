@@ -6,7 +6,7 @@ public static class ParanormalRules
     {
         var progression = ParanormalProgression.Read(s, rules);
         var level = progression.Level;
-        var capacity = (s.N("forca") == 0 ? 2 : s.N("forca") * 5) + s.Get("carga_bonus");
+        var capacity = ParanormalInventory.Capacity(s, s.Inventory);
         RuleAction[] actions =
         [
             new("spend", "Registrar gasto de PE", "Custo", [new("normal", "Custo normal"), new("minimum", "Custo mínimo de uma habilidade")]),
@@ -25,6 +25,11 @@ public static class ParanormalRules
             new("sleep", "Calcular recuperação de PV e PE", Options: RuleState.RestOptions),
             new("relax", "Calcular recuperação de SAN", "Participantes (incluindo você)", RuleState.RestOptions)
         ];
+        if (s.Inventory is { } totals)
+        {
+            progression = progression with { Inventory = ParanormalInventory.Read(s, totals) };
+            actions = [.. actions, new("inventory-rank", "Registrar patente", Options: ParanormalInventory.RankOptions)];
+        }
         if (progression.IndependentNex)
             actions = [.. actions, new("experience-level", "Registrar nível confirmado", "Nível"),
                 new("nex-exposure", "Registrar exposição confirmada", Options: [
@@ -201,6 +206,8 @@ public static class ParanormalRules
             case "training-initial":
             case "training-advance":
                 return ParanormalTraining.Apply(system ?? throw new ArgumentException("A ficha não oferece a distribuição de perícias."), s, progression.Level, command);
+            case "inventory-rank":
+                return ParanormalInventory.ChooseRank(s, command.Option);
             case "estudos-intellect-skill":
                 RuleState.Require(rules?.Has("estudos-atributos") == true && system is not null, "Habilite os usos extras de atributos na campanha.");
                 return EstudosMastery.Choose(system!, s, command.Option);

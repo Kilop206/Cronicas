@@ -34,6 +34,7 @@ const string communityMigration = "20261221203348_CommunityAndPrivacy";
 const string paranormalMigration = "20261227163000_ParanormalClocks";
 const string sheetPrivacyMigration = "20261227193000_CharacterSheetPrivacy";
 const string npcTemplateLinksMigration = "20261227194500_NpcSystemTemplateLinks";
+const string paranormalInventoryMigration = "20261228120000_ParanormalInventoryProfiles";
 try
 {
     await using var db = Context();
@@ -91,6 +92,30 @@ try
         "The downgrade guard preserves private campaign sheets.");
     await db.Characters.Where(c => c.Id == legacyCharacter).ExecuteUpdateAsync(set => set.SetProperty(c => c.PrivateInCampaign, false));
     await db.Database.ExecuteSqlRawAsync(npcTemplateLinksSql);
+    var existingItem = Guid.NewGuid();
+    await db.Database.ExecuteSqlInterpolatedAsync($"""
+        INSERT INTO character_inventory_items ("Id", "CharacterId", "Name", "Category", "Quantity", "Weight", "Notes", "Version", "CreatedAt", "UpdatedAt")
+        VALUES ({existingItem}, {legacyCharacter}, 'Mochila de teste antiga', 'equipment', 3, 1.25, 'descrição preservada', 2, now(), now())
+        """);
+    var inventorySql = migrator.GenerateScript(npcTemplateLinksMigration, paranormalInventoryMigration, MigrationsSqlGenerationOptions.Idempotent);
+    await db.Database.ExecuteSqlRawAsync(inventorySql);
+    await db.Database.ExecuteSqlRawAsync(inventorySql);
+    var upgradedItem = await db.CharacterInventoryItems.AsNoTracking().SingleAsync(i => i.Id == existingItem);
+    Check(upgradedItem is { Quantity: 3, Weight: 1.25m, Notes: "descrição preservada", Version: 2, ParanormalJson: null },
+        "Inventory profile migration retains all existing values and leaves game measurements unspecified.");
+    var storedProfile = JsonSerializer.Serialize(new ParanormalItemProfile(0.5m, 1));
+    await db.CharacterInventoryItems.Where(item => item.Id == existingItem).ExecuteUpdateAsync(set => set.SetProperty(item => item.ParanormalJson, storedProfile));
+    try
+    {
+        await migrator.MigrateAsync(npcTemplateLinksMigration);
+        throw new InvalidOperationException("Downgrade discarded a configured inventory profile.");
+    }
+    catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.RaiseException &&
+        error.MessageText == "Save Ordem inventory profiles before downgrading.") { }
+    Check(await db.CharacterInventoryItems.AnyAsync(item => item.Id == existingItem && item.ParanormalJson != null),
+        "The downgrade guard preserves configured inventory profiles.");
+    await db.CharacterInventoryItems.Where(item => item.Id == existingItem)
+        .ExecuteUpdateAsync(set => set.SetProperty(item => item.ParanormalJson, (string?)null));
     await DatabaseStartup.EnsureReady(db, false);
     Check(!(await db.Database.GetPendingMigrationsAsync()).Any(), "All migrations applied.");
     var latest = (await db.Database.GetAppliedMigrationsAsync()).Last();
@@ -115,6 +140,7 @@ try
     await File.WriteAllTextAsync(Path.Combine(output, "ordem-paranormal-up.sql"), paranormalSql.TrimEnd() + "\n");
     await File.WriteAllTextAsync(Path.Combine(output, "character-sheet-privacy-up.sql"), sheetPrivacySql.TrimEnd() + "\n");
     await File.WriteAllTextAsync(Path.Combine(output, "npc-system-template-links-up.sql"), npcTemplateLinksSql.TrimEnd() + "\n");
+    await File.WriteAllTextAsync(Path.Combine(output, "paranormal-inventory-up.sql"), inventorySql.TrimEnd() + "\n");
 
     var user = new User { Email = "owner@example.test", PasswordHash = "fixture", DisplayName = "Owner" };
     var system = new RpgSystem { OwnerId = user.Id, Name = "Renamed campaign system", SchemaJson = JsonSerializer.Serialize(new SystemDefinition([
@@ -188,6 +214,8 @@ try
     Check(await db.Users.AnyAsync(u => u.Id == sentinel) && await db.Characters.AnyAsync(c => c.Id == character.Id && c.Health == 17), "Rollback preserves all game data.");
     await db.Database.MigrateAsync();
     Check(await db.Characters.AnyAsync(c => c.Id == character.Id && c.Version == 2), "Re-upgrade preserves revision and state.");
+    Check(await db.CharacterInventoryItems.AnyAsync(item => item.Id == existingItem && item.Weight == 1.25m),
+        "Re-upgrade preserves legacy inventory data.");
     await CharacterWritePersistenceTests.Run(Context);
     await CampaignPersistenceTests.Run(Context);
     await CampaignAssociationPersistenceTests.Run(Context);

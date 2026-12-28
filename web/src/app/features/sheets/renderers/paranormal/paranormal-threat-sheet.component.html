@@ -29,6 +29,42 @@
     <details class="entry" *ngIf="sheet.maneuverProfile?.configured"><summary>Manobras corpo a corpo</summary><button type="button" [disabled]="busy()" (click)="run('maneuver')">Rolar Luta para manobra</button><p>Compare com a rolagem de oposição da mesa.</p></details>
     <details class="entry" *ngIf="sheet.maneuverLog?.length"><summary>Manobras registradas em versões anteriores</summary><p *ngFor="let entry of sheet.maneuverLog">{{entry.targetName}} · {{entry.attackerTotal}} × {{entry.defenderTotal}}</p></details>
     <h3>Ações</h3>
+    <details class="entry" *ngIf="instance && bossAvailable() && sheet.challenge <= 1000">
+      <summary>Chefe solitário</summary>
+      @if (sheet.soloBoss; as boss) {
+        <p role="status">Rodada {{ boss.round }} · {{ boss.completedTurns }}/{{ boss.turns }} turnos · {{ boss.points - boss.spentPoints }}/{{ boss.points }} pontos restantes · {{ boss.usedReactions }}/{{ boss.reactions }} reações especiais</p>
+        <div class="threat-utilities">
+          <button type="button" [disabled]="busy() || boss.completedTurns >= boss.turns" (click)="run('boss-turn')">Registrar turno do chefe</button>
+          <button type="button" [disabled]="busy() || boss.usedReactions >= boss.reactions" (click)="run('boss-reaction')">Registrar reação especial</button>
+        </div>
+        @if (boss.points > 0) {
+          <p>Registre o gasto confirmado ao fim do turno de outro ser.</p>
+          <div class="threat-utilities">
+            <label>Ação de chefe
+              <select [(ngModel)]="bossAction" [ngModelOptions]="standalone">
+                @for (action of bossActions; track action.value) { <option [value]="action.value">{{ action.label }} · {{ action.cost }} pontos</option> }
+              </select>
+            </label>
+            <button type="button" [disabled]="busy()" (click)="run('boss-spend', bossAction)">Registrar gasto de pontos</button>
+          </div>
+        }
+        <div class="threat-utilities">
+          <button type="button" [disabled]="busy()" (click)="run('boss-next-round')">Confirmar próxima rodada do chefe</button>
+          <button type="button" [disabled]="busy()" (click)="run('boss-stop')">Encerrar contagem do chefe</button>
+        </div>
+      } @else {
+        @if (bossLimits(); as limits) {
+          <p>VD {{ sheet.challenge }} · {{ limits.threatPoints }} pontos por rodada</p>
+          <div class="threat-utilities">
+            <label>Turnos por rodada<input type="number" [min]="limits.turns.minimum" [max]="limits.turns.maximum" [(ngModel)]="bossTurns" [ngModelOptions]="standalone"></label>
+            <label>Reações especiais por rodada<input type="number" [min]="limits.reactions.minimum" [max]="limits.reactions.maximum" [(ngModel)]="bossReactions" [ngModelOptions]="standalone"></label>
+            <button type="button" [disabled]="busy()" (click)="startBossRound()">Iniciar contagem do chefe</button>
+          </div>
+        } @else {
+          <button type="button" [disabled]="bossLoading()" (click)="loadBossLimits()">Consultar limites por VD</button>
+        }
+      }
+    </details>
     <div *ngIf="narrativeAvailable()" class="threat-utilities">
       <label class="check"><input type="checkbox" [(ngModel)]="narrative" [ngModelOptions]="standalone"> Combate Narrativo nesta cena</label>
       <button type="button" *ngIf="narrativeActive()" [disabled]="busy()" (click)="run('initiative-narrative')">Calcular Iniciativa narrativa</button>

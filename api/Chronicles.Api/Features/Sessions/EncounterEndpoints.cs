@@ -90,7 +90,7 @@ public static partial class EncounterEndpoints
                 Initiative = input.Initiative, Health = character?.Health ?? npc!.Health, MaxHealth = character?.MaxHealth ?? npc!.MaxHealth };
             if (threat is not null)
             {
-                var instance = threat with { State = [], SensoryContext = new(), PresenceTargets = [], ManeuverLog = [], EnigmaSolved = false,
+                var instance = threat with { State = [], SensoryContext = new(), PresenceTargets = [], ManeuverLog = [], EnigmaSolved = false, SoloBoss = null,
                     Effort = threat.MaxEffort, Abilities = threat.Abilities.Select(ability => ability with { RemainingUses = ability.MaximumUses }).ToArray() };
                 participant.Health = npc!.MaxHealth;
                 participant.ThreatInstanceJson = JsonSerializer.Serialize(instance);

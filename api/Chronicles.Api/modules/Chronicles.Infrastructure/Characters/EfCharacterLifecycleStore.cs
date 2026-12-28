@@ -65,7 +65,7 @@ public sealed class EfCharacterLifecycleStore(AppDbContext db) : ICharacterLifec
             CharacterSheetPersistence.Apply(copy, state);
             db.Characters.Add(copy);
             foreach (var item in inventory) db.CharacterInventoryItems.Add(new() { CharacterId = copy.Id, Name = item.Name,
-                Category = item.Category, Quantity = item.Quantity, Weight = item.Weight, Notes = item.Notes });
+                Category = item.Category, Quantity = item.Quantity, Weight = item.Weight, Notes = item.Notes, ParanormalJson = item.ParanormalJson });
             foreach (var ability in abilities) db.CharacterAbilities.Add(new() { CharacterId = copy.Id, Name = ability.Name,
                 Description = ability.Description, Cost = ability.Cost, Effect = ability.Effect, Duration = ability.Duration,
                 Limitations = ability.Limitations, Recharge = ability.Recharge, RollExpression = ability.RollExpression });

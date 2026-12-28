@@ -109,8 +109,13 @@ internal static class ParanormalCampaignRuleEndpoints
     internal static async Task<bool> NarrativeEnabled(AppDbContext db, Guid campaignId, ThreatCommand command, CancellationToken ct)
     {
         if (!command.Narrative && command.Action != "initiative-narrative") return false;
+        return await OptionEnabled(db, campaignId, ParanormalNarrativeCombat.Option, ct);
+    }
+
+    internal static async Task<bool> OptionEnabled(AppDbContext db, Guid campaignId, string option, CancellationToken ct)
+    {
         var settings = await db.Campaigns.Where(c => c.Id == campaignId).Select(c => c.ParanormalRulesJson).SingleOrDefaultAsync(ct);
-        return Read(settings).Has(ParanormalNarrativeCombat.Option);
+        return Read(settings).Has(option);
     }
 
     internal static ParanormalCampaignRules Read(string? json) => json is null ? new() : JsonSerializer.Deserialize<ParanormalCampaignRules>(json)!;

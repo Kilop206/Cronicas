@@ -38,8 +38,9 @@ public static class CharacterInventoryEndpoints
         }).Produces(204).Produces(401).Produces(403).Produces(404).Produces(409);
     }
 
-    public sealed record InventoryInput(string Name, string Category, int Quantity, decimal Weight, string Notes, int Version)
+    public sealed record InventoryInput(string Name, string Category, int Quantity, decimal Weight, string Notes, int Version,
+        ParanormalItemProfile? Paranormal = null)
     {
-        public InventoryItemValues Values() => new(Name, Category, Quantity, Weight, Notes);
+        public InventoryItemValues Values() => new(Name, Category, Quantity, Weight, Notes, Paranormal);
     }
 }

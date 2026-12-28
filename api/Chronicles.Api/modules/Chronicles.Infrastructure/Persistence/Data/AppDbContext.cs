@@ -251,6 +251,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.Property(x => x.Category).HasMaxLength(20);
             entity.Property(x => x.Notes).HasMaxLength(1000);
             entity.Property(x => x.Weight).HasPrecision(10, 2);
+            entity.Property(x => x.ParanormalJson).HasColumnType("jsonb");
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasOne(x => x.Character).WithMany().HasForeignKey(x => x.CharacterId).OnDelete(DeleteBehavior.Cascade);
         });

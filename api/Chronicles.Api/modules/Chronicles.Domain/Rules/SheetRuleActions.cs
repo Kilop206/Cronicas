@@ -20,9 +20,11 @@ public static class SheetRuleActions
     public const string StateKey = "estado_regras";
     public static bool Supports(SystemDefinition system) => RpgPluginRegistry.Default.RulesFor(system) is CompiledRulesPlugin;
 
-    public static RuleView Describe(SystemDefinition system, CharacterInput input, ParanormalCampaignRules? campaignRules = null)
+    public static RuleView Describe(SystemDefinition system, CharacterInput input, ParanormalCampaignRules? campaignRules = null,
+        ParanormalInventoryTotals? inventory = null)
     {
         var s = new RuleState(input, campaignRules: campaignRules);
+        s.AttachInventory(inventory);
         if (!Supports(system)) throw new ArgumentException("Atualize o modelo para usar as ações desta edição.");
         var view = system.TemplateId switch
         {
@@ -58,14 +60,16 @@ public static class SheetRuleActions
         return view with { Actions = [.. view.Actions, .. weaponActions, new RuleAction("configure", "Salvar configuração", "Valor", view.Settings.Select(x => new RuleChoice(x.Key, x.Label)).ToArray())] };
     }
 
-    public static RuleResult Apply(SystemDefinition system, CharacterInput input, RuleCommand command, Func<int, int> draw, ParanormalCampaignRules? campaignRules = null)
+    public static RuleResult Apply(SystemDefinition system, CharacterInput input, RuleCommand command, Func<int, int> draw,
+        ParanormalCampaignRules? campaignRules = null, ParanormalInventoryTotals? inventory = null)
     {
-        var view = Describe(system, input, campaignRules);
+        var view = Describe(system, input, campaignRules, inventory);
         var action = view.Actions.SingleOrDefault(a => a.Id == command.Action) ?? throw new ArgumentException("Ação indisponível nesta edição.");
         if (command.Amount > 9999 || command.Amount < (command.Action == "configure" ? -9999 : 0) ||
             command.Circumstance is < -999 or > 999 || command.Visibility is not ("campaign" or "private" or "gm")) throw new ArgumentException("Valor ou visibilidade inválidos.");
         if (action.Options is not null && !action.Options.Any(o => o.Value == command.Option)) throw new ArgumentException("Escolha uma opção válida.");
         var s = new RuleState(input, draw, campaignRules);
+        s.AttachInventory(inventory);
         if(Dnd2014Damage.Supports(system)) Dnd2014Rage.BeforeCommand(s,command);
         if (system.TemplateId == "dnd_5e") Dnd2014ClassResources.BeforeCommand(s, command.Action);
         if(Dnd2014Damage.Supports(system) && command.Action=="damage-typed") return Dnd2014Damage.Apply(system,s,command);
@@ -143,9 +147,11 @@ public static class SheetRuleActions
             if (system.TemplateId == "ordem_paranormal")
             {
                 var managed = next.State.Keys.Union(old.State.Keys).Where(key => ParanormalAttributes.Reserved(key) ||
-                    ParanormalExposureRules.Reserved(key) || EstudosLanguages.Reserved(key) || ParanormalTraining.Reserved(key) || EstudosMastery.Reserved(key));
+                    ParanormalExposureRules.Reserved(key) || EstudosLanguages.Reserved(key) || ParanormalTraining.Reserved(key) ||
+                    EstudosMastery.Reserved(key) || key is ParanormalInventory.RankKey or ParanormalOriginCatalogue.EstivadorKey);
                 if (!ruleExecution && !restoringHistory && managed.Any(key => next.Get(key) != old.Get(key)))
-                    return "Use as ações de progressão para alterar atributos, exposições, idiomas e perícias registrados.";
+                    return "Use as ações de progressão para alterar atributos, exposições, idiomas, perícias e patente registrados.";
+                if (!ParanormalInventory.ValidRecordedRank(next.Get(ParanormalInventory.RankKey))) return "Patente registrada inválida.";
                 var progressionError = ParanormalAttributes.Validate(next) ?? EstudosLanguages.Validate(old, next, ruleExecution || restoringHistory) ??
                     ParanormalTraining.Validate(system, next) ?? EstudosMastery.Validate(system, next);
                 if (progressionError is not null) return progressionError;
@@ -168,10 +174,17 @@ public sealed class RuleState
     public Dictionary<string, int> State { get; } = [];
     public List<RuleRoll> Rolls { get; } = [];
     public ParanormalCampaignRules? CampaignRules { get; }
+    public ParanormalInventoryTotals? Inventory { get; private set; }
     // Only explicitly configured creature immunities use this; player editions keep their existing defaults.
     public IReadOnlySet<string> ConditionImmunities { get; set; } = new HashSet<string>();
     public HashSet<string> ContextConditions { get; } = [];
     public HashSet<string> ConditionRelationExemptions { get; } = [];
+    internal void AttachInventory(ParanormalInventoryTotals? inventory)
+    {
+        Inventory = inventory;
+        if (inventory is not null && inventory.Spaces > ParanormalInventory.Capacity(this, inventory))
+            ContextConditions.Add("sobrecarregado");
+    }
     public RuleState(CharacterInput input, Func<int, int>? draw = null, ParanormalCampaignRules? campaignRules = null)
     {
         character = input;

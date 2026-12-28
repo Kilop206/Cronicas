@@ -10,6 +10,8 @@ As regras de Ordem passam pelo registro de plugins existente e pelo domínio em 
 
 `ParanormalTraining` usa o catálogo de concessões de origem, o Intelecto permanente e os marcos da classe. Os comandos registram escolhas no estado da ficha e as rolagens leem o bônus calculado. `EstudosMastery` verifica os Aumentos de Atributo registrados e projeta os benefícios disponíveis. `ParanormalNarrativeCombat` calcula resultados fixos de referência para personagens e ameaças com o parser de fórmulas existente.
 
+`ParanormalInventory` projeta a carga e a referência por patente a partir dos perfis dos itens. O executor usa a sobrecarga como condição derivada durante os testes. O repositório verifica se a carga calculada mudou enquanto prepara a rolagem. `ParanormalBossEconomy` mantém os contadores de chefe solitário no estado da própria instância.
+
 O fluxo de rolagem de Ordem persiste apenas os dados e a identificação da origem. Comandos distintos registram os ajustes manuais de PV, PE, SAN, munição e condições. Uma instância de ameaça tem a própria revisão. Os modelos anteriores e outros plugins continuam com seus contratos de armazenamento.
 
 A [matriz](RULES_TRACEABILITY.md) define a cobertura atual. Consulte também [criação](CHARACTER_CREATION.md), [progressão](CHARACTER_PROGRESSION.md), [ameaças](THREAT_CREATION.md), [rolagens](DICE_ROLLING.md) e [regras por campanha](CAMPAIGN_RULES.md).
