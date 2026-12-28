@@ -36,8 +36,9 @@ public static partial class EncounterEndpoints
                 return Results.Conflict(new { message = "Encontro concluído." });
             try
             {
+                var narrative = await ParanormalCampaignRuleEndpoints.NarrativeEnabled(db, participant.Encounter.CampaignId, command, ct);
                 var result = ParanormalThreatRules.Apply(sheet, participant.Health, participant.MaxHealth, command,
-                    sides => RandomNumberGenerator.GetInt32(1, sides + 1));
+                    sides => RandomNumberGenerator.GetInt32(1, sides + 1), narrative);
                 if (!rollOnly)
                 {
                     if (ParanormalThreatSchema.Validate(result.Sheet) is { } invalid) throw new ArgumentException(invalid);

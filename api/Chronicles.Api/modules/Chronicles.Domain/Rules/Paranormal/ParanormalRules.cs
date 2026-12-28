@@ -39,11 +39,29 @@ public static class ParanormalRules
             if (ledger.Initial is null) actions = [.. actions, new("attributes-assign", "Distribuir atributos iniciais", Hidden: true)];
             if (ledger.AvailableLevels.Length != 0 && s.Text("classe_regra") is "combatente" or "especialista" or "ocultista")
                 actions = [.. actions, new("attribute-increase", "Aumentar atributo", Hidden: true)];
+            if (ParanormalTraining.Read(system, s, level) is { } training)
+            {
+                progression = progression with { Training = training };
+                actions = [.. actions, new(training.Registered ? "training-advance" : "training-initial", "Registrar treinamento", Hidden: true)];
+            }
         }
         if (rules?.Has("estudos-idiomas") == true && system?.Fields.Any(field => field.Key == EstudosLanguages.Field) == true)
         {
             actions = [.. actions, .. EstudosLanguages.Actions];
             progression = progression with { Languages = EstudosLanguages.Read(s) };
+        }
+        if (rules?.Has("estudos-atributos") == true && system is not null)
+        {
+            var mastery = EstudosMastery.Read(system, s);
+            progression = progression with { Mastery = mastery };
+            if (mastery.IntellectChoices.Length > 0)
+                actions = [.. actions, new("estudos-intellect-skill", "Confirmar perícia de Intelecto", Hidden: true)];
+        }
+        if (rules?.Has(ParanormalNarrativeCombat.Option) == true)
+        {
+            progression = progression with { NarrativeCombat = true };
+            if (system?.Fields.Any(field => field.Key == "per_iniciativa" && field.RollExpression is not null) == true)
+                actions = [.. actions, new("initiative-narrative", "Calcular Iniciativa narrativa")];
         }
         var attributes = progression.ExtraAttributes;
         RuleStat[] studyStats = attributes is null ? [] :
@@ -61,6 +79,8 @@ public static class ParanormalRules
             new("Estado", s.Get("morto") > 0 ? "Morto" : s.Get("morrendo") > 0 ? "Morrendo" : s.Health * 2 <= s.MaxHealth ? "Machucado" : "Ativo"),
             new("Estado mental", s.Get("insano") > 0 ? "Insano" : s.Get("enlouquecendo") > 0 ? "Enlouquecendo" : s.Sanity * 2 <= s.MaxSanity ? "Perturbado" : "Estável"),
             ..studyStats,
+            ..(progression.Mastery is { DefenseBonus: > 0 } masteryDefense ? new RuleStat[] {
+                new("Defesa por Vigor", $"+{masteryDefense.DefenseBonus}") } : []),
             ..(progression.Nex >= 25 && progression.IndependentNex ? new RuleStat[] {
                 new("Ocultismo", "Permitido sem treino; +2 se treinado.") } : []),
             ..(progression.Nex >= 35 && progression.IndependentNex ? new RuleStat[] {
@@ -75,7 +95,7 @@ public static class ParanormalRules
         ], s.State, Progression: progression);
     }
 
-    public static string Apply(RuleState s, RuleCommand command, ParanormalCampaignRules? rules = null)
+    public static string Apply(RuleState s, RuleCommand command, ParanormalCampaignRules? rules = null, SystemDefinition? system = null)
     {
         var progression = ParanormalProgression.Read(s, rules);
         switch (command.Action)
@@ -110,7 +130,12 @@ public static class ParanormalRules
                 s.Set("pe_turno", spent + cost);
                 return $"Gasto confirmado de {cost} PE.";
             case "ritual-roll":
-                return $"Efeito do ritual: {DamageFormula.Roll(command.Expression ?? "", s)}.";
+                if (!command.Narrative) return $"Efeito do ritual: {DamageFormula.Roll(command.Expression ?? "", s)}.";
+                RuleState.Require(rules?.Has(ParanormalNarrativeCombat.Option) == true, "Habilite Combate Narrativo na campanha.");
+                return $"Dano narrativo do ritual: {ParanormalNarrativeCombat.Damage(command.Expression ?? "", s, 1, "0", 0)}.";
+            case "initiative-narrative":
+                RuleState.Require(rules?.Has(ParanormalNarrativeCombat.Option) == true && system is not null, "Habilite Combate Narrativo na campanha.");
+                return $"Iniciativa narrativa: {ParanormalNarrativeCombat.Initiative(D20Checks.Expression(system!, s, "per_iniciativa"))}.";
             case "ritual-concentration":
                 var will = s.Roll(D20Checks.ParanormalExpression(s, "presenca", s.ParanormalSkill("per_vontade"), key: "per_vontade"));
                 return command.Amount > 0 ? $"Concentração: Vontade {will}, DT {command.Amount}." : $"Concentração: Vontade {will}.";
@@ -173,6 +198,12 @@ public static class ParanormalRules
                 return ParanormalAttributes.Assign(s, command.InitialAttributes);
             case "attribute-increase":
                 return ParanormalAttributes.Increase(s, progression.Level, command.Amount, command.Option ?? "");
+            case "training-initial":
+            case "training-advance":
+                return ParanormalTraining.Apply(system ?? throw new ArgumentException("A ficha não oferece a distribuição de perícias."), s, progression.Level, command);
+            case "estudos-intellect-skill":
+                RuleState.Require(rules?.Has("estudos-atributos") == true && system is not null, "Habilite os usos extras de atributos na campanha.");
+                return EstudosMastery.Choose(system!, s, command.Option);
             default:
                 if (EstudosLanguages.Handles(command.Action)) return EstudosLanguages.Apply(s, command);
                 throw new ArgumentException("Ação desconhecida.");

@@ -17,6 +17,9 @@ type SheetRow = Record<string, SheetCellValue>;
       </ng-container>
       <label *ngIf="system.templateId === 'call_of_cthulhu_7e'">Dificuldade<select [(ngModel)]="difficulty" [ngModelOptions]="{standalone:true}"><option [ngValue]="1">Regular</option><option [ngValue]="2">Difícil</option><option [ngValue]="5">Extrema</option></select></label>
       <label *ngIf="paranormal()">Modificador circunstancial<input type="number" [(ngModel)]="circumstance" [ngModelOptions]="{standalone:true}" min="-999" max="999"></label>
+      <label *ngIf="paranormal() && narrativeAvailable" class="hostile-confirm">
+        <input type="checkbox" [(ngModel)]="narrative" [ngModelOptions]="{standalone:true}"> Combate Narrativo nesta cena
+      </label>
       <label>Visibilidade<select [(ngModel)]="visibility" [ngModelOptions]="{standalone:true}"><option value="campaign">Mesa</option><option value="private">Privada</option><option *ngIf="isMaster && character.campaignId" value="gm">Mestres</option></select></label>
     </div>
     <p *ngIf="barbarianAttacks() && ruleState('descuidado_exposto')" role="status">Ataque Descuidado: ataques contra você têm vantagem até o início do seu próximo turno. {{ ruleState('descuidado_turno') && !outsideTurn ? 'Seus ataques com arma corpo a corpo e FOR recebem vantagem neste turno.' : '' }}</p>
@@ -25,8 +28,8 @@ type SheetRow = Record<string, SheetCellValue>;
       <button *ngIf="!paranormal() && mode !== 'print' && character.canEdit" type="button" [disabled]="!ready || busy() || ammo(row) === 0 || !text(row,'nome')" [attr.aria-label]="'Atacar com ' + text(row,'nome')" (click)="attack(index)">{{ busy() ? '…' : 'Rolar' }}</button>
       <div *ngIf="paranormal() && mode !== 'print' && character.canEdit" class="weapon-rolls">
         <button type="button" [disabled]="!ready || busy() || !text(row,'nome')" (click)="attack(index)">Rolar ataque</button>
-        <button type="button" [disabled]="!ready || busy() || !text(row,'nome')" (click)="attack(index,'attack-damage')">Rolar dano</button>
-        <button type="button" [disabled]="!ready || busy() || !text(row,'nome')" (click)="attack(index,'attack-critical')">Rolar dano crítico</button>
+        <button type="button" [disabled]="!ready || busy() || !text(row,'nome')" (click)="attack(index,'attack-damage')">{{ narrativeActive() ? 'Calcular dano narrativo' : 'Rolar dano' }}</button>
+        <button type="button" [disabled]="!ready || busy() || !text(row,'nome')" (click)="attack(index,'attack-critical')">{{ narrativeActive() ? 'Calcular crítico narrativo' : 'Rolar dano crítico' }}</button>
       </div>
     </div>
     <p *ngIf="!rows().length">Nenhum ataque registrado neste modelo.</p>
@@ -44,6 +47,7 @@ export class SheetWeaponListComponent {
   @Input({ required: true }) system!: RpgSystem;
   @Input() ready = false;
   @Input() isMaster = false;
+  @Input() narrativeAvailable = false;
   @Input() mode: 'read' | 'edit' | 'print' = 'read';
   @Output() working = new EventEmitter<boolean>();
   @Output() applied = new EventEmitter<Character>();
@@ -52,6 +56,7 @@ export class SheetWeaponListComponent {
   busy = signal(false); message = signal(''); error = signal('');
   rolls = signal<{ expression: string; rolls: number[]; total: number }[]>([]);
   target = 0; circumstance = 0; difficulty = 1; visibility: 'campaign' | 'private' | 'gm' = 'campaign';
+  narrative = false;
   field() { return this.system.fields.find(field => field.key === 'ataques_regras'); }
   baseOptions() { return {...numericColumnOptions(this.system.fields),...(this.system.templateId==='dnd_5e'?{tipo:[{value:'corpo',label:'Arma corpo a corpo'},{value:'distancia',label:'Arma a distância ou arremessada'}]}:{})}; }
   hostile=false;
@@ -63,10 +68,11 @@ export class SheetWeaponListComponent {
   baseLabel(row: SheetRow) { return this.system.fields.find(field => field.key === this.text(row, 'base'))?.label || 'Teste de ataque'; }
   ammo(row: SheetRow) { return typeof row['municao'] === 'number' ? row['municao'] : -1; }
   paranormal() { return this.system.templateId === 'ordem_paranormal'; }
+  narrativeActive() { return this.paranormal() && this.narrativeAvailable && this.narrative; }
   attack(index: number, action = 'attack') {
     if (!this.character.canEdit || !this.ready || this.busy()) return;
     this.busy.set(true); this.working.emit(true); this.error.set(''); this.message.set(''); this.rolls.set([]);
-    this.api.applyCharacterRule(this.character.id, this.character.version, { action, amount: this.system.templateId === 'call_of_cthulhu_7e' ? this.difficulty : this.paranormal() ? 0 : this.target, circumstance: this.paranormal() ? this.circumstance || 0 : 0, option: String(index), visibility: this.visibility, ...(this.system.templateId==='dnd_5e' && this.hostile?{expression:'hostile'}:{}),...(this.barbarianAttacks()?{weapon:{reckless:this.reckless,outsideTurn:this.outsideTurn,brutalDie:this.brutalDie}}:{}) })
+    this.api.applyCharacterRule(this.character.id, this.character.version, { action, amount: this.system.templateId === 'call_of_cthulhu_7e' ? this.difficulty : this.paranormal() ? 0 : this.target, circumstance: this.paranormal() ? this.circumstance || 0 : 0, option: String(index), visibility: this.visibility, narrative: action !== 'attack' && this.narrativeActive(), ...(this.system.templateId==='dnd_5e' && this.hostile?{expression:'hostile'}:{}),...(this.barbarianAttacks()?{weapon:{reckless:this.reckless,outsideTurn:this.outsideTurn,brutalDie:this.brutalDie}}:{}) })
       .pipe(finalize(() => { this.busy.set(false); this.working.emit(false); })).subscribe({ next: result => { this.reckless=false;this.message.set(result.message); this.rolls.set(result.rolls); this.applied.emit(result.character); }, error: error => this.error.set(apiError(error)) });
   }
 }

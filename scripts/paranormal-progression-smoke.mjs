@@ -24,11 +24,16 @@ const number = (key, rollExpression = null) => ({ key, type: 'number', label: ke
 const table = (key, columns) => ({ key, type: 'table', label: key, section: 'Progressão',
   columns: columns.map(([key, type]) => ({ key, label: key, type })) });
 const attributes = ['agilidade', 'forca', 'intelecto', 'presenca', 'vigor'];
+const trainedChoices = ['per_ocultismo', 'per_luta', 'per_pontaria', 'per_fortitude', 'per_reflexos', 'per_iniciativa',
+  'per_tecnologia', 'per_medicina', 'per_intuicao', 'per_enganacao'];
 const system = (await request('/api/systems', 'POST', master, {
   name: 'Ordem com idiomas', description: '', templateId: 'ordem_paranormal', templateVersion: 8, rulesetVersion: '1.3',
   fields: [number('nex'), ...attributes.map(key => number(key, `{${key}}d20kh1`)), number('defesa'),
     number('per_ocultismo', '{intelecto}d20kh1+{per_ocultismo}'),
+    ...[...trainedChoices.slice(1), 'per_ciencias', 'per_investigacao', 'per_pilotagem', 'per_vontade'].map(key => number(key, `{agilidade}d20kh1+{${key}}`)),
+    { key: 'origem', label: 'Origem', section: 'Identidade', type: 'text' },
     { key: 'classe_regra', label: 'Classe', section: 'Identidade', type: 'select', options: ['combatente','especialista','ocultista'] },
+    table('ataques_regras', [['nome','text'],['base','text'],['dano','text'],['dano_extra','text'],['multiplicador','number']]),
     table('pericias_detalhes', [['chave','text'],['treino','number'],['outros','number']]),
     table('estado_regras', [['chave','text'],['valor','number']]),
     table('idiomas_regras', [['nome','text'],['familia','text'],['pagos','number'],['estudados','number'],['nativo','boolean'],['sucessos','number']])]
@@ -39,16 +44,23 @@ const { settings } = (await request(rulesPath, 'GET', master)).body;
 const encounterInput = { levels: [14,14,14,14,14], difficulty: 'desafiadora', capacityFactor: 1.2 };
 await request(`${rulesPath}/threat-guide/encounter`, 'POST', master, encounterInput, 404);
 await request(rulesPath, 'PUT', master, { expectedRevision: 0,
-  settings: { ...settings, initialLevel: 10, options: ['nex-experiencia','estudos-idiomas','guia-ameacas'] } });
+  settings: { ...settings, initialLevel: 10, options: ['nex-experiencia','estudos-idiomas','estudos-atributos','guia-ameacas','combate-narrativo'] } });
 await request(`${rulesPath}/threat-guide/encounter`, 'POST', player, encounterInput, 403);
 assert.equal((await request(`${rulesPath}/threat-guide/encounter`, 'POST', master, encounterInput)).body.recommendedVd, 525);
 await request(`${rulesPath}/threat-guide/encounter`, 'POST', master, { ...encounterInput, difficulty: 'insuperavel' }, 400);
 const accuracy = (await request(`${rulesPath}/threat-guide/accuracy?dice=4&bonus=20&defense=38`, 'GET', master)).body;
 assert.equal(accuracy.narrativeInitiative, 32);
 assert.ok(Math.abs(accuracy.hitProbability - 0.47799375) < 1e-6);
+const controlUrl = `${rulesPath}/threat-guide/control?damagePerRound=105&severity=severa&area=true&lasting=false&noSave=false`;
+await request(controlUrl, 'GET', player, undefined, 403);
+const control = (await request(controlUrl, 'GET', master)).body;
+assert.deepEqual(control, { percent: { minimum: 30, maximum: 50 }, minimumCost: 31.5, maximumCost: 52.5,
+  remainingAtMinimum: 73.5, remainingAtMaximum: 52.5, needsAdjustment: true });
 let character = (await request(`${path}/characters`, 'POST', player, {
   name:'Investigadora dos registros', health: 6, maxHealth: 10, mana: 4, maxMana: 10, sanity: 8, maxSanity: 10,
-  fields: { nex: 34, classe_regra: 'especialista', per_ocultismo: 0, pericias_detalhes: [{ chave:'per_ocultismo', treino:5, outros:0 }] }
+  fields: { nex: 34, classe_regra: 'especialista', per_ocultismo: 0, per_iniciativa: 0,
+    per_pilotagem: 0, per_investigacao: 0, pericias_detalhes: [{ chave:'per_ocultismo', treino:5, outros:0 }],
+    ataques_regras: [{ nome: 'Arma de teste', base: 'per_luta', dano: '1d6+1', dano_extra: '1d4', multiplicador: 2 }] }
 }, 201)).body;
 const sheet = `/api/characters/${character.id}`;
 async function action(command, actor = player, expected = 200) {
@@ -90,6 +102,34 @@ assert.equal(progression.languages.spent, 2);
 assert.equal(progression.languages.entries.find(item => item.nome === 'Latim').estudados, 1);
 assert.deepEqual([character.health,character.mana,character.sanity], [6,4,8]);
 await request(sheet, 'PUT', player, { ...character, fields: { ...character.fields, idiomas_regras: [] } }, 400);
+
+const setup = { action: 'training-initial', training: { originId: 'academico',
+  origin: ['per_ciencias', 'per_investigacao'], class: [], choices: trainedChoices } };
+await action({ ...setup, training: { ...setup.training, originId: 'amnesico' } }, player, 403);
+await action({ ...setup, training: { ...setup.training, choices: trainedChoices.slice(1) } }, player, 400);
+await action(setup);
+assert.equal(character.fields.origem, 'Acadêmico');
+await action({ action: 'test', option: 'per_pilotagem' }, player, 400);
+await action({ action: 'training-advance', amount: 0, option: 'per_pilotagem' });
+assert.equal((await action({ action: 'test', option: 'per_pilotagem' })).rolls[0].modifier, 5);
+await action({ action: 'training-advance', amount: 7, option: 'per_ocultismo' });
+await action({ action: 'training-advance', amount: 7, option: 'per_ocultismo' }, player, 400);
+await action({ action: 'training-advance', amount: 14, option: 'per_ocultismo' }, player, 400);
+await action({ action: 'attribute-increase', option: 'intelecto', amount: 10 });
+await action({ action: 'estudos-intellect-skill', option: 'per_investigacao' }, player, 403);
+await action({ action: 'estudos-intellect-skill', option: 'per_luta' }, master, 400);
+await action({ action: 'estudos-intellect-skill', option: 'per_investigacao' }, master);
+assert.equal((await action({ action: 'test', option: 'per_investigacao' })).rolls[0].modifier, 10);
+const confirmedVersion = character.version;
+const narrative = await action({ action: 'attack-critical', option: '0', narrative: true });
+assert.match(narrative.message, /dano crítico narrativo 9/);
+assert.deepEqual(narrative.rolls, []);
+assert.match((await action({ action: 'initiative-narrative' })).message, /Iniciativa narrativa: 11/);
+assert.equal(character.version, confirmedVersion);
+assert.deepEqual([character.health,character.mana,character.sanity], [6,4,8]);
+const forged = character.fields.estado_regras.map(row => row.chave === 'op_pericia_0_per_luta' ? { ...row, valor: 3 } : row);
+await request(sheet, 'PUT', player, { ...character, fields: { ...character.fields, estado_regras: forged } }, 400);
+
 const web = process.env.ORDEM_SMOKE_WEB_URL;
 if (web) {
   const url = new URL(web);
@@ -97,7 +137,7 @@ if (web) {
   const { chromium } = await import('../web/node_modules/playwright/index.mjs');
   const browser = await chromium.launch({ headless: true, executablePath: process.env.ORDEM_CHROMIUM });
   try {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const equal = player.indexOf('=');
     await context.addCookies([{ url: url.href, name: player.slice(0, equal), value: player.slice(equal + 1) }]);
     const page = await context.newPage();
@@ -105,14 +145,44 @@ if (web) {
     await page.getByRole('button', { name: 'Progressão', exact: true }).click();
     await page.getByText('Distribuição e aumentos de atributo', { exact: true }).click();
     await page.getByText('Agilidade inicial', { exact: true }).waitFor();
+    await page.getByText('Treinamento de perícias', { exact: true }).click();
+    await page.getByLabel('Marco de treinamento').selectOption({ label: 'Nível 7 · 9 restantes' });
+    await page.getByText('Atingindo 5 em um atributo', { exact: true }).click();
+    await page.getByText(/Perícia escolhida para Intelecto/).waitFor();
     await page.getByText('Idiomas', { exact: true }).click();
     await page.getByRole('button', { name: 'Latim', exact: true }).click();
     const rolled = page.waitForResponse(response => response.url().endsWith('/rules') && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Rolar teste de idioma', exact: true }).click();
     assert.equal((await rolled).status(), 200);
     await page.getByText(/Latim: \d+, DT 15/).waitFor();
+    await page.getByRole('button', { name: 'Combate', exact: true }).click();
+    await page.getByLabel('Combate Narrativo nesta cena', { exact: true }).check();
+    await page.getByRole('button', { name: 'Calcular crítico narrativo', exact: true }).click();
+    await page.getByText(/Arma de teste: dano crítico narrativo 9/).waitFor();
 
-    const gmContext = await browser.newContext();
+    const recruit = (await request(`${path}/characters`, 'POST', player, {
+      name: 'Recruta do treinamento', health: 9, maxHealth: 9, mana: 4, maxMana: 4, sanity: 8, maxSanity: 8,
+      fields: { nex: 34, classe_regra: 'combatente' }
+    }, 201)).body;
+    await request(`/api/characters/${recruit.id}/rules`, 'POST', player, { expectedVersion: recruit.version, command: {
+      action: 'attributes-assign', initialAttributes: { agilidade: 2, forca: 1, intelecto: 2, presenca: 2, vigor: 2 }
+    } });
+    await page.goto(new URL(`/characters/${recruit.id}`, url).href);
+    await page.getByRole('button', { name: 'Progressão', exact: true }).click();
+    await page.getByText('Treinamento de perícias', { exact: true }).click();
+    await page.getByLabel('Origem para o treinamento').selectOption('academico');
+    await page.getByLabel('Grupo 1').selectOption('per_luta');
+    await page.getByLabel('Grupo 2').selectOption('per_fortitude');
+    for (const key of ['per_iniciativa', 'per_tecnologia', 'per_medicina']) {
+      await page.getByRole('checkbox', { name: key, exact: true }).check();
+    }
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await page.getByRole('button', { name: 'Registrar perícias iniciais', exact: true }).click();
+    await page.getByText('Treinamento inicial registrado.', { exact: true }).waitFor();
+    const recruitRules = (await request(`/api/characters/${recruit.id}/rules`, 'GET', player)).body.rules;
+    assert.equal(recruitRules.progression.training.ranks.length, 7);
+
+    const gmContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const gmEqual = master.indexOf('=');
     await gmContext.addCookies([{ url: url.href, name: master.slice(0, gmEqual), value: master.slice(gmEqual + 1) }]);
     const gmPage = await gmContext.newPage();
@@ -123,6 +193,12 @@ if (web) {
     await gmPage.getByLabel('Níveis dos personagens').fill('14, 14, 14, 14, 14');
     await gmPage.getByRole('button', { name: 'Calcular orçamento de VD', exact: true }).click();
     await gmPage.getByText(/VD de referência 350/).waitFor();
+    await gmPage.getByText('Custo de controle no dano por rodada', { exact: true }).click();
+    await gmPage.getByLabel('Orçamento de dano por rodada').fill('105');
+    await gmPage.getByLabel('Gravidade da condição').selectOption('severa');
+    await gmPage.getByLabel('Em área', { exact: true }).check();
+    await gmPage.getByRole('button', { name: 'Calcular custo de controle', exact: true }).click();
+    await gmPage.getByText(/aumentar a reserva/).waitFor();
   } finally { await browser.close(); }
 }
 const revisions = (await request(`${sheet}/revisions`, 'GET', player)).body;
@@ -130,4 +206,4 @@ const beforeStudy = revisions.find(item => item.version === previousVersion);
 assert.ok(beforeStudy);
 const restored = (await request(`${sheet}/revisions/${beforeStudy.id}/restore`, 'POST', player, { expectedVersion: character.version })).body;
 assert.equal(restored.fields.idiomas_regras.some(item => item.nome === 'Latim'), false);
-console.log('Progressão e atributos, exposição, idiomas, orçamento de VD, histórico e permissões verificados.');
+console.log('Progressão, origens e perícias, exposição, idiomas, Combate Narrativo, orçamento de VD e controle, histórico e permissões verificados.');

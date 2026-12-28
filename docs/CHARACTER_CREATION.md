@@ -10,4 +10,6 @@ A ficha pode sugerir os máximos básicos de PV, PE e SAN de Combatente, Especia
 
 Em **Progressão**, abra **Distribuição e aumentos de atributo** e registre 9 pontos no total. Cada atributo pode começar entre 0 e 3. Apenas um pode ficar em 0. Para registrar uma distribuição em ficha existente, use os valores iniciais que já estão preenchidos. A distribuição substitui os valores quando os cinco atributos ainda estão no padrão de criação.
 
-A escolha estruturada de origens, trilhas, poderes, rituais e equipamentos ainda tem lacunas registradas na [matriz](RULES_TRACEABILITY.md).
+Em **Treinamento de perícias**, selecione a origem e as perícias exigidas pela classe. As origens do Livro de Regras e de Sobrevivendo ao Horror preenchem as concessões fixas. Escolhas abertas, como a segunda perícia de Profetizado, dependem da mesa. Se uma perícia da classe já veio da origem, selecione outra no grupo de escolhas livres. Registre a distribuição para aplicar os graus às rolagens.
+
+A matriz acompanha os poderes de origem e os catálogos de trilhas, poderes, rituais e equipamentos. [Matriz de rastreabilidade](RULES_TRACEABILITY.md)

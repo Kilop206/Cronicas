@@ -10,4 +10,8 @@ A mesma ficha de ameaça pode originar várias instâncias em um encontro. Cada 
 
 Em **Orçamento de VD e probabilidade de acerto**, informe os níveis dos participantes. O Guia usa 5 × a soma dos níveis e aplica os fatores de dificuldade e capacidade. Para **Insuperável**, informe o fator acima de 2. A estimativa de acerto usa os d20 que conservam o maior resultado, o bônus e a Defesa de referência. A consulta também mostra a iniciativa narrativa. O orçamento do encontro pode superar o VD 1.000 de uma ameaça individual.
 
+Em **Custo de controle no dano por rodada**, a recomendação de VD preenche o orçamento inicial, que pode ser alterado. Selecione a gravidade para ver a faixa que deve ser reservada à condição e o saldo para outras ações. O Guia pede uma reserva maior para área, duração prolongada ou ausência de resistência. O mestre decide o ajuste.
+
+Em campanhas com **Combate Narrativo**, o mestre pode selecionar o modo na ficha da ameaça ou da instância. A iniciativa usa o bônus da perícia e +3 por d20. Ataques e críticos podem apresentar dano fixo. A mesa confirma acertos e registra os PV que mudaram.
+
 Em **Horda e Presença coletiva**, informe os valores individuais, o tamanho inicial, os PV restantes e as criaturas adicionais. A consulta devolve VD, PV coletivos, integrantes ativos, multiplicador de dano e dados mentais adicionais. A horda ainda precisa ser cadastrada manualmente para participar de um encontro. Fases, orçamento completo de ações, protocolo de testes em mesa e biblioteca de referência continuam pendentes. Veja a [matriz](RULES_TRACEABILITY.md).

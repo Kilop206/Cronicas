@@ -5,7 +5,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { catchError, finalize, map, Observable, of, shareReplay, tap, throwError, TimeoutError } from 'rxjs';
 import type { ParanormalThreatSheet, ThreatCommand } from '../models/paranormal-threat';
-import type { HordeRecommendation, ParanormalCampaignRuleDocument, ParanormalCampaignRules, ThreatAccuracy, ThreatEncounterBudget, ThreatGuideRecommendation } from '../models/paranormal-campaign-rules';
+import type { HordeRecommendation, ParanormalCampaignRuleDocument, ParanormalCampaignRules, ThreatAccuracy, ThreatControlBudget, ThreatEncounterBudget, ThreatGuideRecommendation } from '../models/paranormal-campaign-rules';
 import type { ParanormalClock, ParanormalClockInput } from '../models/paranormal-clock';
 
 @Injectable({ providedIn: 'root' })
@@ -136,6 +136,9 @@ export class ApiService {
   threatAccuracy(id: string, input: { dice: number; bonus: number; defense: number }) {
     return this.http.get<ThreatAccuracy>(`/api/campaigns/${id}/paranormal-rules/threat-guide/accuracy`, { params: input, withCredentials: true });
   }
+  threatControl(id: string, params: { damagePerRound: number; severity: string; area: boolean; lasting: boolean; noSave: boolean }) {
+    return this.http.get<ThreatControlBudget>(`/api/campaigns/${id}/paranormal-rules/threat-guide/control`, { params, withCredentials: true });
+  }
   threatHorde(id: string, params: { individualHealth: number; individualVd: number; count: number; remainingHealth: number; additionalPresence: number }) {
     return this.http.get<HordeRecommendation>(`/api/campaigns/${id}/paranormal-rules/threat-guide/horde`, {params, withCredentials:true});
   }
@@ -151,7 +154,8 @@ export class ApiService {
   createCharacter(campaignId: string | null, data: CharacterInput, systemId?: string) { return this.http.post<Character>(campaignId ? `/api/campaigns/${campaignId}/characters` : '/api/characters', campaignId ? data : { character: data, systemId: systemId || undefined }, { withCredentials: true }); }
   characterRules(id: string) { return this.http.get<{ supported: boolean; rules?: unknown }>(`/api/characters/${id}/rules`, { withCredentials: true }); }
   applyCharacterRule(id: string, expectedVersion: number, command: { action: string; amount: number; option: string | null; visibility: DiceRoll['visibility']; expression?: string; damage?: DamageEvent; weapon?: WeaponContext; circumstance?: number; jujutsu?:import('../contracts/api-models').FmActionContext;
-    initialAttributes?: Record<string, number>; exposureGain?: number; language?: { name: string; family: string; reference: boolean; related: boolean; tutor: boolean; paranormal: boolean } }) { return this.http.post<{ character: Character; message: string; rolls: { expression: string; rolls: number[]; keptIndexes: number[]; modifier: number; total: number }[]; damage?: DamageResolution | null }>(`/api/characters/${id}/rules`, { expectedVersion, command }, { withCredentials: true }); }
+    initialAttributes?: Record<string, number>; exposureGain?: number; language?: { name: string; family: string; reference: boolean; related: boolean; tutor: boolean; paranormal: boolean };
+    training?: { origin: string[]; class: string[]; choices: string[]; originId?: string }; narrative?: boolean }) { return this.http.post<{ character: Character; message: string; rolls: { expression: string; rolls: number[]; keptIndexes: number[]; modifier: number; total: number }[]; damage?: DamageResolution | null }>(`/api/characters/${id}/rules`, { expectedVersion, command }, { withCredentials: true }); }
   updateCharacter(id: string, data: CharacterInput) { return this.http.put<Character>(`/api/characters/${id}`, data, { withCredentials: true }); }
   deleteCampaign(id: string, name: string, updatedAt: string) { return this.http.delete<void>(`/api/campaigns/${id}`, { body: { name, updatedAt }, withCredentials: true }); }
   duplicateCharacter(id: string) { return this.http.post<Character>(`/api/characters/${id}/duplicate`, {}, { withCredentials: true }); }

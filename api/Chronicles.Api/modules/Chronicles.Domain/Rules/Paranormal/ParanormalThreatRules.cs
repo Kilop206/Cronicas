@@ -2,20 +2,24 @@ namespace Chronicles.Domain;
 
 public sealed record ThreatCommand(string Action, string? Option = null, int Amount = 0, string Visibility = "gm",
     bool Half = false, bool IgnoreResistance = false, string Source = "normal", bool Critical = false, int? NormalAmount = null,
-    int AdditionalCreatures = 0, int SneakDamage = 0, ThreatSensoryContext? PerceptionContext = null, int Circumstance = 0);
+    int AdditionalCreatures = 0, int SneakDamage = 0, ThreatSensoryContext? PerceptionContext = null, int Circumstance = 0,
+    bool Narrative = false);
 public sealed record ThreatDamageResult(int Raw, int AfterSave, int Multiplier, int Reduction, int Applied, bool Immune, string[] Sources, bool CriticalPrevented = false, int? FortificationRoll = null, bool SneakPrevented = false);
 public sealed record ThreatResult(ParanormalThreatSheet Sheet,int Health,string Message,RuleRoll[] Rolls,ThreatDamageResult? Damage=null,ThreatPerceptionView? Perception=null);
 
 public static class ParanormalThreatRules
 {
     public static bool IsRoll(string action) => action is "attack" or "attack-damage" or "attack-critical" or "camouflage" or
-        "presence" or "maneuver" or "check" or "damage-preview" or "ability";
+        "presence" or "maneuver" or "check" or "damage-preview" or "ability" or "initiative-narrative";
 
-    public static ThreatResult Apply(ParanormalThreatSheet sheet,int health,int maximum,ThreatCommand command,Func<int,int> draw)
+    public static ThreatResult Apply(ParanormalThreatSheet sheet,int health,int maximum,ThreatCommand command,Func<int,int> draw,
+        bool narrativeEnabled = false)
     {
         if(ParanormalThreatSchema.Validate(sheet) is {} error) throw new ArgumentException(error);
         RuleState.Require(command.Amount is >= 0 and <= 9999 && command.Circumstance is >= -999 and <= 999 &&
             command.Visibility is "gm" or "private" or "campaign", "Valor ou privacidade inválidos.");
+        RuleState.Require(!command.Narrative && command.Action != "initiative-narrative" || narrativeEnabled,
+            "Habilite Combate Narrativo na campanha.");
         var s=ParanormalThreatSchema.ToState(sheet,health,maximum,draw);
         var perception=command.Action is "attack" or "check" or "maneuver"?ParanormalThreatPerception.Prepare(sheet,s):ParanormalThreatPerception.Resolve(sheet,s);
         var attacks=sheet.Attacks.ToArray();var abilities=sheet.Abilities.ToArray();
@@ -41,10 +45,17 @@ public static class ParanormalThreatRules
                     else
                     {
                         var multiplier = command.Action == "attack-critical" ? attack.Multiplier : 1;
-                        totals.Add(DamageFormula.Roll(attack.Damage, s, multiplier, attack.ExtraDamage, command.Circumstance));
+                        totals.Add(command.Narrative
+                            ? ParanormalNarrativeCombat.Damage(attack.Damage, s, multiplier, attack.ExtraDamage, command.Circumstance)
+                            : DamageFormula.Roll(attack.Damage, s, multiplier, attack.ExtraDamage, command.Circumstance));
                     }
                 }
-                return Result($"{attack.Name}: {string.Join(" / ", totals)}.");
+                return Result($"{attack.Name}{(command.Narrative && command.Action != "attack" ? " · dano narrativo" : "")}: {string.Join(" / ", totals)}.");
+            case "initiative-narrative":
+                var initiative = sheet.Skills.SingleOrDefault(skill => skill.Id == "iniciativa")
+                    ?? throw new ArgumentException("Cadastre a perícia Iniciativa na ficha.");
+                var initiativeExpression = D20Checks.ParanormalExpression(s, initiative.Attribute, initiative.Bonus, key: "per_iniciativa");
+                return Result($"Iniciativa narrativa: {ParanormalNarrativeCombat.Initiative(initiativeExpression)}. Em empate com um personagem, o personagem age primeiro.");
             case "camouflage":
                 return Result($"Camuflagem: d10 = {s.Die(10)}. Chance configurada: {perception.MissChance}%.");
             case "presence":

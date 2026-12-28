@@ -85,6 +85,14 @@ internal static class ParanormalCampaignRuleEndpoints
             }
             catch (ArgumentException error) { return Invalid(error.Message); }
         });
+        group.MapGet("/threat-guide/control", async Task<IResult> (Guid id, int damagePerRound, string? severity,
+            bool area, bool lasting, bool noSave, HttpContext http, AppDbContext db) =>
+        {
+            if (Actor(http) is not { } actor) return Results.Unauthorized();
+            if (await GuideAccessError(db, id, actor, http.RequestAborted) is { } denied) return denied;
+            try { return Results.Ok(ParanormalThreatGuide.Control(damagePerRound, severity, area, lasting, noSave)); }
+            catch (ArgumentException error) { return Invalid(error.Message); }
+        });
     }
 
     private static async Task<IResult?> GuideAccessError(AppDbContext db, Guid id, Guid actor, CancellationToken ct)
@@ -96,6 +104,13 @@ internal static class ParanormalCampaignRuleEndpoints
         if (context.Role is not ("owner" or "gm" or "co-gm")) return Results.Problem("O Guia é reservado aos mestres.", statusCode: 403);
         return context.Schema is null || !ParanormalThreatSchema.CampaignSupports(SystemDefinition.Read(context.Schema)) ||
             !Read(context.ParanormalRulesJson).Has("guia-ameacas") ? Results.NotFound() : null;
+    }
+
+    internal static async Task<bool> NarrativeEnabled(AppDbContext db, Guid campaignId, ThreatCommand command, CancellationToken ct)
+    {
+        if (!command.Narrative && command.Action != "initiative-narrative") return false;
+        var settings = await db.Campaigns.Where(c => c.Id == campaignId).Select(c => c.ParanormalRulesJson).SingleOrDefaultAsync(ct);
+        return Read(settings).Has(ParanormalNarrativeCombat.Option);
     }
 
     internal static ParanormalCampaignRules Read(string? json) => json is null ? new() : JsonSerializer.Deserialize<ParanormalCampaignRules>(json)!;

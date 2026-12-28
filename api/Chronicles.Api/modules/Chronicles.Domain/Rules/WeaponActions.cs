@@ -101,6 +101,13 @@ public static partial class WeaponActions
 
         var multiplier = command.Action == "attack-critical" ? Number(row, "multiplicador", 2) : 1;
         RuleState.Require(multiplier is >= 1 and <= 5, "Multiplicador de crítico inválido.");
+        if (command.Narrative)
+        {
+            RuleState.Require(campaignRules?.Has(ParanormalNarrativeCombat.Option) == true, "Habilite Combate Narrativo na campanha.");
+            var fixedDamage = ParanormalNarrativeCombat.Damage(Text(row, "dano", "1"), state, multiplier,
+                Text(row, "dano_extra", "0"), command.Circumstance);
+            return $"{name}: {(command.Action == "attack-critical" ? "dano crítico narrativo" : "dano narrativo")} {fixedDamage}.";
+        }
         var damage = DamageFormula.Roll(Text(row, "dano", "1"), state, multiplier, Text(row, "dano_extra", "0"), command.Circumstance);
         return $"{name}: {(command.Action == "attack-critical" ? "dano crítico" : "dano")} {damage}.";
     }

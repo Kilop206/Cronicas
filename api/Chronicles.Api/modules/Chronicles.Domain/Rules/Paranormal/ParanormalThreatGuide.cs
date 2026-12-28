@@ -13,9 +13,26 @@ public sealed record ThreatGuideRecommendation(ThreatBaseline Baseline, ThreatBa
     string Classification, string EncounterMechanic, string? RealityReductionSource);
 public sealed record ThreatHordeGuide(int Health, int Vd, int Active, int DamageMultiplier);
 public sealed record ThreatEncounterBudget(int GroupVd, decimal DifficultyFactor, decimal CapacityFactor, decimal RecommendedVd);
+public sealed record ThreatControlBudget(ThreatGuideRange Percent, decimal MinimumCost, decimal MaximumCost,
+    decimal RemainingAtMinimum, decimal RemainingAtMaximum, bool NeedsAdjustment);
 
 public static partial class ParanormalThreatGuide
 {
+    // Guia v0.2, pp. 8–9. Area, duration and absent saves have no numerical adjustment in the guide.
+    public static ThreatControlBudget Control(int damagePerRound, string? severity, bool area, bool lasting, bool noSave)
+    {
+        RuleState.Require(damagePerRound is >= 0 and <= 10000, "Informe um orçamento inteiro de dano por rodada entre 0 e 10.000.");
+        ThreatGuideRange percent = severity switch
+        {
+            "leve" => new(5, 10), "moderada" => new(10, 20), "grave" => new(20, 30),
+            "severa" => new(30, 50), "extrema" => new(50, 100),
+            _ => throw new ArgumentException("Selecione a gravidade do controle.")
+        };
+        var minimum = damagePerRound * percent.Minimum / 100m;
+        var maximum = damagePerRound * percent.Maximum / 100m;
+        return new(percent, minimum, maximum, damagePerRound - minimum, damagePerRound - maximum, area || lasting || noSave);
+    }
+
     private static readonly Dictionary<string, decimal> Difficulties = new(StringComparer.Ordinal)
     {
         ["trivial"] = 0.25m, ["facil"] = 0.5m, ["moderada"] = 0.75m, ["equilibrada"] = 1m,
@@ -129,7 +146,7 @@ public static partial class ParanormalThreatGuide
         return 1 - Math.Pow(Math.Clamp(defense - bonus - 1, 0, 19) / 20.0, dice);
     }
 
-    public static int NarrativeInitiative(int dice, int bonus) => checked(bonus + 3 * dice);
+    public static int NarrativeInitiative(int dice, int bonus) => ParanormalNarrativeCombat.Initiative(dice, bonus);
     public static decimal EffectiveHealth(int health, int expectedHealing, decimal damageFraction)
     {
         RuleState.Require(health >= 0 && expectedHealing >= 0 && damageFraction is > 0 and <= 1, "Informe PV, cura e fração de dano recebido.");

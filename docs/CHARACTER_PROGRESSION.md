@@ -8,6 +8,10 @@ Exposição branda soma 0%, moderada soma 1%, profunda soma 2% e total soma 5%. 
 
 Os aumentos de atributo ficam disponíveis em NEX 20%, 50%, 80% e 95%, ou nos níveis 4, 10, 16 e 19 com NEX e Experiência. Cada marco concede um ponto e pode ser usado uma vez. Registre a distribuição inicial e escolha uma das três classes básicas para usar o painel. Ajustes temporários podem ser registrados nos valores atuais e ficam fora da contagem de pontos permanentes.
 
+Após registrar o treinamento inicial, use **Treinamento de perícias** para gastar os saldos de NEX 35% e 70%, ou de níveis 7 e 14. Cada graduação passa de treinado a veterano ou de veterano a expert, conforme o marco. Aumentos de Intelecto registrados no painel criam vagas para perícias adicionais e aumentam os saldos de graduação. A ficha usa o maior grau entre o treinamento guiado e o anteriormente preenchido.
+
+Quando **Usos Extras de Atributos** está ativo, o painel **Atingindo 5 em um atributo** acompanha os pontos obtidos por aumentos registrados. Vigor acrescenta seu valor à Defesa efetiva. O mestre aprova a perícia que recebe o bônus de Intelecto, com exceção de Luta e Pontaria. Reduções abaixo de 5 suspendem o benefício. O painel também informa os limites de empurrão, movimento adicional e aliados para a mesa.
+
 Com **Idiomas**, de Estudos do Outro Lado, a aba Progressão registra idioma nativo, saldo, graus comprados e sucessos de estudo. O saldo inicial usa 2 + 3 × Intelecto permanente. Em fichas antigas, o mestre pode informar o Intelecto permanente inicial para abrir o saldo. A rolagem mostra o total e a DT. **Confirmar sucesso de estudo** registra o avanço quando a mesa confirma a ação e seu resultado. Para ter o campo de idiomas em sistemas anteriores, atualize o modelo de Ordem Paranormal 1.3 para a versão 8.
 
 Em Estudos do Outro Lado, **Usos Extras de Atributos** acrescenta o Intelecto à SAN básica e a Agilidade à rolagem de ataque à distância estruturada com Pontaria. O deslocamento adicional por Agilidade entra no valor exibido antes dos efeitos das condições. A aba Progressão mostra também arremesso, auxílio simultâneo, cobertura de pessoas e corrida.

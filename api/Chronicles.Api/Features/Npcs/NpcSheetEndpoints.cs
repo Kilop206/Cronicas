@@ -93,7 +93,12 @@ public static partial class NpcEndpoints
             if(input.Command is null)return SheetError("Informe uma ação.");
             var sheet=ParanormalThreatSchema.Read(npc.SheetJson);if(sheet is null)return SheetError("Este NPC não tem uma ficha de ameaça.");
             ThreatResult result;
-            try{result=ParanormalThreatRules.Apply(sheet,npc.Health,npc.MaxHealth,input.Command,sides=>System.Security.Cryptography.RandomNumberGenerator.GetInt32(1,sides+1));}
+            try
+            {
+                var narrative = await ParanormalCampaignRuleEndpoints.NarrativeEnabled(db, npc.CampaignId, input.Command, http.RequestAborted);
+                result = ParanormalThreatRules.Apply(sheet, npc.Health, npc.MaxHealth, input.Command,
+                    sides => System.Security.Cryptography.RandomNumberGenerator.GetInt32(1, sides + 1), narrative);
+            }
             catch(ArgumentException e){return SheetError(e.Message);}
             if(ParanormalThreatSchema.Validate(result.Sheet) is {} validation)return SheetError(validation);
             var nextJson=JsonSerializer.Serialize(result.Sheet);

@@ -11,6 +11,8 @@ As migrações adicionam regras versionadas às campanhas, estado de instâncias
 
 As revisões de NPC e os registros de manobras e presença anteriores são preservados. O novo fluxo deixa o histórico anterior disponível no contexto em que foi registrado.
 
+O registro de treinamento e a escolha de Intelecto de Estudos usam o estado versionado já existente. Fichas antigas conservam bônus e perícias manuais. O registro guiado fica disponível após a distribuição de atributos e as escolhas necessárias. A atualização dispensa migração SQL.
+
 O [SQL idempotente de Ordem](architecture/releases/ordem-paranormal-up.sql) parte da migração `20261221203348_CommunityAndPrivacy`. A suíte de persistência gera e executa esse intervalo em PostgreSQL local. A inicialização em produção exige as migrações aplicadas antes de colocar a versão em serviço.
 
 Valide as migrações em banco descartável e em uma cópia de homologação antes de aplicar a produção. A reversão de instâncias para o índice antigo exige que o encontro possa ser representado sem duplicatas. A reversão dos novos campos de rolagem exige que os resultados existentes caibam nos limites antigos de tamanho. O PostgreSQL rejeita a reversão se essas condições não forem satisfeitas.

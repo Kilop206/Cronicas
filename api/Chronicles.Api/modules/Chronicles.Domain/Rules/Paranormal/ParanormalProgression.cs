@@ -3,7 +3,8 @@ namespace Chronicles.Domain;
 public sealed record ParanormalResources(int Pv, int Pe, int San);
 public sealed record ParanormalProgressionView(int Level, int Nex, bool IndependentNex, ParanormalResources? BaseResources,
     ParanormalAttributeUses? ExtraAttributes = null, int ExposureEffort = 0, ParanormalAttributeProgression? AttributeProgression = null,
-    EstudosLanguagesView? Languages = null);
+    EstudosLanguagesView? Languages = null, ParanormalTrainingView? Training = null, EstudosMasteryView? Mastery = null,
+    bool NarrativeCombat = false);
 
 public static class ParanormalProgression
 {

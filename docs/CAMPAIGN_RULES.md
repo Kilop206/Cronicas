@@ -4,4 +4,8 @@ Em **Sistema de fichas**, associe Ordem Paranormal 1.3 e abra a configuração d
 
 A configuração registra nível e NEX iniciais e máximos, limite de NEX na criação, patente, poderes adicionais, materiais, origens, trilhas, aprovações e regras personalizadas. As opções independentes são gravadas mesmo quando ainda aguardam implementação. O comportamento executável por opção está na [matriz](RULES_TRACEABILITY.md).
 
+Para oferecer origens com concessões de perícias, use os identificadores de material `ordem-1.3` e `sobrevivendo-1.3`. Os filtros usam identificadores como `academico`, `cultista-arrependido` e `reporter-investigativo`. A lista de aprovações pode conter o identificador da origem ou do material. Amnésico requer que o mestre confirme as perícias em campanha.
+
+**Combate Narrativo** disponibiliza o cálculo de iniciativa e dano fixo para as cenas em que a mesa escolher essa regra.
+
 Para representar Alpha & Ômega, selecione **NEX e Experiência**, nível inicial 14, limite de criação em 65%, Oficial de operações, dois poderes paranormais adicionais e todos os módulos de Estudos. Em conteúdo sujeito a aprovação, use o identificador `arquivos-secretos`. Ative o Guia para disponibilizar o assistente de ameaças. A configuração armazena essas escolhas. A concessão dos poderes e a aprovação de Arquivos Secretos ainda precisam de ações e validações próprias.

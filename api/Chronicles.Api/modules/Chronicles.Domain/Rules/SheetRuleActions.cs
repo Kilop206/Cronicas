@@ -3,7 +3,8 @@ using System.Text.Json;
 namespace Chronicles.Domain;
 
 public sealed record RuleCommand(string Action, int Amount = 0, string? Option = null, string Visibility = "campaign", string? Expression = null, DamageEvent? Damage = null, WeaponContext? Weapon = null, FmActionContext? Jujutsu = null, int Circumstance = 0,
-    ParanormalAttributeAllocation? InitialAttributes = null, int? ExposureGain = null, LanguageCommand? Language = null);
+    ParanormalAttributeAllocation? InitialAttributes = null, int? ExposureGain = null, LanguageCommand? Language = null,
+    ParanormalTrainingSelection? Training = null, bool Narrative = false);
 public sealed record RuleChoice(string Value, string Label);
 public sealed record RuleAction(string Id, string Label, string? AmountLabel = null, RuleChoice[]? Options = null, bool Hidden = false);
 public sealed record RuleStat(string Label, string Value);
@@ -108,13 +109,13 @@ public static class SheetRuleActions
         }
         var message = system.TemplateId switch
         {
-            "ordem_paranormal" => ParanormalRules.Apply(s, command, campaignRules),
+            "ordem_paranormal" => ParanormalRules.Apply(s, command, campaignRules, system),
             "dnd_5e" => Dnd2014Rules.Apply(s, command, combat:Dnd2014Damage.Supports(system)),
             "tormenta20" => TormentaRules.Apply(system, s, command),
             "call_of_cthulhu_7e" => CthulhuRules.Apply(s, command),
             _ => throw new ArgumentException("Nenhum executor compilado para este sistema.")
         };
-        var rollOnly = system.TemplateId == "ordem_paranormal" && command.Action is "ritual-roll" or "ritual-concentration" or "ritual-cost" or "sleep" or "relax" or "language-test" or "language-study";
+        var rollOnly = system.TemplateId == "ordem_paranormal" && command.Action is "ritual-roll" or "ritual-concentration" or "ritual-cost" or "sleep" or "relax" or "language-test" or "language-study" or "initiative-narrative";
         return new(rollOnly ? input : s.Export(), message, s.Rolls.ToArray());
     }
 
@@ -142,10 +143,11 @@ public static class SheetRuleActions
             if (system.TemplateId == "ordem_paranormal")
             {
                 var managed = next.State.Keys.Union(old.State.Keys).Where(key => ParanormalAttributes.Reserved(key) ||
-                    ParanormalExposureRules.Reserved(key) || EstudosLanguages.Reserved(key));
+                    ParanormalExposureRules.Reserved(key) || EstudosLanguages.Reserved(key) || ParanormalTraining.Reserved(key) || EstudosMastery.Reserved(key));
                 if (!ruleExecution && !restoringHistory && managed.Any(key => next.Get(key) != old.Get(key)))
-                    return "Use as ações de progressão para alterar atributos, exposições e idiomas registrados.";
-                var progressionError = ParanormalAttributes.Validate(next) ?? EstudosLanguages.Validate(old, next, ruleExecution || restoringHistory);
+                    return "Use as ações de progressão para alterar atributos, exposições, idiomas e perícias registrados.";
+                var progressionError = ParanormalAttributes.Validate(next) ?? EstudosLanguages.Validate(old, next, ruleExecution || restoringHistory) ??
+                    ParanormalTraining.Validate(system, next) ?? EstudosMastery.Validate(system, next);
                 if (progressionError is not null) return progressionError;
             }
             var settings = Describe(system, empty with { Fields = after }).Settings;
@@ -197,10 +199,11 @@ public sealed class RuleState
     public int ParanormalSkill(string key)
     {
         var bonus = N(key);
-        var training = ParanormalSkillDetail(key, "treino");
-        return bonus + training + ParanormalSkillDetail(key, "outros") + ParanormalExposureRules.SkillModifier(this, key, training > 0);
+        var training = ParanormalTraining.Bonus(this, key);
+        return bonus + training + ParanormalSkillDetail(key, "outros") + ParanormalExposureRules.SkillModifier(this, key, training > 0) +
+            EstudosMastery.SkillBonus(this, key);
     }
-    private int ParanormalSkillDetail(string key, string column)
+    internal int ParanormalSkillDetail(string key, string column)
     {
         if (!Fields.TryGetValue("pericias_detalhes", out var rows) || rows.ValueKind != JsonValueKind.Array) return 0;
         foreach (var row in rows.EnumerateArray())

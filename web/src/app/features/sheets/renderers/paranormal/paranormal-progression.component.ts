@@ -43,6 +43,119 @@ import type { ParanormalProgression } from '../../rules/d20-rule-roll-context';
         }
       </details>
     }
+    @if (model?.training; as training) {
+      <details class="progression-tools" [attr.open]="trainingExpanded ? '' : null" (toggle)="trainingExpanded = $any($event.target).open">
+        <summary>Treinamento de perícias</summary>
+        @if (!training.registered && character.canEdit) {
+          @if (training.origins.length) {
+            <label>Origem para o treinamento
+              <select [(ngModel)]="originId" (ngModelChange)="originSkills = ['', '']" [ngModelOptions]="standalone">
+                <option value="">{{ training.manualOrigin ? 'Perícias confirmadas pela mesa' : 'Escolher origem' }}</option>
+                @for (material of originMaterials; track material.id) {
+                  <optgroup [label]="material.label">
+                    @for (origin of training.origins; track origin.value) {
+                      @if (origin.material === material.id) {
+                        <option [value]="origin.value" [disabled]="origin.masterOnly && !isMaster && !!character.campaignId">
+                          {{ origin.label }}{{ origin.masterOnly && character.campaignId ? ' (confirmação do mestre)' : '' }}
+                        </option>
+                      }
+                    }
+                  </optgroup>
+                }
+              </select>
+            </label>
+          }
+          <fieldset class="progression-grid">
+            <legend>Perícias da origem</legend>
+            @for (group of originGroups(); track $index; let slot = $index) {
+              @if (group.length === 1) {
+                <p>{{ group[0].label }}</p>
+              } @else {
+                <label>Perícia de origem {{ slot + 1 }}
+                  <select [(ngModel)]="originSkills[slot]" [ngModelOptions]="standalone">
+                    <option value="">Escolher</option>
+                    @for (skill of group; track skill.value) { <option [value]="skill.value">{{ skill.label }}</option> }
+                  </select>
+                </label>
+              }
+            }
+          </fieldset>
+          @if (training.classSkills.length) {
+            <fieldset class="progression-grid">
+              <legend>Perícias da classe</legend>
+              @for (group of training.classSkills; track $index; let slot = $index) {
+                @if (group.length === 1) {
+                  <p>{{ group[0].label }}</p>
+                } @else {
+                  <label>Grupo {{ slot + 1 }}
+                    <select [(ngModel)]="classSkills[slot]" [ngModelOptions]="standalone">
+                      <option value="">Escolher</option>
+                      @for (skill of group; track skill.value) { <option [value]="skill.value">{{ skill.label }}</option> }
+                    </select>
+                  </label>
+                }
+              }
+            </fieldset>
+          }
+          <fieldset>
+            <legend>Escolhas livres</legend>
+            <p role="status">{{ freeCount() }} de {{ freeBudget() }} perícias selecionadas.</p>
+            <div class="progression-grid">
+              @for (skill of training.skills; track skill.value) {
+                <label class="check"><input type="checkbox" [checked]="freeSkills.includes(skill.value) && !fixedSkills().includes(skill.value)"
+                  [disabled]="fixedSkills().includes(skill.value)"
+                  (change)="setFreeSkill(skill.value, $any($event.target).checked)">{{ skill.label }}</label>
+              }
+            </div>
+          </fieldset>
+          <button type="button" [disabled]="!available() || !canRegisterTraining()" (click)="run('training-initial')">Registrar perícias iniciais</button>
+        } @else if (training.registered && character.canEdit) {
+          <div class="progression-grid">
+            <label>Marco de treinamento
+              <select [(ngModel)]="trainingLevel" [ngModelOptions]="standalone" (ngModelChange)="trainingSkill = ''">
+                @for (stage of training.stages; track stage.level) {
+                  <option [ngValue]="stage.level">{{ stage.level === 0 ? 'Aumentos de Intelecto' : model?.independentNex ? 'Nível ' + stage.level : 'NEX ' + stage.level * 5 + '%' }} · {{ stage.budget - stage.used }} restantes</option>
+                }
+              </select>
+            </label>
+            <label>Perícia
+              <select [(ngModel)]="trainingSkill" [ngModelOptions]="standalone">
+                <option value="">Escolher</option>
+                @for (skill of trainingStage()?.eligible ?? []; track skill.value) { <option [value]="skill.value">{{ skill.label }}</option> }
+              </select>
+            </label>
+          </div>
+          <button type="button" [disabled]="!available() || !trainingSkill || (trainingStage()?.budget ?? 0) <= (trainingStage()?.used ?? 0)"
+            (click)="run('training-advance', trainingLevel, trainingSkill)">Registrar graduação</button>
+        }
+        @if (training.ranks.length) {
+          <dl class="progression-grid">
+            @for (rank of training.ranks; track rank.key) { <div><dt>{{ rank.label }}</dt><dd>+{{ rank.bonus }}</dd></div> }
+          </dl>
+        }
+      </details>
+    }
+    @if (model?.mastery; as mastery) {
+      @if (mastery.defenseBonus || mastery.pushSquares || mastery.extraMoveMetres || mastery.advancedAllies || mastery.intellectChoices.length || mastery.intellectSkill) {
+        <details class="progression-tools">
+          <summary>Atingindo 5 em um atributo</summary>
+          @if (mastery.defenseBonus) { <p>Vigor concede +{{ mastery.defenseBonus }} à Defesa efetiva.</p> }
+          @if (mastery.pushSquares) { <p>Força permite empurrar até {{ mastery.pushSquares }} quadrados após um acerto corpo a corpo confirmado.</p> }
+          @if (mastery.extraMoveMetres) { <p>Agilidade permite uma ação de movimento adicional por rodada, até {{ mastery.extraMoveMetres }} m.</p> }
+          @if (mastery.advancedAllies) { <p>Presença permite {{ mastery.advancedAllies }} Aliados Avançados escolhidos pela mesa.</p> }
+          @if (mastery.intellectSkill) { <p>Perícia escolhida para Intelecto: {{ mastery.intellectSkill }}.</p> }
+          @if (isMaster && character.canEdit && mastery.intellectChoices.length) {
+            <label>Perícia de Intelecto
+              <select [(ngModel)]="masterySkill" [ngModelOptions]="standalone">
+                <option value="">Escolher</option>
+                @for (skill of mastery.intellectChoices; track skill.value) { <option [value]="skill.value">{{ skill.label }}</option> }
+              </select>
+            </label>
+            <button type="button" [disabled]="!available() || !masterySkill" (click)="run('estudos-intellect-skill', 0, masterySkill)">Confirmar perícia de Intelecto</button>
+          }
+        </details>
+      }
+    }
     @if (model?.languages; as languages) {
       <details class="progression-tools">
         <summary>Idiomas</summary>
@@ -100,6 +213,7 @@ import type { ParanormalProgression } from '../../rules/d20-rule-roll-context';
     .progression-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); gap: 10px; margin-block: 10px; }
     label { display: grid; gap: 4px; } label.check { display: flex; align-items: center; margin-block: 6px; }
     label.check input { width: auto; margin: 0 8px 0 0; } dd { margin-inline-start: 0; }
+    fieldset { min-inline-size: 0; margin: 0 0 10px; }
   `]
 })
 export class ParanormalProgressionComponent implements OnChanges {
@@ -129,9 +243,20 @@ export class ParanormalProgressionComponent implements OnChanges {
   difficulty = 15;
   language = { name: '', family: '', reference: false, related: false, tutor: false, paranormal: false };
   private initializedFor = '';
+  trainingExpanded = false;
+  readonly originMaterials = [{id: 'ordem-1.3', label: 'Livro de Regras'}, {id: 'sobrevivendo-1.3', label: 'Sobrevivendo ao Horror'}];
+  originId = '';
+  originSkills = ['', ''];
+  classSkills: string[] = [];
+  freeSkills: string[] = [];
+  trainingLevel = 0;
+  trainingSkill = '';
+  masterySkill = '';
   ngOnChanges() {
     if (this.character.id === this.initializedFor) return;
     this.initializedFor = this.character.id;
+    this.originId = ''; this.originSkills = ['', '']; this.classSkills = []; this.freeSkills = [];
+    this.trainingLevel = 0; this.trainingSkill = ''; this.masterySkill = ''; this.trainingExpanded = false;
     for (const item of this.attributesList) {
       const value = this.character.fields[item.key];
       this.initial[item.key] = typeof value === 'number' ? value : 1;
@@ -149,15 +274,43 @@ export class ParanormalProgressionComponent implements OnChanges {
   languageReady() { return this.available() && this.language.name.trim().length >= 2 && !this.language.paranormal; }
   hasNative(entries: { nativo: boolean }[]) { return entries.some(entry => entry.nativo); }
   select(name: string, family: string) { this.language.name = name; this.language.family = family; this.language.paranormal = false; }
+  classSelections() {
+    return (this.model?.training?.classSkills ?? []).map((group, index) => group.length === 1 ? group[0].value : this.classSkills[index] || '');
+  }
+  originGroups() {
+    const training = this.model?.training;
+    const origin = training?.origins.find(item => item.value === this.originId);
+    return origin?.slots ?? (training?.manualOrigin ? [training.skills, training.skills] : []);
+  }
+  originSelections() {
+    return this.originGroups().map((group, index) => group.length === 1 ? group[0].value : this.originSkills[index] || '');
+  }
+  fixedSkills() { return [...this.originSelections(), ...this.classSelections()].filter(Boolean); }
+  freeChoices() { return this.freeSkills.filter(skill => !this.fixedSkills().includes(skill)); }
+  freeCount() { return this.freeChoices().length; }
+  freeBudget() {
+    const fixed = this.fixedSkills();
+    return (this.model?.training?.initialChoices ?? 0) + fixed.length - new Set(fixed).size;
+  }
+  canRegisterTraining() {
+    const origin = this.originSelections();
+    return origin.every(Boolean) && new Set(origin).size === 2 &&
+      this.classSelections().every(Boolean) && this.freeCount() === this.freeBudget();
+  }
+  setFreeSkill(skill: string, checked: boolean) {
+    this.freeSkills = checked ? [...this.freeSkills, skill] : this.freeSkills.filter(value => value !== skill);
+  }
+  trainingStage() { return this.model?.training?.stages.find(stage => stage.level === this.trainingLevel); }
   run(action: string, amount = 0, option: string | null = null) {
     if (!this.available()) return;
     this.busy.set(true); this.working.emit(true); this.message.set(''); this.error.set(''); this.rolls.set([]);
     this.api.applyCharacterRule(this.character.id, this.character.version, {
       action, amount, option, visibility: this.visibility,
       initialAttributes: action === 'attributes-assign' ? this.initial : undefined,
-      language: action.startsWith('language-') ? this.language : undefined
+      language: action.startsWith('language-') ? this.language : undefined,
+      training: action === 'training-initial' ? { origin: this.originSelections(), class: this.classSelections(), choices: this.freeChoices(), originId: this.originId || undefined } : undefined
     }).pipe(finalize(() => { this.busy.set(false); this.working.emit(false); })).subscribe({
-      next: result => { this.message.set(result.message); this.rolls.set(result.rolls); this.applied.emit(result.character); },
+      next: result => { this.message.set(result.message); this.rolls.set(result.rolls); this.trainingSkill = ''; this.applied.emit(result.character); },
       error: error => this.error.set(apiError(error))
     });
   }

@@ -3,7 +3,7 @@ import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, inject, s
 import { FormsModule } from '@angular/forms';
 import { Subscription, finalize } from 'rxjs';
 import { ApiService, NpcInput, apiError } from '../../api';
-import { HordeRecommendation, ThreatAccuracy, ThreatEncounterBudget, ThreatGuideRecommendation } from '../../core/models/paranormal-campaign-rules';
+import { HordeRecommendation, ThreatAccuracy, ThreatControlBudget, ThreatEncounterBudget, ThreatGuideRecommendation } from '../../core/models/paranormal-campaign-rules';
 
 @Component({
   selector: 'app-paranormal-threat-guide',
@@ -67,6 +67,29 @@ import { HordeRecommendation, ThreatAccuracy, ThreatEncounterBudget, ThreatGuide
         <p *ngIf="accuracyError()" role="alert" class="form-error">{{ accuracyError() }}</p>
       </details>
       <details class="room-note">
+        <summary>Custo de controle no dano por rodada</summary>
+        <div class="guide-fields">
+          <label>Orçamento de dano por rodada<input type="number" [(ngModel)]="control.damagePerRound" [ngModelOptions]="standalone" min="0" max="10000"></label>
+          <label>Gravidade da condição<select [(ngModel)]="control.severity" [ngModelOptions]="standalone">
+            <option value="leve">Leve (abalado, vulnerável)</option><option value="moderada">Moderada (lento, caído, ofuscado)</option>
+            <option value="grave">Grave (agarrado, cego, imóvel)</option><option value="severa">Severa (atordoado, paralisado)</option>
+            <option value="extrema">Extrema (dominação, inconsciência)</option>
+          </select></label>
+        </div>
+        <div class="form-actions">
+          <label><input type="checkbox" [(ngModel)]="control.area" [ngModelOptions]="standalone"> Em área</label>
+          <label><input type="checkbox" [(ngModel)]="control.lasting" [ngModelOptions]="standalone"> Duradouro</label>
+          <label><input type="checkbox" [(ngModel)]="control.noSave" [ngModelOptions]="standalone"> Sem resistência</label>
+        </div>
+        <button type="button" [disabled]="controlBusy() || !validControl()" (click)="consultControl()">Calcular custo de controle</button>
+        <div *ngIf="controlResult() as cost" role="status">
+          <p>{{ range(cost.percent) }}% do orçamento. Reserve {{ cost.minimumCost | number:'1.0-2' }} a {{ cost.maximumCost | number:'1.0-2' }} pontos de dano por rodada.</p>
+          <p>Saldo para outras ações: {{ cost.remainingAtMaximum | number:'1.0-2' }} a {{ cost.remainingAtMinimum | number:'1.0-2' }}.</p>
+          <p *ngIf="cost.needsAdjustment">O Guia recomenda aumentar a reserva. A mesa define o ajuste para este efeito.</p>
+        </div>
+        <p *ngIf="controlError()" class="form-error" role="alert">{{ controlError() }}</p>
+      </details>
+      <details class="room-note">
         <summary>Horda e Presença coletiva</summary>
         <div class="guide-fields">
           <label>PV por integrante<input type="number" [(ngModel)]="horde.individualHealth" [ngModelOptions]="standalone" min="1" max="9999"></label>
@@ -91,6 +114,7 @@ export class ParanormalThreatGuideComponent implements OnChanges, OnDestroy {
   private hordeQuery?: Subscription;
   private budgetQuery?: Subscription;
   private accuracyQuery?: Subscription;
+  private controlQuery?: Subscription;
   private consulted = '';
   readonly standalone = {standalone:true};
   readonly roles = [
@@ -123,6 +147,11 @@ export class ParanormalThreatGuideComponent implements OnChanges, OnDestroy {
   readonly accuracy = signal<ThreatAccuracy | null>(null);
   readonly accuracyError = signal('');
   readonly accuracyBusy = signal(false);
+  control: { damagePerRound: number | null; severity: string; area: boolean; lasting: boolean; noSave: boolean } =
+    { damagePerRound: 0, severity: 'leve', area: false, lasting: false, noSave: false };
+  readonly controlResult = signal<ThreatControlBudget | null>(null);
+  readonly controlError = signal('');
+  readonly controlBusy = signal(false);
   ngOnChanges() {
     this.query?.unsubscribe();
     this.vd = this.draft.sheet?.challenge ?? 0;
@@ -130,8 +159,10 @@ export class ParanormalThreatGuideComponent implements OnChanges, OnDestroy {
     this.recommendation.set(null);
     this.hordeQuery?.unsubscribe();
     this.hordeResult.set(null);
+    this.controlQuery?.unsubscribe();
+    this.controlResult.set(null);
   }
-  ngOnDestroy() { this.query?.unsubscribe(); this.hordeQuery?.unsubscribe(); this.budgetQuery?.unsubscribe(); this.accuracyQuery?.unsubscribe(); }
+  ngOnDestroy() { this.query?.unsubscribe(); this.hordeQuery?.unsubscribe(); this.budgetQuery?.unsubscribe(); this.accuracyQuery?.unsubscribe(); this.controlQuery?.unsubscribe(); }
   validVd() { return this.vd !== null && Number.isInteger(this.vd) && this.vd >= 0 && this.vd <= 1000; }
   private key() { return [this.vd, this.role, this.kind].join('/'); }
   current() { return this.key() === this.consulted; }
@@ -141,7 +172,7 @@ export class ParanormalThreatGuideComponent implements OnChanges, OnDestroy {
     this.busy.set(true); this.error.set(''); this.recommendation.set(null);
     this.query = this.api.threatGuide(this.campaignId, this.vd, this.role, this.kind)
       .pipe(finalize(() => this.busy.set(false))).subscribe({
-        next: result => this.recommendation.set(result),
+        next: result => { this.recommendation.set(result); this.control.damagePerRound = result.reference.damagePerRound; this.controlResult.set(null); },
         error: error => this.error.set(apiError(error))
       });
   }
@@ -172,6 +203,18 @@ export class ParanormalThreatGuideComponent implements OnChanges, OnDestroy {
     this.accuracyBusy.set(true); this.accuracy.set(null); this.accuracyError.set('');
     this.accuracyQuery = this.api.threatAccuracy(this.campaignId, this.test).pipe(finalize(() => this.accuracyBusy.set(false))).subscribe({
       next: result => this.accuracy.set(result), error: error => this.accuracyError.set(apiError(error))
+    });
+  }
+  validControl() {
+    const value = this.control.damagePerRound;
+    return value !== null && Number.isInteger(value) && value >= 0 && value <= 10000;
+  }
+  consultControl() {
+    const damagePerRound = this.control.damagePerRound;
+    if (damagePerRound === null || !this.validControl() || this.controlBusy()) return;
+    this.controlBusy.set(true); this.controlError.set(''); this.controlResult.set(null);
+    this.controlQuery = this.api.threatControl(this.campaignId, { ...this.control, damagePerRound }).pipe(finalize(() => this.controlBusy.set(false))).subscribe({
+      next: result => this.controlResult.set(result), error: error => this.controlError.set(apiError(error))
     });
   }
   range(value: { minimum: number; maximum: number }) {

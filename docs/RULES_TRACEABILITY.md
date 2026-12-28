@@ -18,13 +18,16 @@ O inventário abaixo registra regras verificadas e lacunas identificadas por se�
 | Rolagem com atributo positivo | OP pp. 14 e 39 | Executável | `D20Checks.cs` | `SheetRuleActionTests` |
 | Atributo zero conserva o menor de dois dados | OP pp. 14 e 39 | Executável | `D20Checks.cs` | `ParanormalThreatTests` |
 | Distribuição inicial de quatro pontos, teto 3 e troca de um atributo por 0 | OP pp. 14–15 | Executável | `ParanormalAttributes.Assign` e painel de Progressão | `ParanormalGuideProgressionTests`, `paranormal-progression-smoke.mjs` |
-| Treinamento +5, +10, +15 e bônus circunstanciais | OP pp. 39–41 | Parcial | `RuleState.ParanormalSkill` soma o treino e ajustes informados | `SheetRuleActionTests` |
-| Atribuição inicial e progressão de perícias | OP pp. 22–35 e 39–41 | Pendente | Catálogos e validações por classe | — |
+| Treinamento +5, +10, +15 e testes marcados como treinados | OP pp. 39–48 | Executável nas fichas com treinamento registrado | `ParanormalTraining` aplica o grau aos testes e preserva treinamento manual de fichas antigas | `ParanormalCoverageTests`, `paranormal-progression-smoke.mjs` |
+| Perícias iniciais de Combatente, Especialista e Ocultista | OP pp. 22, 25, 29 e 33 | Executável | `ParanormalTraining` valida grupos fixos, escolhas da classe, substituições por duplicidade e Intelecto inicial | `ParanormalCoverageTests`, `paranormal-progression-smoke.mjs` |
+| Graduação de perícias em NEX 35% e 70% | OP pp. 26, 30 e 34 | Executável | `ParanormalTraining` calcula saldos por classe e patamar, com +5 por graduação | `ParanormalCoverageTests`, `paranormal-progression-smoke.mjs` |
+| Perícias adicionais por aumento de Intelecto | OP p. 15 | Parcial | Aumentos registrados no painel acrescentam uma perícia treinada e um espaço em cada graduação. Outras fontes seguem o ajuste manual. | `ParanormalCoverageTests`, `paranormal-progression-smoke.mjs` |
 | PV e PE básicos das três classes | OP pp. 25, 29 e 33 | Executável | `ParanormalProgression.cs` | `ParanormalGuideProgressionTests` |
 | SAN básica das três classes | OP pp. 25, 29 e 33 | Executável | `ParanormalProgression.cs` | `ParanormalGuideProgressionTests` |
 | Limite de PE por turno e exceção de custo mínimo | OP p. 23 | Executável | `ParanormalRules.cs` | `SheetRuleActionTests` |
 | NEX padrão em passos de 5% e patamar final 99% | OP p. 23 | Executável | `ParanormalProgression.cs` | `ParanormalGuideProgressionTests` |
-| Origens, habilidades e perícias concedidas | OP pp. 16–21 | Pendente | Criação usa campos existentes | — |
+| Concessão de perícias das 26 origens básicas | OP pp. 16–21, tabela 1.1 p. 19 | Executável | `ParanormalOriginCatalogue` e `ParanormalTraining`; mestre escolhe as duas de Amnésico | `ParanormalCoverageTests`, `paranormal-progression-smoke.mjs` |
+| Habilidades das origens básicas | OP pp. 16–21 | Pendente | Execução de poderes e efeitos específicos | — |
 | Aumentos de atributo em NEX 20%, 50%, 80% e 95%, com teto 5 | OP pp. 26, 30, 34 | Executável | `ParanormalAttributes.Increase`, com registro de cada marco | `ParanormalGuideProgressionTests`, `paranormal-progression-smoke.mjs` |
 | Poderes e trilhas | OP pp. 24–35 | Pendente | Saldo e escolha estruturada por classe | — |
 | Patentes, crédito e limites de categoria | OP pp. 51–53 | Parcial | `ParanormalCampaignRules.cs` registra patente inicial | Smoke de regras |
@@ -48,17 +51,21 @@ O inventário abaixo registra regras verificadas e lacunas identificadas por se�
 | Regra | Fonte | Estado | Implementação | Validação |
 | --- | --- | --- | --- | --- |
 | Nível separado do NEX real | SH p. 98 | Executável | `ParanormalProgression.cs`, regras da campanha e comandos de ficha | Smoke, `ParanormalGuideProgressionTests` |
+| Graduação de perícias em níveis 7 e 14 com NEX e Experiência | SH p. 98 e OP pp. 26, 30 e 34 | Executável | `ParanormalTraining` consulta o nível real | `ParanormalCoverageTests`, `paranormal-progression-smoke.mjs` |
 | Exposição branda, moderada, profunda e total | SH pp. 98–99 | Executável | `ParanormalProgression.Exposure`, confirmação do mestre | `ParanormalGuideProgressionTests` |
 | Exposição ao aprender ritual e teto natural | SH p. 99 | Parcial | Exposição confirmada soma o círculo. Catálogo e aprendizado guiado pendentes. | `ParanormalGuideProgressionTests` |
 | Redução de exposição repetida a critério do mestre | SH p. 99 | Executável | `ParanormalRules`, redução limitada ao grau selecionado | `paranormal-progression-smoke.mjs` |
 | Alterações gerais em NEX 25% e 35% | SH p. 99 | Executável | `ParanormalExposureRules`, bônus de Ocultismo treinado, penalidades escolhidas e referência de PE | `ParanormalGuideProgressionTests`, `paranormal-progression-smoke.mjs` |
 | Afinidade e Transcender | SH pp. 98–103 | Parcial | Elegibilidade em NEX 50%. Conexão, poderes e alterações elementais pendentes. | `ParanormalGuideProgressionTests` |
-| Origens, trilhas, classe Sobrevivente e poderes gerais | SH pp. 7–36 | Pendente | Catálogo executável da edição | — |
+| Concessão de perícias das 19 origens do suplemento | SH pp. 8–13 | Executável | `ParanormalOriginCatalogue` e `ParanormalTraining`; Profetizado escolhe a perícia ligada à premonição | `ParanormalCoverageTests` |
+| Poderes de origem, trilhas, classe Sobrevivente e poderes gerais | SH pp. 7–36 | Pendente | Catálogo executável da edição | — |
 | Equipamentos, poderes paranormais, rituais e itens amaldiçoados | SH pp. 37–61 | Pendente | Catálogo executável da edição | — |
 | Investigações, medo, perseguições, furtividade e fabricação | SH pp. 81–97 | Pendente | Registros específicos, testes estendidos e progressão | — |
 | Jogando sem Sanidade, Ferimentos Debilitantes e Jogando sem Mapa | SH pp. 104–107 | Pendente | Módulos opcionais | — |
 | Evolução por Patentes, Limites da Compreensão, Conjuração Complexa | SH pp. 108–116 | Pendente | Substituições e validações de progressão | — |
-| Conjurando Rituais Desconhecidos e Combate Narrativo | SH pp. 117–120 | Parcial | Seleção por campanha. Motor completo ainda pendente. | Smoke de regras |
+| Iniciativa sem rolagem no Combate Narrativo | SH p. 119 | Executável como cálculo | `ParanormalNarrativeCombat` soma +3 por d20 ao bônus. O mestre ordena participantes e medeia empates. | `ParanormalCoverageTests`, `paranormal-progression-smoke.mjs` |
+| Dano fixo, crítico ×2 e crítico ×3 no Combate Narrativo | SH p. 120 | Executável | `ParanormalNarrativeCombat` usa médias baixas e altera somente os dados multiplicáveis. Comandos de personagem e ameaça preservam recursos. | `ParanormalCoverageTests`, `paranormal-progression-smoke.mjs` |
+| Coreografias, distância narrativa e rituais desconhecidos | SH pp. 117–121 | Pendente | Sequências e exceções continuam a cargo da mesa | — |
 | Desastres e novas ameaças | SH pp. 117–118 e cap. 3 | Pendente | Catálogo e estado específico | — |
 
 ## Estudos do Outro Lado
@@ -70,7 +77,10 @@ O inventário abaixo registra regras verificadas e lacunas identificadas por se�
 | Deslocamento adicional por AGI | Usos Extras de Atributos, PDF p. 7 | Executável | `EstudosAttributeRules.cs` e projeção do deslocamento na ficha, antes das condições | `ParanormalGuideProgressionTests` |
 | INT acrescentado à SAN básica | Usos Extras de Atributos | Executável | `ParanormalProgression.cs` e ficha | `ParanormalGuideProgressionTests` |
 | Limite de auxiliares, pessoas cobertas e rodadas de corrida | Usos Extras de Atributos | Executável | Indicadores em `EstudosAttributeRules.cs` | `ParanormalGuideProgressionTests` |
-| Dado de dano de FOR e benefícios permanentes no atributo 5 | Usos Extras de Atributos e Atingindo 5 | Pendente | Progressão por fonte e efeitos | — |
+| Defesa por Vigor 5 alcançado com aumentos | Atingindo 5 em um Atributo, PDF p. 7 | Executável | `EstudosMastery` verifica a origem do aumento e projeta o bônus na Defesa efetiva | `ParanormalCoverageTests` |
+| Perícia aprovada por Intelecto 5 alcançado com aumentos | Atingindo 5 em um Atributo, PDF p. 7 | Executável | `EstudosMastery`; mestre confirma a escolha, exclui Luta e Pontaria e suspende bônus abaixo de 5 | `ParanormalCoverageTests`, `paranormal-progression-smoke.mjs` |
+| Empurrão de Força, movimento de Agilidade e aliados de Presença ao atingir 5 | Atingindo 5 em um Atributo, PDF p. 7 | Parcial | `EstudosMastery` verifica a origem e calcula o alcance ou limite. A mesa controla ações, deslocamento e aliados. | `ParanormalCoverageTests` |
+| Dado de dano de Força por passos | Usos Extras de Atributos, PDF p. 6 | Pendente | Conversão do bônus em dado nas fórmulas de arma | — |
 | Relógios de 3, 4, 6, 8 ou 12 segmentos | Relógios narrativos | Executável | `ParanormalClockEndpoints.cs` e escudo do mestre | Smoke, `ParanormalGuideProgressionTests` |
 | Avanço, conclusão e regressão manual | Relógios narrativos | Executável | `ParanormalClockRules.cs` | Smoke, `ParanormalGuideProgressionTests` |
 | Relógio público, parcial e secreto | Relógios narrativos | Executável | Projeção autorizada em `ParanormalClockEndpoints.cs` | Smoke de regras |
@@ -101,7 +111,8 @@ O inventário abaixo registra regras verificadas e lacunas identificadas por se�
 | Turnos de chefe, pontos e reações | G p. 7 | Parcial | Referências no assistente. Contabilidade de ações pendente. | `ParanormalGuideProgressionTests` |
 | Repertório, passivas, ações, reações e fases | G p. 8 | Parcial | Faixas e alertas no assistente. Estado de fases pendente. | `ParanormalGuideProgressionTests` |
 | Probabilidade de acerto e iniciativa narrativa | G p. 8 | Executável | `ParanormalThreatGuide.cs` e calculadora do assistente | `ParanormalGuideProgressionTests`, `paranormal-progression-smoke.mjs` |
-| Custo de controle, integração e identidade | G pp. 8–9 | Pendente | Avaliação do orçamento e fichas específicas | — |
+| Custo de controle de leve a extremo | G pp. 8–9 | Executável | `ParanormalThreatGuide.Control` calcula a reserva e o saldo. Área, duração e ausência de resistência pedem ajuste do mestre. | `ParanormalCoverageTests`, `paranormal-progression-smoke.mjs` |
+| Identidade paranormal e integração com subsistemas | G p. 9 | Pendente | Orientações específicas por ficha e por subsistema | — |
 | PV e VD coletivos, integrantes e multiplicador | G p. 10 | Parcial | Cálculos no assistente. Ficha e instância específicas de horda pendentes. | `ParanormalGuideProgressionTests` |
 | Dados mentais adicionais da horda | G p. 10 | Parcial | Cálculo no assistente. Rolagem operacional de horda pendente. | `ParanormalGuideProgressionTests` |
 | Classificação e mecânica de enfrentamento | G pp. 10–11 | Executável | Faixas no assistente | `ParanormalGuideProgressionTests` |

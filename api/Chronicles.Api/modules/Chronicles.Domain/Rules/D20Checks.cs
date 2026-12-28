@@ -31,6 +31,8 @@ public static partial class D20Checks
         var paranormal = system.TemplateId == "ordem_paranormal";
         var field = system.Fields.SingleOrDefault(f => f.Key == key && f.Type == "number");
         RuleState.Require(field is not null && (field.RollExpression is not null || attack && !paranormal), "O campo precisa de uma rolagem configurada.");
+        RuleState.Require(!paranormal || ParanormalTraining.CanTest(s, key),
+            "Esta perícia exige treinamento. Confirme usos excepcionais com a mesa.");
         var attribute = Attribute(system, key, paranormal);
         var severity = D20Conditions.Severity(s, attribute, key, attack, ranged, paranormal);
         if (!paranormal)

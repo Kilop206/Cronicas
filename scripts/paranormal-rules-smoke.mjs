@@ -43,7 +43,7 @@ const rulesPath = `${path}/paranormal-rules`;
 const settings = (await request(rulesPath, 'GET', gm)).body.settings;
 await request(`${rulesPath}/threat-guide?vd=10`, 'GET', gm, undefined, 404);
 const configured = {...settings, initialLevel:14, initialNex:0, creationNexLimit:65, initialRank:'oficial-de-operacoes',
-  options:['nex-experiencia','guia-ameacas','estudos-todas'], extraParanormalPowers:2, approvalRequired:['arquivos-secretos']};
+  options:['nex-experiencia','guia-ameacas','estudos-todas','combate-narrativo'], extraParanormalPowers:2, approvalRequired:['arquivos-secretos']};
 await request(rulesPath, 'PUT', player, {expectedRevision:0, settings:configured}, 403);
 await request(rulesPath, 'PUT', gm, {expectedRevision:0, settings:configured});
 await request(rulesPath, 'PUT', gm, {expectedRevision:0, settings:configured}, 409);
@@ -107,6 +107,7 @@ const currentCharacter = (await request(characterPath, 'GET', gm)).body;
 const npc = (await request(`${path}/npcs`, 'POST', gm, {name:'Ameaça para teste', portraitUrl:null, appearance:'', personality:'',
   motivation:'', relationships:'', location:'', secrets:'Informação privada', status:'active', visibility:'gm', health:25, maxHealth:25,
   sheet:{challenge:10, presence:{enabled:true,difficulty:15,damage:'2d6',immuneNex:25},
+    skills:[{id:'iniciativa',name:'Iniciativa',attribute:'agilidade',bonus:5}],
     attacks:[{id:'garras',name:'Garras',bonus:5,ammunition:2,damage:'1d6+2'}], effort:3,maxEffort:5}
 }, 201)).body;
 const npcPath = `/api/npcs/${npc.id}`;
@@ -115,6 +116,11 @@ const presence = (await request(`${npcPath}/rules`, 'POST', gm, {expectedVersion
   command:{action:'presence',targetId:character.id,targetVersion:currentCharacter.version}})).body;
 assert.equal(presence.rolls.length, 1);
 assert.equal(presence.npc.version, npc.version);
+const narrativeNpc = (await request(`${npcPath}/rules`, 'POST', gm, {expectedVersion:npc.version,
+  command:{action:'attack-damage',option:'garras',narrative:true}})).body;
+assert.match(narrativeNpc.message, /dano narrativo: 5/);
+assert.deepEqual(narrativeNpc.rolls, []);
+assert.equal(narrativeNpc.npc.version, npc.version);
 assert.deepEqual((await request(characterPath,'GET',gm)).body,currentCharacter);
 const encounter = (await request(`${path}/encounters`, 'POST', gm,{title:'Encontro de teste'},201)).body;
 const participants = `/api/encounters/${encounter.id}/participants`;
@@ -127,6 +133,10 @@ await request(instance(first.id),'GET',player,undefined,403);
 const original = (await request(instance(first.id),'GET',gm)).body;
 const firstRoll = (await request(`${instance(first.id)}/rolls`,'POST',gm,{expectedVersion:original.version,command:{action:'attack',option:'garras'}})).body;
 assert.equal(firstRoll.npc.version, original.version);
+const initiative = (await request(`${instance(first.id)}/rolls`,'POST',gm,{expectedVersion:original.version,command:{action:'initiative-narrative'}})).body;
+assert.match(initiative.message, /Iniciativa narrativa: \d+/);
+assert.deepEqual(initiative.rolls, []);
+assert.equal(initiative.npc.version, original.version);
 const adjusted = (await request(`${instance(first.id)}/rolls`,'POST',gm,{expectedVersion:original.version,command:{action:'health',amount:7}})).body;
 const effort = (await request(`${instance(first.id)}/rolls`,'POST',gm,{expectedVersion:adjusted.npc.version,command:{action:'effort',amount:2}})).body;
 const condition = (await request(`${instance(first.id)}/rolls`,'POST',gm,{expectedVersion:effort.npc.version,command:{action:'condition',option:'caido',source:'manual'}})).body;

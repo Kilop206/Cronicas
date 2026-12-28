@@ -7,3 +7,5 @@ A ameaça rola a própria parte de uma manobra. O outro participante pode rolar 
 A API valida expressões com os parsers do domínio e usa sorteio uniforme por meio da biblioteca padrão do .NET. Fórmulas permitem operadores e referências numéricas explícitas. A rolagem de efeito aceita, por exemplo, `2d6+{presenca}`. A campanha pode registrar rolagens compartilhadas, privadas ou exclusivas para mestres. Rolagens pessoais são privadas.
 
 O histórico da ficha inclui os dados individuais, o modificador e o total. Novos registros de ações de ficha identificam o personagem ou a instância de ameaça. Rolagens antigas e fórmulas avulsas da campanha continuam no histórico geral. Testes opostos continuam sendo cotejados pela mesa, e a API permite rolar sem encontro ativo.
+
+Com **Combate Narrativo** ativo, a ficha pode calcular iniciativa e dano a partir dos mesmos atributos, bônus e fórmulas. Ações de dano narrativo trazem a média baixa dos dados e o valor fixo para crítico ×2 ou ×3. As consultas retornam o valor para a mesa sem gerar dados ou uma entrada de rolagem no histórico.

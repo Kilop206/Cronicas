@@ -3,10 +3,23 @@ import { Subscription, finalize } from 'rxjs';
 import { ApiService, Character, RpgSystem, apiError } from '../../../api';
 
 type Checks = Record<string, {expression: string | null; error: string | null}>;
+type RuleChoice = { value: string; label: string };
 export type ParanormalProgression = {
   level: number; nex: number; independentNex: boolean; exposureEffort?: number;
   extraAttributes?: { additionalMovement: number } | null;
   attributeProgression?: { initial: Record<string, number> | null; availableLevels: number[] } | null;
+  training?: {
+    registered: boolean; initialChoices: number; classSkills: RuleChoice[][]; skills: RuleChoice[];
+    stages: { level: number; budget: number; used: number; eligible: RuleChoice[] }[];
+    ranks: { key: string; label: string; bonus: number }[];
+    origins: { value: string; label: string; material: string; slots: RuleChoice[][]; masterOnly: boolean }[];
+    manualOrigin: boolean;
+  } | null;
+  mastery?: {
+    defenseBonus: number; pushSquares: number | null; extraMoveMetres: number | null; advancedAllies: number | null;
+    intellectSkill: string | null; intellectChoices: RuleChoice[];
+  } | null;
+  narrativeCombat?: boolean;
   languages?: {
     budget: number; spent: number;
     entries: { nome: string; familia: string; pagos: number; estudados: number; nativo: boolean; sucessos: number }[];
