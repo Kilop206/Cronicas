@@ -37,3 +37,5 @@ Execute `node scripts/paranormal-ritual-smoke.mjs` para validar o catálogo por 
 O smoke de regras também cria um ataque pelo catálogo, confirma uma fase no escudo do mestre e valida redução de dano e capacidade adaptativa. Verifica permissões, revisão obsoleta e isolamento entre a biblioteca e instâncias do mesmo NPC. `ParanormalCoverageTests` cobre as faixas de PV do Guia, empunhaduras e críticos com dados determinísticos.
 
 Os testes de cobertura conferem modificações incompatíveis, duplicadas e acima da categoria IV. Os smokes de regras e inventário registram melhorias pelo formulário, conferem os dados do crítico e verificam a preservação do perfil quando um cliente antigo edita o item.
+
+Execute `node scripts/paranormal-scene-smoke.mjs` para verificar a confirmação separada das rolagens de perseguição, a infraestrutura de Engenharia, a tabela de defeitos e a preservação de PV, PE, SAN e revisão durante as rolagens. O script também verifica a rejeição dos comandos de Ordem que alteravam os recursos por diferença. `ORDEM_SMOKE_WEB_URL` habilita a verificação desses fluxos em Chromium.

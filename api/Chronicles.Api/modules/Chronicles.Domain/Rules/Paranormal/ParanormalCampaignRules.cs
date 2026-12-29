@@ -20,7 +20,7 @@ public sealed record ParanormalCampaignRules
     public static readonly string[] OptionalRules =
     [
         "nex-experiencia", "combate-narrativo", "municao", "inspiracao-resoluta", "rituais-desconhecidos",
-        "aprendizado-lento", "aprendizado-em-campo", "estudos-rituais",
+        "aprendizado-lento", "aprendizado-em-campo", "estudos-rituais", ParanormalPursuits.Option,
         "guia-ameacas", "estudos-todas", "estudos-atributos", "estudos-origens", "estudos-idiomas", "estudos-ferimentos",
         "estudos-toxicologia", "estudos-implantes", "estudos-psicologia", "estudos-engenharia",
         "estudos-robotica", "estudos-drones", "estudos-vigilancia", "estudos-invasao",

@@ -57,7 +57,7 @@ export class ParanormalCampaignRulesComponent implements OnInit {
   readonly core = [
     ['nex-experiencia', 'NEX e Experiência'], ['combate-narrativo', 'Combate Narrativo'],
     ['municao', 'Contagem de Munição'], ['inspiracao-resoluta', 'Inspiração Resoluta'],
-    ['rituais-desconhecidos', 'Conjurando Rituais Desconhecidos'], ['guia-ameacas', 'Guia de Criação de Ameaças'],
+    ['rituais-desconhecidos', 'Conjurando Rituais Desconhecidos'], ['guia-ameacas', 'Guia de Criação de Ameaças'], ['perseguicoes', 'Perseguições'],
     ['aprendizado-lento', 'Limites da Compreensão: aprendizado lento'],
     ['aprendizado-em-campo', 'Limites da Compreensão: aprendizado em campo'],
     ['estudos-todas', 'Todos os módulos de Estudos do Outro Lado']

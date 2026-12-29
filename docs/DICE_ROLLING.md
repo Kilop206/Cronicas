@@ -17,3 +17,7 @@ A API valida expressões com os parsers do domínio e usa sorteio uniforme por m
 O histórico da ficha inclui os dados individuais, o modificador e o total. Novos registros de ações de ficha identificam o personagem ou a instância de ameaça. Rolagens antigas e fórmulas avulsas da campanha continuam no histórico geral. Testes opostos continuam sendo cotejados pela mesa, e a API permite rolar sem encontro ativo.
 
 Com **Combate Narrativo** ativo, a ficha pode calcular iniciativa e dano a partir dos mesmos atributos, bônus e fórmulas. Ações de dano narrativo trazem a média baixa dos dados e o valor fixo para crítico ×2 ou ×3. As consultas retornam o valor para a mesa sem gerar dados ou uma entrada de rolagem no histórico.
+
+Em **Perseguições**, a ficha rola a perícia e exibe o total e a DT ou a indicação de teste oposto. Registre o resultado com **Confirmar sucesso** ou **Confirmar falha**. Esforço Extra informa a referência do custo de PV. A mesa atualiza o valor de vida nos recursos da ficha.
+
+Em **Projetos de engenharia**, escolha a complexidade e a instalação, informe os contadores da mesa e role a etapa. A tabela de defeitos de fabricação tem uma rolagem própria após três falhas confirmadas.

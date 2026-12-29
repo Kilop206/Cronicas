@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+
+const base = new URL(process.env.SMOKE_BASE_URL || 'http://127.0.0.1:5735');
+assert.ok(['127.0.0.1', 'localhost'].includes(base.hostname), 'Use um banco local descartável.');
+
+async function request(path, method, cookie, body, status = 200) {
+  const response = await fetch(new URL(path, base), { method,
+    headers: { ...(cookie && { Cookie: cookie }), ...(body && { 'Content-Type': 'application/json' }) },
+    body: body && JSON.stringify(body), signal: AbortSignal.timeout(20000) });
+  const text = await response.text();
+  assert.equal(response.status, status, `${method} ${path} ${text}`);
+  return { body: text ? JSON.parse(text) : null, cookie: response.headers.get('set-cookie')?.split(';')[0] };
+}
+
+const account = async name => (await request('/api/auth/register', 'POST', null, {
+  displayName: name, email: `op-cenas-${crypto.randomUUID()}@example.test`, password: 'scenes-local-12345'
+}, 201)).cookie;
+const gm = await account('Mestre de cenas');
+const player = await account('Jogadora de cenas');
+const campaign = (await request('/api/campaigns', 'POST', gm, { name: 'Cenas de teste', description: '', accentColor: '#a45460' }, 201)).body;
+const path = `/api/campaigns/${campaign.id}`;
+const invite = (await request(`${path}/invites`, 'POST', gm, { role: 'player' }, 201)).body;
+await request(`/api/invites/${invite.token}/accept`, 'POST', player, {});
+const numeric = (key, rollExpression = null) => ({ key, label: key, type: 'number', section: 'Ficha', rollExpression });
+const table = (key, columns) => ({ key, label: key, type: 'table', section: 'Ficha',
+  columns: columns.map(([key, type]) => ({ key, type, label: key })) });
+const system = (await request('/api/systems', 'POST', gm, {
+  name: 'Ordem com cenas', description: '', templateId: 'ordem_paranormal', templateVersion: 8, rulesetVersion: '1.3',
+  fields: [
+    ...['agilidade', 'forca', 'intelecto', 'presenca', 'vigor', 'nex', 'defesa'].map(key => numeric(key)),
+    numeric('per_atletismo', '{forca}d20kh1+{per_atletismo}'), numeric('per_furtividade', '{agilidade}d20kh1+{per_furtividade}'),
+    numeric('per_tecnologia', '{intelecto}d20kh1+{per_tecnologia}'), numeric('per_pilotagem', '{agilidade}d20kh1+{per_pilotagem}'),
+    { key: 'classe_regra', label: 'Classe', type: 'select', section: 'Ficha', options: ['especialista'] },
+    table('estado_regras', [['chave', 'text'], ['valor', 'number']]),
+    table('pericias_detalhes', [['chave', 'text'], ['treino', 'number'], ['outros', 'number']])
+  ]
+}, 201)).body;
+await request(`${path}/system`, 'PATCH', gm, { systemId: system.id }, 204);
+const rulesPath = `${path}/paranormal-rules`;
+const { settings } = (await request(rulesPath, 'GET', gm)).body;
+await request(rulesPath, 'PUT', gm, { expectedRevision: 0, settings: {
+  ...settings, options: ['perseguicoes', 'estudos-engenharia'], allowedMaterials: ['ordem-1.3', 'sobrevivendo-1.3', 'estudos-outro-lado']
+} });
+let sheet = (await request(`${path}/characters`, 'POST', player, {
+  name: 'Operadora de testes', health: 7, maxHealth: 10, sanity: 8, maxSanity: 12, mana: 4, maxMana: 5,
+  fields: { nex: 5, forca: 3, agilidade: 2, intelecto: 2, classe_regra: 'especialista',
+    per_atletismo: 0, per_furtividade: 0, per_tecnologia: 0, per_pilotagem: 0,
+    pericias_detalhes: [{ chave: 'per_tecnologia', treino: 5, outros: 0 }] }
+}, 201)).body;
+const sheetPath = `/api/characters/${sheet.id}`;
+const readView = async () => (await request(`${sheetPath}/rules`, 'GET', player)).body.rules.progression;
+async function command(input, status = 200, version = sheet.version) {
+  const result = (await request(`${sheetPath}/rules`, 'POST', player, {
+    expectedVersion: version, command: { visibility: 'campaign', ...input }
+  }, status)).body;
+  if (status === 200) sheet = result.character;
+  return result;
+}
+
+for (const action of ['damage', 'heal', 'mental-damage', 'sanity-heal']) await command({ action, amount: 3 }, 400);
+const start = { action: 'pursuit-start', pursuit: { role: 'prey', transport: 'foot', length: 'standard', difficulty: 15 } };
+const previousVersion = sheet.version;
+await command(start);
+await command(start, 409, previousVersion);
+const registered = (await request(sheetPath, 'GET', player)).body;
+const shortcut = await command({ action: 'pursuit-roll', option: 'shortcut' });
+assert.equal(shortcut.rolls[0].rolls.length, 1);
+assert.deepEqual((await request(sheetPath, 'GET', player)).body, registered);
+await command({ action: 'pursuit-confirm', option: 'shortcut', amount: 1 });
+assert.equal((await readView()).pursuit.successes, 2);
+await command({ action: 'pursuit-confirm', option: 'hide', amount: 0 });
+assert.equal((await readView()).pursuit.failures, 2);
+const extra = await command({ action: 'pursuit-roll', option: 'effort' });
+assert.equal(extra.rolls[0].rolls.length, 4);
+assert.match(extra.message, /1d4 PV/);
+assert.deepEqual([sheet.health, sheet.mana, sheet.sanity], [7, 4, 8]);
+await command({ action: 'pursuit-close' });
+const tier = (await readView()).engineering.find(item => item.level === 3);
+assert.deepEqual([tier.difficulty, tier.successes, tier.components, tier.componentSpaces], [25, 6, 8, 2]);
+const project = { action: 'engineering-roll', engineering: { level: 3, facility: 2, stage: 'plan', viable: true } };
+await command({ ...project, engineering: { ...project.engineering, viable: false } }, 400);
+const beforeProject = (await request(sheetPath, 'GET', player)).body;
+assert.match((await command(project)).message, /DT 25.*infraestrutura −5/);
+const defect = await command({ action: 'engineering-defect', engineering: {
+  level: 3, facility: 3, stage: 'build', failures: 3, planConfirmed: true
+} });
+assert.equal(defect.rolls[0].expression, '1d8');
+assert.deepEqual((await request(sheetPath, 'GET', player)).body, beforeProject);
+
+if (process.env.ORDEM_SMOKE_WEB_URL) {
+  const origin = new URL(process.env.ORDEM_SMOKE_WEB_URL);
+  assert.ok(['127.0.0.1', 'localhost'].includes(origin.hostname));
+  const { chromium } = await import('../web/node_modules/playwright/index.mjs');
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.ORDEM_CHROMIUM });
+  try {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const equals = player.indexOf('=');
+    await context.addCookies([{ url: origin.href, name: player.slice(0, equals), value: player.slice(equals + 1) }]);
+    const page = await context.newPage();
+    await page.goto(new URL(`/characters/${sheet.id}`, origin).href);
+    const renderer = page.locator('app-paranormal-sheet:visible');
+    await renderer.getByRole('button', { name: 'Combate', exact: true }).click();
+    const panel = renderer.locator('app-paranormal-scene-tools');
+    await panel.getByRole('button', { name: 'Registrar perseguição', exact: true }).click();
+    await panel.getByRole('button', { name: 'Rolar perseguição', exact: true }).click();
+    await panel.getByText(/0\/3 sucessos/).waitFor();
+    await panel.getByRole('button', { name: 'Confirmar sucesso', exact: true }).click();
+    await panel.getByText(/1\/3 sucessos/).waitFor();
+    await panel.getByText('Projetos de engenharia', { exact: true }).click();
+    await panel.getByRole('button', { name: 'Rolar etapa do projeto', exact: true }).click();
+    await panel.getByText(/Planejamento: per_tecnologia/).waitFor();
+    const afterBrowser = (await request(sheetPath, 'GET', player)).body;
+    assert.deepEqual([afterBrowser.health, afterBrowser.mana, afterBrowser.sanity], [7, 4, 8]);
+  } finally { await browser.close(); }
+}
+
+console.log('Perseguições e Engenharia: resultados, permissões, conflitos e preservação dos recursos verificados.');

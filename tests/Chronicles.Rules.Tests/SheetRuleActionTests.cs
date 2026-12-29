@@ -43,6 +43,8 @@ public static class SheetRuleActionTests
         Check(new RuleState(wounded).Get("morrendo") == 0, "explicit stabilization is recorded");
         var sleep = Apply(op, agent, "sleep", option: "comfortable");
         Check(sleep.Character == agent && sleep.Message.Contains("14"), "calculating recovery does not heal the sheet");
+        foreach (var obsoleteAction in new[] { "damage", "heal", "mental-damage", "sanity-heal" })
+            Reject(() => Apply(op, agent, obsoleteAction, 3), "Ordem resources only accept an explicitly entered value");
 
         var hero = Make(("pontos_temporarios", 7), ("mod_constituicao", 2));
         var hit = Apply(dnd, hero, "damage", 10, "normal").Character;

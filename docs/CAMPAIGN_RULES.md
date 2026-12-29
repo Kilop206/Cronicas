@@ -18,4 +18,6 @@ Os catálogos de armas e munições usam os materiais permitidos. Para cadastrar
 
 As modificações guiadas de armas e munições exigem o Livro de Regras nos materiais. Para o cadastro de um ataque, inclua o identificador da modificação, como `explosiva` ou `mira-laser`, na lista de aprovações se a escolha precisar da confirmação do mestre.
 
+Ative **Perseguições** para mostrar o registro em **Combate**. A mesa indica papel, transporte, meta e DT ou oposição. Ative **Engenharia** de Estudos para consultar projetos por complexidade na mesma área e rolar etapas com a infraestrutura e os contadores informados. **Todos os módulos de Estudos** inclui Engenharia.
+
 Para representar Alpha & Ômega, selecione **NEX e Experiência**, nível inicial 14, limite de criação em 65%, Oficial de operações, dois poderes paranormais adicionais e todos os módulos de Estudos. Em conteúdo sujeito a aprovação, use o identificador `arquivos-secretos`. Ative o Guia para disponibilizar o assistente de ameaças. A configuração armazena essas escolhas. A concessão dos poderes e a aprovação de Arquivos Secretos ainda precisam de ações e validações próprias.

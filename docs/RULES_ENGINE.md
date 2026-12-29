@@ -18,7 +18,9 @@ As regras de Ordem passam pelo registro de plugins existente e pelo domínio em 
 
 `ParanormalWeaponCatalogue` fornece referências ao inventário e preenche a tabela de ataques conforme o material e o modo escolhido. `ParanormalThreatDevelopment` projeta a faixa de PV do Guia, registra fases confirmadas e aplica as adaptações escolhidas aos cálculos da instância. O estado privado segue a revisão do participante no encontro.
 
-O fluxo de rolagem de Ordem persiste apenas os dados e a identificação da origem. Comandos distintos registram os ajustes manuais de PV, PE, SAN, munição e condições. Uma instância de ameaça tem a própria revisão. Os modelos anteriores e outros plugins continuam com seus contratos de armazenamento.
+O fluxo de rolagem de Ordem persiste apenas os dados e a identificação da origem. Ao registrar PV ou SAN, a API recebe o valor atual preenchido pela mesa. PE, munição e condições têm controles de confirmação próprios. Uma instância de ameaça tem a própria revisão. Os modelos anteriores e outros plugins continuam com seus contratos de armazenamento.
+
+`ParanormalPursuits` registra a configuração e os resultados confirmados de uma perseguição por ficha, com as mesmas revisões do estado de regras. `EstudosEngineering` calcula referências e rola etapas a partir das informações declaradas pela mesa. Os dois motores separam os dados do registro de consequências.
 
 A [matriz](RULES_TRACEABILITY.md) define a cobertura atual. Consulte também [criação](CHARACTER_CREATION.md), [progressão](CHARACTER_PROGRESSION.md), [ameaças](THREAT_CREATION.md), [rolagens](DICE_ROLLING.md) e [regras por campanha](CAMPAIGN_RULES.md).
 

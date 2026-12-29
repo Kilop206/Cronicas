@@ -13,8 +13,6 @@ public static class ParanormalRules
             new("ritual-roll", "Rolar efeito de ritual", Hidden: true),
             new("ritual-concentration", "Rolar Vontade para concentração", "DT informada pela mesa"),
             new("ritual-cost", "Rolar Ocultismo para custo paranormal", "Custo total em PE"),
-            new("damage", "Registrar perda de PV", Hidden: true), new("heal", "Registrar recuperação de PV", Hidden: true),
-            new("mental-damage", "Registrar perda de SAN", Hidden: true), new("sanity-heal", "Registrar recuperação de SAN", Hidden: true),
             new("health-set", "Ajustar PV", "PV atuais"),
             new("effort-set", "Ajustar PE", "PE atuais"),
             new("sanity-set", "Ajustar SAN", "SAN atual"),
@@ -32,6 +30,20 @@ public static class ParanormalRules
         }
         if (system is not null && ParanormalWeaponCatalogue.CanAdd(system))
             actions = [.. actions, new("weapon-catalogue-add", "Registrar ataque do catálogo", Hidden: true)];
+        if (system is not null && (rules?.Has(ParanormalPursuits.Option) == true || s.State.Keys.Any(ParanormalPursuits.Reserved)))
+        {
+            progression = progression with { Pursuit = ParanormalPursuits.Read(system, s) };
+            actions = [.. actions, new("pursuit-start", "Registrar perseguição", Hidden: true),
+                new("pursuit-roll", "Rolar teste de perseguição", Hidden: true),
+                new("pursuit-confirm", "Confirmar resultado de perseguição", Hidden: true),
+                new("pursuit-close", "Encerrar perseguição", Hidden: true)];
+        }
+        if (system is not null && rules?.Has(EstudosEngineering.Option) == true)
+        {
+            progression = progression with { Engineering = EstudosEngineering.Tiers };
+            actions = [.. actions, new("engineering-roll", "Rolar etapa de projeto", Hidden: true),
+                new("engineering-defect", "Rolar defeito de fabricação", Hidden: true)];
+        }
         if (system?.Fields.Any(field => field.Key == "nex" && field.Type == "number") == true)
         {
             var rituals = ParanormalRituals.Read(s, progression);
@@ -121,14 +133,6 @@ public static class ParanormalRules
         var progression = ParanormalProgression.Read(s, rules);
         switch (command.Action)
         {
-            case "damage":
-            case "heal":
-                s.Health += command.Action == "heal" ? command.Amount : -command.Amount;
-                return $"Ajuste manual registrado: {s.Health}/{s.MaxHealth} PV.";
-            case "mental-damage":
-            case "sanity-heal":
-                s.Sanity += command.Action == "sanity-heal" ? command.Amount : -command.Amount;
-                return $"Ajuste manual registrado: {s.Sanity}/{s.MaxSanity} SAN.";
             case "health-set":
                 RuleState.Require(command.Amount <= s.MaxHealth, "O valor excede os PV máximos.");
                 s.Health = command.Amount;
@@ -232,6 +236,8 @@ public static class ParanormalRules
             default:
                 if (EstudosLanguages.Handles(command.Action)) return EstudosLanguages.Apply(s, command);
                 if (ParanormalRituals.Handles(command.Action)) return ParanormalRituals.Apply(s, command, progression);
+                if (system is not null && ParanormalPursuits.Handles(command.Action)) return ParanormalPursuits.Apply(system, s, command);
+                if (system is not null && EstudosEngineering.Handles(command.Action)) return EstudosEngineering.Apply(system, s, command);
                 throw new ArgumentException("Ação desconhecida.");
         }
     }

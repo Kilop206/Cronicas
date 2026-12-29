@@ -27,8 +27,65 @@ public static class ParanormalCoverageTests
         VerifyHorde();
         VerifyWeaponCatalogue();
         VerifyWeaponModifications();
+        VerifyPursuits();
+        VerifyEngineering();
         VerifyThreatDevelopment();
         Console.WriteLine("Ordem: treinamento, atributos de Estudos, Combate Narrativo, inventário, rituais, chefes e hordas validados.");
+    }
+
+    private static void VerifyPursuits()
+    {
+        var campaign = new ParanormalCampaignRules { Options = [ParanormalPursuits.Option] };
+        var schema = System with { Fields = [.. System.Fields, Field("per_furtividade", "number", "{agilidade}d20kh1+{per_furtividade}")] };
+        var original = Input("especialista");
+        original.Fields!["agilidade"] = JsonSerializer.SerializeToElement(3);
+        var start = new RuleCommand("pursuit-start", Pursuit: new("prey", "foot", "long", 20));
+        Reject(() => SheetRuleActions.Apply(schema, original, start, _ => 4));
+        var opened = SheetRuleActions.Apply(schema, original, start, _ => 4, campaign).Character;
+        var view = SheetRuleActions.Describe(schema, opened, campaign).Progression!.Pursuit!;
+        Check(view is { SuccessGoal: 5, FailureLimit: 3, Skill: "per_atletismo", Closed: false } &&
+            view.Moves.All(move => move.Value != "hide"), "Perseguição longa usa Atletismo e exige um sucesso antes de Despistar.");
+        var shortcut = SheetRuleActions.Apply(schema, opened, new("pursuit-roll", Option: "shortcut"), _ => 4, campaign);
+        Check(shortcut.Character == opened && shortcut.Rolls.Single().Expression == "1d20+0", "Cortar caminho retira dois dados sem registrar resultado.");
+        var advanced = SheetRuleActions.Apply(schema, opened, new("pursuit-confirm", 1, "shortcut"), _ => 4, campaign).Character;
+        var hidden = SheetRuleActions.Apply(schema, advanced, new("pursuit-confirm", 0, "hide"), _ => 4, campaign).Character;
+        var confirm = new RuleCommand("pursuit-confirm", 1, "alternate", Expression: "per_acrobacia");
+        var used = SheetRuleActions.Apply(schema, hidden, confirm, _ => 4, campaign).Character;
+        Reject(() => SheetRuleActions.Apply(schema, used, confirm, _ => 4, campaign));
+        var efforts = SheetRuleActions.Apply(schema, used, new("pursuit-confirm", 1, "effort"), _ => 4, campaign).Character;
+        var extra = SheetRuleActions.Apply(schema, efforts, new("pursuit-roll", Option: "effort"), _ => 4, campaign);
+        Check(extra.Character == efforts && extra.Character.Health == original.Health && extra.Rolls.Single().Rolls.Length == 4 &&
+            extra.Message.Contains("2d4"), "Esforço extra rola somente o teste e informa a referência de custo.");
+        var completed = SheetRuleActions.Apply(schema, efforts, new("pursuit-confirm", 0, "regular"), _ => 4, campaign).Character;
+        Check(SheetRuleActions.Describe(schema, completed, campaign).Progression!.Pursuit is
+            { Closed: true, Successes: 4, Failures: 3, ExtraEfforts: 1 }, "Desfecho depende dos resultados registrados pela mesa.");
+        Reject(() => SheetRuleActions.Apply(schema, completed, new("pursuit-roll", Option: "regular"), _ => 4, campaign));
+        Check(SheetRuleActions.ValidateStateAccess(schema, original.Fields, used.Fields!, true) is not null, "Edição direta não altera o registro de perseguição.");
+        var vehicle = SheetRuleActions.Apply(schema, original, start with { Pursuit = new("hunter", "vehicle", "short", 0) }, _ => 4, campaign).Character;
+        Check(SheetRuleActions.Describe(schema, vehicle, campaign).Progression!.Pursuit is { Skill: "per_pilotagem", SuccessGoal: 2, FailureLimit: 2 },
+            "Veículo usa Pilotagem e a duração curta usa dois resultados de cada tipo.");
+    }
+
+    private static void VerifyEngineering()
+    {
+        var rules = new ParanormalCampaignRules { Options = ["estudos-todas"] };
+        var trained = Input("especialista");
+        trained.Fields!["pericias_detalhes"] = JsonSerializer.SerializeToElement(new[] { new { chave = "per_tecnologia", treino = 5 } });
+        Check(EstudosEngineering.Tiers.Select(tier => (tier.Difficulty, tier.Successes, tier.Components, tier.ComponentSpaces))
+            .SequenceEqual([(15, 2, 2, 1), (20, 4, 4, 1), (25, 6, 8, 2), (30, 10, 12, 3), (35, 15, 20, 4), (40, 20, 30, 6)]),
+            "A tabela de Engenharia preserva DT, sucessos, componentes e espaços.");
+        var plan = new RuleCommand("engineering-roll", Engineering: new(4, 3, "plan", Viable: true));
+        var project = SheetRuleActions.Apply(System, trained, plan, _ => 12, rules);
+        Check(project.Character == trained && project.Rolls.Single().Total == 12 && project.Message.Contains("DT 30"),
+            "Infraestrutura um nível abaixo impõe −5 e o teste conserva todos os dados da ficha.");
+        Reject(() => SheetRuleActions.Apply(System, trained, plan, _ => 12));
+        Reject(() => SheetRuleActions.Apply(System, Input("especialista"), plan, _ => 12, rules));
+        Reject(() => SheetRuleActions.Apply(System, trained, plan with { Engineering = new(4, 2, "plan", Viable: true) }, _ => 12, rules));
+        Reject(() => SheetRuleActions.Apply(System, trained, plan with { Engineering = new(4, 4, "validate", Successes: 9, PlanConfirmed: true) }, _ => 12, rules));
+        Reject(() => SheetRuleActions.Apply(System, trained, plan with { Engineering = new(4, 4, "build", Failures: 3, PlanConfirmed: true) }, _ => 12, rules));
+        var defect = SheetRuleActions.Apply(System, trained, new("engineering-defect", Engineering: new(4, 4, "build", Failures: 3, PlanConfirmed: true)), _ => 6, rules);
+        Check(defect.Character == trained && defect.Rolls.Single().Expression == "1d8" && defect.Message.Contains("Superaquecimento"),
+            "Defeito de fabricação é uma rolagem separada.");
     }
 
     private static void VerifyWeaponModifications()
