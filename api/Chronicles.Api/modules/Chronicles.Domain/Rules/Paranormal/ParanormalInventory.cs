@@ -1,7 +1,7 @@
 namespace Chronicles.Domain;
 
 public sealed record ParanormalItemProfile(decimal Spaces, int? Tier, bool Carried = true, bool Requisitioned = false,
-    string? Reference = null)
+    string? Reference = null, string[]? Modifications = null)
 {
     public string? Validate()
     {
@@ -11,6 +11,17 @@ public sealed record ParanormalItemProfile(decimal Spaces, int? Tier, bool Carri
             return "Informe uma categoria efetiva de 0 a IV para itens requisitados.";
         if (Reference is not null && !ParanormalEquipmentCatalogue.Exists(Reference))
             return "A referência do equipamento é inválida.";
+        if (Modifications is { Length: > 0 })
+        {
+            var entry = ParanormalEquipmentCatalogue.Find(Reference);
+            try
+            {
+                var selection = ParanormalWeaponModifications.Select(entry, Modifications);
+                if (Tier != entry!.Tier + selection.Length || Spaces != entry.Spaces - selection.Sum(item => item.SpacesReduction))
+                    return "Categoria e espaços do equipamento devem refletir as modificações escolhidas.";
+            }
+            catch (ArgumentException error) { return error.Message; }
+        }
         return null;
     }
 }

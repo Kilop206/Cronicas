@@ -1,7 +1,10 @@
 namespace Chronicles.Domain;
 
 public sealed record ParanormalEquipmentEntry(string Id, string Label, string Material, int Page, int Tier,
-    decimal Spaces, bool Carried = true, ParanormalWeaponProfile? Weapon = null, string? AmmoUse = null);
+    decimal Spaces, bool Carried = true, ParanormalWeaponProfile? Weapon = null, string? AmmoUse = null)
+{
+    public WeaponModification[] ModificationOptions => ParanormalWeaponModifications.Options(this);
+}
 
 public static class ParanormalEquipmentCatalogue
 {
@@ -63,6 +66,7 @@ public static class ParanormalEquipmentCatalogue
         .Where(entry => rules?.AllowedMaterials is not { Length: > 0 } materials || materials.Contains(entry.Material)).ToArray();
 
     public static bool Exists(string id) => Entries.Any(entry => entry.Id == id);
+    internal static ParanormalEquipmentEntry? Find(string? id) => Entries.FirstOrDefault(entry => entry.Id == id);
 
     private static ParanormalEquipmentEntry Basic(string id, string label, int tier, decimal spaces = 1, int page = 63) =>
         new(id, label, ParanormalOriginCatalogue.Core, page, tier, spaces);

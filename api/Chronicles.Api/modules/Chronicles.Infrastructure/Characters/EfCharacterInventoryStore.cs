@@ -48,7 +48,13 @@ public sealed class EfCharacterInventoryStore(AppDbContext db) : ICharacterInven
             if (values is null) db.CharacterInventoryItems.Remove(item);
             else
             {
-                var updated = values with { Paranormal = values.Paranormal ?? ReadProfile(item.ParanormalJson) };
+                var prior = ReadProfile(item.ParanormalJson);
+                var profile = values.Paranormal ?? prior;
+                if (profile is { Modifications: null } && prior?.Modifications is { Length: > 0 } oldModifications &&
+                    profile.Reference == prior.Reference)
+                    profile = profile with { Modifications = oldModifications };
+                var updated = values with { Paranormal = profile };
+                if (profile?.Validate() is { } invalidProfile) return LoadError(invalidProfile);
                 if (await ValidateLoad(access.CharacterId, actor, updated, before, ct) is { } invalid) return invalid;
                 Apply(item, updated); item.Version++; item.UpdatedAt = DateTime.UtcNow;
             }
@@ -66,6 +72,9 @@ public sealed class EfCharacterInventoryStore(AppDbContext db) : ICharacterInven
         if (profile.Reference is { } reference && reference != before?.Paranormal?.Reference &&
             !ParanormalEquipmentCatalogue.Available(sheet.CampaignRules).Any(entry => entry.Id == reference))
             return LoadError("A referência pertence a um material indisponível nesta campanha.");
+        if (profile.Modifications is { Length: > 0 } modifications && !ParanormalWeaponModifications.MaterialAllowed(sheet.CampaignRules) &&
+            (profile.Reference != before?.Paranormal?.Reference || !modifications.SequenceEqual(before?.Paranormal?.Modifications ?? [])))
+            return LoadError("As modificações exigem o Livro de Regras na campanha.");
         var previousSpaces = before?.Paranormal is { Carried: true } previous ? before.Quantity * previous.Spaces : 0;
         var nextSpaces = profile.Carried ? values.Quantity * profile.Spaces : 0;
         if (nextSpaces <= previousSpaces) return null;

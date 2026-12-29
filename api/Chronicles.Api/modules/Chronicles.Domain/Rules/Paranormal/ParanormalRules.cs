@@ -158,7 +158,7 @@ public static class ParanormalRules
                 RuleState.Require(rules?.Has(ParanormalNarrativeCombat.Option) == true && system is not null, "Habilite Combate Narrativo na campanha.");
                 return $"Iniciativa narrativa: {ParanormalNarrativeCombat.Initiative(D20Checks.Expression(system!, s, "per_iniciativa"))}.";
             case "weapon-catalogue-add":
-                return ParanormalWeaponCatalogue.Add(system!, s, command.Option, command.Expression);
+                return ParanormalWeaponCatalogue.Add(system!, s, command.Option, command.Expression, command.WeaponModifications);
             case "ritual-concentration":
                 var will = s.Roll(D20Checks.ParanormalExpression(s, "presenca", s.ParanormalSkill("per_vontade"), key: "per_vontade"));
                 return command.Amount > 0 ? $"Concentração: Vontade {will}, DT {command.Amount}." : $"Concentração: Vontade {will}.";

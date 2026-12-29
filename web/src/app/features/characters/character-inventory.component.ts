@@ -88,9 +88,9 @@ const blankProfile = (): ParanormalItemProfile => ({ spaces: 1, tier: null, carr
           <label>{{ paranormal ? 'Tipo de item' : 'Categoria' }}<select name="category" [(ngModel)]="draft.category"><option value="item">Item</option><option value="equipment">Equipamento</option><option value="weapon">Arma</option><option value="consumable">Consumível</option><option value="other">Outro</option></select></label>
           <label>Quantidade<input name="quantity" [(ngModel)]="draft.quantity" type="number" required min="1" max="9999"></label>
           @if (paranormal) {
-            <label>Espaços por unidade<input name="spaces" [(ngModel)]="profileDraft.spaces" type="number" required min="0" max="9999.99" step="0.01"></label>
+            <label>Espaços por unidade<input name="spaces" [(ngModel)]="profileDraft.spaces" type="number" required min="0" max="9999.99" step="0.01" [readonly]="!!profileDraft.modifications?.length"></label>
             <label>Categoria efetiva
-              <select name="tier" [(ngModel)]="profileDraft.tier" [required]="profileDraft.requisitioned">
+              <select name="tier" [(ngModel)]="profileDraft.tier" [required]="profileDraft.requisitioned" [disabled]="!!profileDraft.modifications?.length">
                 <option [ngValue]="null">Sem categoria</option>
                 @for (label of tierLabels; track label; let index = $index) { <option [ngValue]="index">{{ label }}</option> }
               </select>
@@ -100,6 +100,17 @@ const blankProfile = (): ParanormalItemProfile => ({ spaces: 1, tier: null, carr
           }
         </div>
         @if (paranormal) {
+          @if (modificationEntry(); as entry) {
+            <fieldset class="inventory-upgrades">
+              <legend>Modificações do item</legend>
+              @for (item of entry.modificationOptions; track item.id) {
+                <label class="inventory-check"><input type="checkbox"
+                  [checked]="profileDraft.modifications?.includes(item.id) ?? false"
+                  [disabled]="!profileDraft.modifications?.includes(item.id) && entry.tier + (profileDraft.modifications?.length ?? 0) >= 4"
+                  (change)="toggleModification(item.id, $event)"> {{ item.label }}</label>
+              }
+            </fieldset>
+          }
           <label class="inventory-check"><input type="checkbox" name="carried" [(ngModel)]="profileDraft.carried"> Carregado</label>
           <label class="inventory-check"><input type="checkbox" name="requisitioned" [(ngModel)]="profileDraft.requisitioned"> Requisitado pela Ordem</label>
         }
@@ -126,6 +137,7 @@ const blankProfile = (): ParanormalItemProfile => ({ spaces: 1, tier: null, carr
     .inventory-form label { margin-bottom: 12px; }
     .inventory-form .inventory-check { display: flex; gap: 8px; align-items: center; }
     .inventory-check input { width: auto; }
+    .inventory-upgrades { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 12px; }
     .inventory-quotas ul { margin-block: 8px; }
     @media (max-width: 720px) { .inventory-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } .inventory-name { grid-column: 1 / -1; } }
     @media (max-width: 430px) { .inventory-row { display: block; } .inventory-actions { margin-top: 10px; } }
@@ -153,10 +165,24 @@ export class CharacterInventoryComponent implements OnInit {
   cancel() { this.editingId.set(null); this.draft = blank(); this.profileDraft = blankProfile(); }
   selectReference(id: string) {
     const entry = this.paranormal?.catalogue.find(item => item.id === id);
-    if (!entry) { this.profileDraft.reference = null; return; }
+    if (!entry) { this.profileDraft.reference = null; this.profileDraft.modifications = null; return; }
     this.draft.name = entry.label;
     this.draft.category = entry.weapon ? 'weapon' : entry.ammoUse ? 'consumable' : 'equipment';
     this.profileDraft = { spaces: entry.spaces, tier: entry.tier, carried: entry.carried, requisitioned: false, reference: entry.id };
+  }
+  modificationEntry() {
+    const catalogue = this.paranormal?.catalogue;
+    return catalogue?.some(item => item.material === 'ordem-1.3')
+      ? catalogue.find(item => item.id === this.profileDraft.reference && item.modificationOptions?.length) : undefined;
+  }
+  toggleModification(id: string, event: Event) {
+    const entry = this.modificationEntry();
+    if (!entry) return;
+    const current = this.profileDraft.modifications ?? [];
+    const mods = (event.target as HTMLInputElement).checked ? [...current, id] : current.filter(item => item !== id);
+    const reduction = entry.modificationOptions?.filter(item => mods.includes(item.id))
+      .reduce((total, item) => total + item.spacesReduction, 0) ?? 0;
+    this.profileDraft = { ...this.profileDraft, modifications: mods, tier: entry.tier + mods.length, spaces: entry.spaces - reduction };
   }
   private input(item: InventoryItem): InventoryInput {
     return { name: item.name, category: item.category, quantity: item.quantity, weight: item.weight,

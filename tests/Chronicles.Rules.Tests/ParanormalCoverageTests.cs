@@ -26,8 +26,39 @@ public static class ParanormalCoverageTests
         VerifyRituals();
         VerifyHorde();
         VerifyWeaponCatalogue();
+        VerifyWeaponModifications();
         VerifyThreatDevelopment();
         Console.WriteLine("Ordem: treinamento, atributos de Estudos, Combate Narrativo, inventário, rituais, chefes e hordas validados.");
+    }
+
+    private static void VerifyWeaponModifications()
+    {
+        var columns = new SystemColumn[] { new("nome", "Nome", "text"), new("base", "Base", "text"), new("dano", "Dano", "text"),
+            new("dano_extra", "Extra", "text"), new("margem", "Margem", "number"), new("multiplicador", "Crítico", "number") };
+        var schema = System with { Fields = System.Fields.Select(field => field.Key == WeaponActions.FieldKey ? field with { Columns = columns } : field).ToArray() };
+        var initial = Input("combatente");
+        var configure = new RuleCommand("weapon-catalogue-add", Option: "revolver", WeaponModifications: new(["calibre-grosso", "mira-laser"],
+            ["dum-dum", "explosiva"]));
+        var loaded = SheetRuleActions.Apply(schema, initial, configure, _ => 2);
+        var row = loaded.Character.Fields![WeaponActions.FieldKey][0];
+        Check(row.GetProperty("dano").GetString() == "3d6" && row.GetProperty("dano_extra").GetString() == "2d6" &&
+            row.GetProperty("margem").GetInt32() == 17 && row.GetProperty("multiplicador").GetInt32() == 4,
+            "Calibre grosso amplia os dados-base, a mira reduz a margem e balas modificadas separam dados extras do crítico.");
+        var critical = SheetRuleActions.Apply(schema, loaded.Character, new("attack-critical", Option: "0"), _ => 2);
+        Check(critical.Character == loaded.Character && critical.Rolls[0].Rolls.Length == 14 && critical.Rolls[0].Total == 28,
+            "Os dados adicionais de munição são rolados uma única vez no crítico.");
+        Reject(() => SheetRuleActions.Apply(schema, initial, configure with { WeaponModifications = new(["cruel"]) }, _ => 2));
+        Reject(() => SheetRuleActions.Apply(schema, initial, configure with { WeaponModifications = new(["mira-laser", "mira-laser"]) }, _ => 2));
+        Reject(() => SheetRuleActions.Apply(schema, initial, configure with { Option = "fuzil-de-precisao" }, _ => 2));
+        Reject(() => SheetRuleActions.Apply(schema, initial, configure with { Option = "balestra" }, _ => 2));
+        Check(ParanormalWeaponCatalogue.RequiresMaster(new() { ApprovalRequired = ["explosiva"] }, "revolver", configure.WeaponModifications),
+            "Modificações podem depender de aprovação.");
+        var discreet = new ParanormalItemProfile(1, 3, Reference: "katana", Modifications: ["perigosa", "discreta"]);
+        Check(discreet.Validate() is null && (discreet with { Spaces = 2 }).Validate() is not null &&
+            (discreet with { Tier = 1 }).Validate() is not null, "Inventário valida a categoria e o espaço da arma modificada.");
+        Check(new ParanormalItemProfile(1, 2, Reference: "balas-longas", Modifications: ["explosiva"]).Validate() is null &&
+            new ParanormalItemProfile(1, 2, Reference: "flechas", Modifications: ["explosiva"]).Validate() is not null,
+            "As modificações de munição são compatíveis apenas com balas curtas ou longas.");
     }
 
     private static void VerifyWeaponCatalogue()

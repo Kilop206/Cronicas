@@ -52,6 +52,28 @@ type SheetRow = Record<string, SheetCellValue>;
               · {{ proficiency[weapon.proficiency] }} · {{ grips[weapon.grip] }}<span *ngIf="weapon.range"> · alcance {{ weapon.range }}</span></p>
             <p *ngIf="weapon.ammunition">Munição de referência: {{ ammunitionLabel(weapon.ammunition) }}</p>
             @if (canAddWeapon()) {
+              @if (bookAvailable() && entry.modificationOptions?.length) {
+                <fieldset class="weapon-upgrades"><legend>Modificações na arma</legend>
+                  @for (item of entry.modificationOptions; track item.id) {
+                    <label><input type="checkbox" [checked]="weaponMods().includes(item.id)"
+                      [disabled]="!weaponMods().includes(item.id) && entry.tier + weaponMods().length >= 4"
+                      (change)="toggleModification(weaponMods, item.id, $event)"> {{ item.label }}</label>
+                  }
+                  <small>Categoria {{ tiers[entry.tier + weaponMods().length] }}</small>
+                </fieldset>
+              }
+              @if (bookAvailable() && weapon.ammunition && ammunition(weapon.ammunition); as ammo) {
+                @if (ammo.modificationOptions?.length) {
+                  <fieldset class="weapon-upgrades"><legend>Modificações na munição</legend>
+                    @for (item of ammo.modificationOptions; track item.id) {
+                      <label><input type="checkbox" [checked]="ammoMods().includes(item.id)"
+                        [disabled]="!ammoMods().includes(item.id) && ammo.tier + ammoMods().length >= 4"
+                        (change)="toggleModification(ammoMods, item.id, $event)"> {{ item.label }}</label>
+                    }
+                    <small>Categoria {{ tiers[ammo.tier + ammoMods().length] }}</small>
+                  </fieldset>
+                }
+              }
               <div class="weapon-config">
                 @if (weapon.twoHandedDamage || weapon.style === 'melee' && weapon.range) {
                   <label>Modo da arma <select [(ngModel)]="weaponMode" [ngModelOptions]="{standalone:true}">
@@ -74,6 +96,7 @@ type SheetRow = Record<string, SheetCellValue>;
 `, styles: [`
   :host{display:block;min-width:0}.weapon-list{min-width:0;color:inherit;font:11px Arial,sans-serif}.weapon-config{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:7px}.weapon-config label{display:grid;gap:3px;font-size:9px;color:inherit}.weapon-config input,.weapon-config select{width:110px;min-height:27px;padding:3px 5px;border:1px solid currentColor;border-radius:2px;background:var(--surface-raised,#fff);color:var(--text,inherit)}.weapon-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(55px,.65fr) 46px;align-items:center;gap:7px;padding:8px 5px;border-block-end:1px solid currentColor}.weapon-row>div{min-width:0}.weapon-row strong,.weapon-row b{display:block;overflow-wrap:anywhere}.weapon-row small{display:block;font-size:9px;opacity:.8;margin-top:3px;overflow-wrap:anywhere}.weapon-row button{padding:5px 3px;min-height:28px;border:1px solid currentColor;border-radius:3px;background:transparent;color:inherit;font:700 10px Arial,sans-serif;cursor:pointer}.weapon-row button:disabled{opacity:.45;cursor:default}.weapon-row button:focus-visible{outline:2px solid currentColor;outline-offset:3px}.weapon-manager,details{margin-top:8px}summary{font-weight:700;cursor:pointer}p{font-size:11px;line-height:1.5;overflow-wrap:anywhere}code{white-space:normal;overflow-wrap:anywhere}@media(max-width:500px){.weapon-config{display:grid;grid-template-columns:1fr 1fr}.weapon-config input,.weapon-config select{width:100%;min-width:0}.weapon-row{grid-template-columns:minmax(0,1fr) minmax(60px,.7fr) 43px}}@media print{.weapon-config,.weapon-row button,.weapon-manager{display:none}}
 .weapon-rolls{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}.weapon-rolls button{padding-inline:8px}.weapon-config input[type=checkbox]{width:15px;min-height:15px;height:15px;margin:0;padding:0}.weapon-config label.hostile-confirm{display:flex;align-items:center;gap:5px}
+.weapon-upgrades{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;min-width:0;margin:8px 0;padding:6px 8px}.weapon-upgrades label{display:flex;align-items:center;gap:4px}.weapon-upgrades input{width:auto}
 `] })
 export class SheetWeaponListComponent {
   @Input({ required: true }) character!: Character;
@@ -93,6 +116,9 @@ export class SheetWeaponListComponent {
   readonly weapons = computed(() => this.catalogue().filter(item => !!item.weapon).sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')));
   readonly search = signal('');
   readonly selectedWeapon = signal('');
+  readonly weaponMods = signal<string[]>([]);
+  readonly ammoMods = signal<string[]>([]);
+  readonly bookAvailable = computed(() => this.catalogue().some(item => item.material === 'ordem-1.3'));
   readonly weaponEntry = computed(() => this.weapons().find(item => item.id === this.selectedWeapon()));
   readonly filteredWeapons = computed(() => {
     const term = this.normalize(this.search().trim());
@@ -117,10 +143,20 @@ export class SheetWeaponListComponent {
   paranormal() { return this.system.templateId === 'ordem_paranormal'; }
   narrativeActive() { return this.paranormal() && this.narrativeAvailable && this.narrative; }
   private normalize(text: string) { return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase(); }
-  selectWeapon(id: string) { this.selectedWeapon.set(id); this.weaponMode = 'standard'; }
+  selectWeapon(id: string) {
+    this.selectedWeapon.set(id);
+    this.weaponMode = 'standard';
+    this.weaponMods.set([]);
+    this.ammoMods.set([]);
+  }
+  toggleModification(selection: typeof this.weaponMods, id: string, event: Event) {
+    const checked = (event.target as HTMLInputElement).checked;
+    selection.update(items => checked ? [...items, id] : items.filter(item => item !== id));
+  }
   damageType(type: string) { return ({ balistico: 'balístico', perfuracao: 'perfuração' } as Record<string, string>)[type] ?? type; }
+  ammunition(id: string) { return this.catalogue().find(entry => entry.id === id); }
   ammunitionLabel(id: string) {
-    const item = this.catalogue().find(entry => entry.id === id);
+    const item = this.ammunition(id);
     return item ? `${item.label} (${item.ammoUse})` : id.replaceAll('-', ' ');
   }
   canAddWeapon() {
@@ -132,7 +168,8 @@ export class SheetWeaponListComponent {
     if (!this.ready || this.busy() || !this.canAddWeapon()) return;
     this.busy.set(true); this.working.emit(true); this.error.set(''); this.message.set(''); this.rolls.set([]);
     this.api.applyCharacterRule(this.character.id, this.character.version, {
-      action: 'weapon-catalogue-add', amount: 0, option: id, expression: this.weaponMode, visibility: 'private'
+      action: 'weapon-catalogue-add', amount: 0, option: id, expression: this.weaponMode, visibility: 'private',
+      weaponModifications: this.bookAvailable() ? { weapon: this.weaponMods(), ammunition: this.ammoMods() } : undefined
     }).pipe(finalize(() => { this.busy.set(false); this.working.emit(false); })).subscribe({
       next: result => { this.message.set(result.message); this.applied.emit(result.character); },
       error: error => this.error.set(apiError(error))

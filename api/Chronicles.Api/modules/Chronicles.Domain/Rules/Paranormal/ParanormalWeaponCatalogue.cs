@@ -64,8 +64,14 @@ public static class ParanormalWeaponCatalogue
     ];
 
     public static IEnumerable<ParanormalEquipmentEntry> Equipment => Entries;
-    public static bool RequiresMaster(ParanormalCampaignRules? rules, string? reference) =>
-        Entries.Any(item => item.Id == reference && rules?.ApprovalRequired.Any(key => key == item.Id || key == item.Material) == true);
+    public static bool RequiresMaster(ParanormalCampaignRules? rules, string? reference, WeaponModifications? modifications)
+    {
+        if (rules?.ApprovalRequired is not { Length: > 0 } approvals) return false;
+        var entry = Entries.FirstOrDefault(item => item.Id == reference);
+        return entry is not null && (approvals.Contains(entry.Id) || approvals.Contains(entry.Material) ||
+            (modifications is not null && (modifications.Weapon ?? []).Concat(modifications.Ammunition ?? [])
+                .Any(id => approvals.Contains(id) || approvals.Contains(ParanormalOriginCatalogue.Core))));
+    }
 
     public static bool CanAdd(SystemDefinition system)
     {
@@ -77,7 +83,7 @@ public static class ParanormalWeaponCatalogue
             columns.Any(column => column.Key == "multiplicador" && column.Type == "number");
     }
 
-    public static string Add(SystemDefinition system, RuleState state, string? reference, string? mode)
+    public static string Add(SystemDefinition system, RuleState state, string? reference, string? mode, WeaponModifications? modifications)
     {
         var entry = Entries.FirstOrDefault(item => item.Id == reference);
         RuleState.Require(entry?.Weapon is not null && ParanormalEquipmentCatalogue.Available(state.CampaignRules).Any(item => item.Id == reference),
@@ -95,15 +101,31 @@ public static class ParanormalWeaponCatalogue
         var rows = input.ValueKind == JsonValueKind.Array ? input.EnumerateArray().ToList() : [];
         RuleState.Require(rows.Count < 30, "O modelo comporta até 30 ataques.");
         var name = entry.Label + (thrown ? " (arremesso)" : twoHands ? " (duas mãos)" : "");
-        var damage = twoHands ? weapon.TwoHandedDamage! : weapon.Damage;
+        var weaponMods = ParanormalWeaponModifications.Select(entry, modifications?.Weapon);
+        var ammunition = ParanormalEquipmentCatalogue.Find(weapon.Ammunition);
+        var ammoMods = ParanormalWeaponModifications.Select(ammunition, modifications?.Ammunition);
+        if (weaponMods.Length + ammoMods.Length > 0)
+            RuleState.Require(ParanormalWeaponModifications.MaterialAllowed(state.CampaignRules),
+                "As modificações exigem o Livro de Regras na campanha.");
+        var damage = ParanormalWeaponModifications.WeaponDamage(twoHands ? weapon.TwoHandedDamage! : weapon.Damage, weaponMods);
         if (melee || thrown || weapon.Style == "thrown" || weapon.AddsStrength) damage += "+{forca}";
+        var upgrades = weaponMods.Concat(ammoMods).Select(item => item.Label).ToArray();
+        if (upgrades.Length > 0) name += $" · {string.Join(", ", upgrades)}";
+        var margin = weapon.Margin - (weaponMods.Any(item => item.Id is "perigosa" or "mira-laser") ? 2 : 0);
+        var multiplier = weapon.Multiplier + (ammoMods.Any(item => item.Id == "dum-dum") ? 1 : 0);
         var values = new Dictionary<string, object> { ["nome"] = name, ["base"] = baseKey, ["dano"] = damage,
-            ["margem"] = weapon.Margin, ["multiplicador"] = weapon.Multiplier };
-        if (system.Fields.Single(field => field.Key == WeaponActions.FieldKey).Columns!.Any(column => column.Key == "municao" && column.Type == "number"))
+            ["margem"] = margin, ["multiplicador"] = multiplier };
+        var columns = system.Fields.Single(field => field.Key == WeaponActions.FieldKey).Columns!;
+        if (ammoMods.Any(item => item.Id == "explosiva"))
+        {
+            RuleState.Require(columns.Any(column => column.Key == "dano_extra" && column.Type == "text"), "A munição explosiva exige a coluna Dano extra na ficha.");
+            values["dano_extra"] = "2d6";
+        }
+        if (columns.Any(column => column.Key == "municao" && column.Type == "number"))
             values["municao"] = -1;
         rows.Add(JsonSerializer.SerializeToElement(values));
         state.Fields[WeaponActions.FieldKey] = JsonSerializer.SerializeToElement(rows);
-        return $"Ataque registrado: {name}.";
+        return $"Ataque registrado: {name}." + (weaponMods.Any(item => item.Id == "calibre-grosso") ? " Use munição de calibre grosso." : "");
     }
 
     private static ParanormalEquipmentEntry Core(string id, string name, int tier, decimal spaces, int page, ParanormalWeaponProfile profile) =>

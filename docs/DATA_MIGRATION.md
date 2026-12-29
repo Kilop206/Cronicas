@@ -22,4 +22,8 @@ O [SQL idempotente de Ordem](architecture/releases/ordem-paranormal-up.sql) part
 
 A migração de inventário parte de `20261227194500_NpcSystemTemplateLinks`. O PostgreSQL só permite reverter a coluna quando ela estiver vazia. [SQL idempotente de inventário](architecture/releases/paranormal-inventory-up.sql)
 
+Em 29/12/2026, a publicação de `00a9e55` aplicou a migração de inventário no Neon de produção. A verificação confirmou a coluna JSONB opcional e a entrada correspondente no histórico de migrações. O deploy da API foi `dep-dcprc5dckfvc73cmb2p0`, e a versão do Worker foi `fa00c8ac-4916-41db-96ef-8b49d5739ef0`.
+
+As modificações de equipamentos usam o perfil JSON de inventário. Uma edição de cliente antigo que omite a lista preserva as modificações registradas na mesma referência. A interface envia uma lista vazia ao remover a última modificação.
+
 Valide as migrações em banco descartável e em uma cópia de homologação antes de aplicar a produção. A reversão de instâncias para o índice antigo exige que o encontro possa ser representado sem duplicatas. A reversão dos novos campos de rolagem exige que os resultados existentes caibam nos limites antigos de tamanho. O PostgreSQL rejeita a reversão se essas condições não forem satisfeitas.

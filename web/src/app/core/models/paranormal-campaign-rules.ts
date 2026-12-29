@@ -65,7 +65,9 @@ export interface ParanormalEquipmentEntry {
   carried: boolean;
   weapon?: ParanormalWeaponProfile | null;
   ammoUse?: string | null;
+  modificationOptions?: WeaponModification[];
 }
+export interface WeaponModification { id: string; label: string; spacesReduction: number; }
 export interface ParanormalInventoryView {
   spaces: number; unclassified: number; capacity: number; maximum: number; overloaded: boolean; overMaximum: boolean;
   rank: { id: string; name: string; prestige: number; credit: string; limits: number[] };

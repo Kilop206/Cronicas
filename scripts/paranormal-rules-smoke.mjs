@@ -38,7 +38,7 @@ const system = (await request('/api/systems', 'POST', gm, {
     numeric('intelecto'), numeric('presenca'), numeric('vigor'), numeric('defesa'),
     { key: 'classe_regra', label: 'Classe', section: 'Teste', type: 'select', options: ['combatente', 'especialista', 'ocultista'] },
     table('estado_regras', [['chave','text'],['valor','number']]),
-    table('ataques_regras', [['nome','text'],['base','text'],['dano','text'],['municao','number'],['margem','number'],['multiplicador','number']])
+    table('ataques_regras', [['nome','text'],['base','text'],['dano','text'],['dano_extra','text'],['municao','number'],['margem','number'],['multiplicador','number']])
   ]
 }, 201)).body;
 await request(`${path}/system`, 'PATCH', gm, {systemId: system.id}, 204);
@@ -118,6 +118,16 @@ assert.deepEqual(filledWeapon.character.fields.ataques_regras[1], {
   nome: 'Espada (duas mãos)', base: 'per_luta', dano: '1d10+{forca}', margem: 19, multiplicador: 2, municao: -1
 });
 await request(`${characterPath}/rules`, 'POST', gm, { expectedVersion: currentCharacter.version, command: addAttack }, 409);
+const modifiedAttack = { action: 'weapon-catalogue-add', option: 'revolver',
+  weaponModifications: { weapon: ['calibre-grosso', 'mira-laser'], ammunition: ['dum-dum', 'explosiva'] } };
+const altered = (await request(`${characterPath}/rules`, 'POST', gm, { expectedVersion: filledWeapon.character.version, command: modifiedAttack })).body;
+const changed = altered.character.fields.ataques_regras[2];
+assert.deepEqual([changed.dano, changed.dano_extra, changed.margem, changed.multiplicador], ['3d6', '2d6', 17, 4]);
+const modifiedRoll = (await request(`${characterPath}/rules`, 'POST', gm, {
+  expectedVersion: altered.character.version, command: { action: 'attack-critical', option: '2', visibility: 'private' }
+})).body;
+assert.equal(modifiedRoll.rolls[0].rolls.length, 14);
+assert.equal(modifiedRoll.character.version, altered.character.version);
 const preparedCharacter = (await request(characterPath, 'GET', gm)).body;
 const npc = (await request(`${path}/npcs`, 'POST', gm, {name:'Ameaça para teste', portraitUrl:null, appearance:'', personality:'',
   motivation:'', relationships:'', location:'', secrets:'Informação privada', status:'active', visibility:'gm', health:25, maxHealth:25,
@@ -248,8 +258,9 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     await weapons.getByLabel('Buscar arma').fill('gadanho');
     await weapons.getByLabel('Arma do catálogo').selectOption('gadanho');
     await weapons.getByText(/crítico 20\/×4/).waitFor();
+    await weapons.getByLabel('Perigosa', { exact: true }).check();
     await weapons.getByRole('button', { name: 'Adicionar ataque à ficha' }).click();
-    await weapons.getByText('Ataque registrado: Gadanho.', { exact: true }).waitFor();
+    await weapons.getByText('Ataque registrado: Gadanho · Perigosa.', { exact: true }).waitFor();
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`${uiOrigin}/campaigns/${campaign.id}/npcs?npc=${npc.id}`);
     const threatSheet = page.locator('app-paranormal-threat-sheet');

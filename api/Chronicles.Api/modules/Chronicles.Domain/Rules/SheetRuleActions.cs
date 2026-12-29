@@ -4,7 +4,8 @@ namespace Chronicles.Domain;
 
 public sealed record RuleCommand(string Action, int Amount = 0, string? Option = null, string Visibility = "campaign", string? Expression = null, DamageEvent? Damage = null, WeaponContext? Weapon = null, FmActionContext? Jujutsu = null, int Circumstance = 0,
     ParanormalAttributeAllocation? InitialAttributes = null, int? ExposureGain = null, LanguageCommand? Language = null,
-    ParanormalTrainingSelection? Training = null, bool Narrative = false, RitualCommand? Ritual = null);
+    ParanormalTrainingSelection? Training = null, bool Narrative = false, RitualCommand? Ritual = null,
+    WeaponModifications? WeaponModifications = null);
 public sealed record RuleChoice(string Value, string Label);
 public sealed record RuleAction(string Id, string Label, string? AmountLabel = null, RuleChoice[]? Options = null, bool Hidden = false);
 public sealed record RuleStat(string Label, string Value);

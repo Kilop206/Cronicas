@@ -90,6 +90,15 @@ const compatible = (await request(`${inventory}/${equipment.id}`, 'PUT', player,
 })).body;
 assert.equal(compatible.paranormal.carried, false);
 assert.equal(compatible.paranormal.spaces, 6);
+const modified = (await add({ ...item('Katana com melhorias'), category: 'weapon',
+  paranormal: { spaces: 1, tier: 3, carried: false, reference: 'katana', modifications: ['discreta', 'perigosa'] }
+})).body;
+await add({ ...modified, paranormal: { ...modified.paranormal, tier: 1 } }, 400);
+const { modifications: _legacyMissing, ...legacyProfile } = modified.paranormal;
+const legacyEdit = (await request(`${inventory}/${modified.id}`, 'PUT', player, {
+  ...modified, notes: 'Perfil preservado', paranormal: legacyProfile
+})).body;
+assert.deepEqual(legacyEdit.paranormal.modifications, ['discreta', 'perigosa']);
 
 if (process.env.ORDEM_SMOKE_WEB_URL) {
   const origin = new URL(process.env.ORDEM_SMOKE_WEB_URL);
@@ -121,6 +130,14 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     assert.equal(await panel.getByLabel('Espaços por unidade').inputValue(), '0.5');
     await panel.getByRole('button', { name: 'Adicionar ao inventário', exact: true }).click();
     await panel.getByText('Isqueiro', { exact: true }).waitFor();
+    await panel.getByLabel('Referência de equipamento').selectOption('balas-curtas');
+    await panel.getByLabel('Explosiva', { exact: true }).check();
+    const ammunition = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith(inventory));
+    await panel.getByRole('button', { name: 'Adicionar ao inventário', exact: true }).click();
+    const ammo = await ammunition;
+    assert.equal(ammo.status(), 201, await ammo.text());
+    const profile = (await ammo.json()).paranormal;
+    assert.deepEqual([profile.tier, profile.spaces, profile.modifications], [1, 1, ['explosiva']]);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   } finally { await browser.close(); }
 }
