@@ -604,6 +604,23 @@ html:has(.obs-page), body:has(.obs-page), html:has(.obs-camera-page), body:has(.
 .immersive-sheet-page .sheet-utilities > summary { cursor: pointer; font-size: 11px; color: var(--muted); }
 .immersive-sheet-page .sheet-utilities > .obs-actions { margin: 8px 0; }
 .immersive-sheet-page .sheet-utilities[open] > app-overlay-card { display: block; max-width: 500px; margin: 12px 0; }
+.ordem-tools { display: flex; align-items: start; gap: .5rem; font-size: .75rem; }
+.ordem-tools > small { color: #dfc5bb; padding: .3rem 0; }
+.ordem-tools-menu { position: relative; }
+.ordem-tools-menu > summary { padding: .24rem .6rem; border: 1px solid #80595e; cursor: pointer; }
+.ordem-tools-actions {
+  display: grid;
+  position: absolute;
+  inset-inline-end: 0;
+  z-index: 5;
+  min-width: 11.6rem;
+  max-width: min(16rem, 80vw);
+  padding: .35rem .6rem;
+  background: #2c2028;
+  border: 1px solid #80595e;
+}
+.ordem-tools-actions :is(a, button) { min-width: 0; text-align: left; padding: .38rem .1rem; }
+.ordem-session-editor #ordem-management { scroll-margin-top: 1rem; }
 .custom-sheet-main { min-width: 0; }
 .sheet-play-toolbar { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 .sheet-play-toolbar > span { margin-right: auto; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }

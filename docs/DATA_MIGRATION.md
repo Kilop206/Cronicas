@@ -1,5 +1,13 @@
 # Migração de dados
 
+## Ficha de sessão e origens de Estudos
+
+O esquema relacional permanece inalterado. A distribuição guiada grava o código estável de origem em `op_origem_estudos` na tabela de estado da própria ficha. `op_origem_usada` registra a marcação manual de um uso limitado. A API protege os dois valores contra alterações diretas pelo salvamento da ficha. Códigos de origem publicados não devem ser renumerados.
+
+Fichas anteriores com `op_estudos_estivador` continuam recebendo a projeção de Estivador quando a regra está habilitada. O nome digitado à mão não concede poderes automaticamente, pois há origens homônimas. Os favoritos pertencem ao navegador, separados por usuário e personagem, e ficam fora das exportações e do histórico compartilhado.
+
+## Migrações anteriores
+
 As migrações adicionam regras versionadas às campanhas, estado de instâncias de ameaça, identificação de origem no histórico de dados e relógios narrativos.
 
 | Migração | Dado acrescentado | Comportamento de registros anteriores |

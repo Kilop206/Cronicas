@@ -7,6 +7,10 @@ import type { EngineeringTier, PursuitView } from '../../../core/models/paranorm
 
 type Checks = Record<string, {expression: string | null; error: string | null}>;
 type RuleChoice = { value: string; label: string };
+export interface EstudosOrigin {
+  id: string; name: string; power: string; effort: number; limit: string | null;
+  context: string; bonus: number; skills: string[]; formula: string | null;
+}
 export type ParanormalProgression = {
   level: number; nex: number; independentNex: boolean; exposureEffort?: number;
   extraAttributes?: { additionalMovement: number } | null;
@@ -15,7 +19,8 @@ export type ParanormalProgression = {
     registered: boolean; initialChoices: number; classSkills: RuleChoice[][]; skills: RuleChoice[];
     stages: { level: number; budget: number; used: number; eligible: RuleChoice[] }[];
     ranks: { key: string; label: string; bonus: number }[];
-    origins: { value: string; label: string; material: string; slots: RuleChoice[][]; masterOnly: boolean }[];
+    origins: { value: string; label: string; material: string; slots: RuleChoice[][]; masterOnly: boolean; details?: EstudosOrigin | null }[];
+    origin?: EstudosOrigin | null; originUsed?: boolean;
     manualOrigin: boolean;
   } | null;
   mastery?: {
@@ -23,6 +28,8 @@ export type ParanormalProgression = {
     intellectSkill: string | null; intellectChoices: RuleChoice[];
   } | null;
   narrativeCombat?: boolean;
+  damageSteps?: boolean;
+  defensiveReactions?: { blockReduction: number | null; dodgeBonus: number | null; counterattack: boolean };
   inventory?: ParanormalInventoryView | null;
   rituals?: ParanormalRitualView | null;
   pursuit?: PursuitView | null;
@@ -43,22 +50,31 @@ export class D20RuleRollContext implements OnDestroy {
   private api = inject(ApiService);
   private request?: Subscription;
   private version = '';
+  private scope = '';
   readonly checks = signal<Checks>({});
+  readonly settings = signal<Record<string, number>>({});
   readonly progression = signal<ParanormalProgression | null>(null);
   refresh(force = false) {
     const character = this.character();
-    const version = `${character?.id}:${character?.version}:${this.system()?.id}`;
+    const scope = `${character?.id}:${this.system()?.id}:${this.system()?.revision}`;
+    const version = `${scope}:${character?.version}`;
     if (!force && this.version === version) return;
     this.version = version;
     this.request?.unsubscribe();
-    if (!force) { this.checks.set({}); this.progression.set(null); }
+    if (scope !== this.scope) {
+      this.scope = scope;
+      this.checks.set({});
+      this.settings.set({});
+      this.progression.set(null);
+    }
     if (!character || !this.supported()) return;
     this.request = this.api.characterRules(character.id).subscribe({ next: result => {
       if (!result.supported) return;
-      const view = result.rules as { checks?: Checks; progression?: ParanormalProgression };
+      const view = result.rules as { checks?: Checks; state?: Record<string, number>; progression?: ParanormalProgression };
       this.checks.set(view.checks ?? {});
+      this.settings.set(view.state ?? {});
       this.progression.set(view.progression ?? null);
-    }, error: () => { this.checks.set({}); this.progression.set(null); } });
+    }, error: () => { this.checks.set({}); this.settings.set({}); this.progression.set(null); } });
   }
   ngOnDestroy() { this.request?.unsubscribe(); }
   supported() {
@@ -67,7 +83,7 @@ export class D20RuleRollContext implements OnDestroy {
       system.templateId === 'ordem_paranormal' && [6, 7, 8].includes(system.templateVersion) && system.rulesetVersion === '1.3' ||
       system.templateId === 'tormenta20' && [3, 4].includes(system.templateVersion) && system.rulesetVersion === 'jogo-do-ano-2024-v1.3');
   }
-  roll(expression: string, visibility: 'campaign' | 'private', label: string, message: (text: string) => void, busy: (value: boolean) => void) {
+  roll(expression: string, visibility: 'campaign' | 'private', label: string, message: (text: string) => void, busy: (value: boolean) => void, circumstance = 0) {
     if (!this.supported()) return false;
     const references = [...expression.matchAll(/\{([a-z][a-z0-9_]*)\}/g)].map(match => match[1]);
     const key = references.find(value => value.startsWith('per_')) || references[0];
@@ -77,7 +93,7 @@ export class D20RuleRollContext implements OnDestroy {
     const character = this.character();
     if (!character || !this.ready()) { message(`${label}: aguarde o salvamento das alterações.`); return true; }
     busy(true); this.working(true);
-    this.api.applyCharacterRule(character.id, character.version, { action: 'test', amount: 0, option: key, visibility })
+    this.api.applyCharacterRule(character.id, character.version, { action: 'test', amount: 0, option: key, visibility, circumstance })
       .pipe(finalize(() => { busy(false); this.working(false); })).subscribe({ next: result => { message(result.message); this.applied(result.character); }, error: error => message(`${label}: ${apiError(error)}`) });
     return true;
   }

@@ -10,6 +10,8 @@ As regras de Ordem passam pelo registro de plugins existente e pelo domínio em 
 
 `ParanormalTraining` usa o catálogo de concessões de origem, o Intelecto permanente e os marcos da classe. Os comandos registram escolhas no estado da ficha e as rolagens leem o bônus calculado. `EstudosMastery` verifica os Aumentos de Atributo registrados e projeta os benefícios disponíveis. `ParanormalNarrativeCombat` calcula resultados fixos de referência para personagens e ameaças com o parser de fórmulas existente.
 
+`EstudosOrigins` define as concessões, os gatilhos, os ajustes e os limites das [origens do suplemento](ESTUDOS_ORIGINS.md). `training-initial` salva a identidade da origem escolhida. `origin-use` altera exclusivamente o marcador de uso, com a mesma verificação de permissão e versão das outras edições. As rolagens de habilidade usam os comandos de teste ou fórmula. A mesa decide quando o contexto permite o bônus. Para uma perícia declarada sem valor manual, `D20Checks` aceita o próprio modificador ausente como zero e mantém o treinamento. Uma referência a outro campo ausente continua inválida.
+
 `ParanormalInventory` projeta a carga e a referência por patente a partir dos perfis dos itens. O executor usa a sobrecarga como condição derivada durante os testes. O repositório verifica se a carga calculada mudou enquanto prepara a rolagem. `ParanormalBossEconomy` mantém os contadores de chefe solitário no estado da própria instância.
 
 `ParanormalRitualCatalogue` carrega as definições e referências de edição de um recurso embutido. `ParanormalRituals` reserva as chaves de aprendizado no estado versionado, valida fontes e separa consultas, rolagens e confirmação de registro. O catálogo é consultado em `GET /api/characters/{id}/ritual-catalogue` com as permissões da ficha. O campo comum de estado da ficha tem um limite compartilhado de 100 indicadores, que também limita os registros possíveis de aprendizado em campo.
@@ -21,6 +23,8 @@ As regras de Ordem passam pelo registro de plugins existente e pelo domínio em 
 O fluxo de rolagem de Ordem persiste apenas os dados e a identificação da origem. Ao registrar PV ou SAN, a API recebe o valor atual preenchido pela mesa. PE, munição e condições têm controles de confirmação próprios. Uma instância de ameaça tem a própria revisão. Os modelos anteriores e outros plugins continuam com seus contratos de armazenamento.
 
 `ParanormalPursuits` registra a configuração e os resultados confirmados de uma perseguição por ficha, com as mesmas revisões do estado de regras. `EstudosEngineering` calcula referências e rola etapas a partir das informações declaradas pela mesa. Os dois motores separam os dados do registro de consequências.
+
+`EstudosDamageSteps` interpreta a expressão de dano-base, resolve a posição na escala e devolve a expressão ajustada para `WeaponActions`. A campanha habilita a opção e o comando leva somente o saldo confirmado. O cálculo fica no domínio e usa a mesma revisão de ficha para as rolagens normais, críticas e narrativas.
 
 A [matriz](RULES_TRACEABILITY.md) define a cobertura atual. Consulte também [criação](CHARACTER_CREATION.md), [progressão](CHARACTER_PROGRESSION.md), [ameaças](THREAT_CREATION.md), [rolagens](DICE_ROLLING.md) e [regras por campanha](CAMPAIGN_RULES.md).
 

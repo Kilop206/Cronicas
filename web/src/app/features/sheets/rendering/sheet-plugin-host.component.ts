@@ -1,4 +1,4 @@
-import { Component, ComponentRef, EventEmitter, Input, OnChanges, OnDestroy, Output, Type, ViewChild, ViewContainerRef } from '@angular/core';
+import { Component, ComponentRef, EventEmitter, Input, OnChanges, OnDestroy, Output, TemplateRef, Type, ViewChild, ViewContainerRef } from '@angular/core';
 import { Subscription } from 'rxjs';
 import type { Character, CharacterInput, RpgSystem } from '../../../api';
 import { ParanormalSheetComponent } from '../renderers/paranormal/paranormal-sheet.component';
@@ -32,6 +32,8 @@ export class SheetPluginHostComponent implements OnChanges, OnDestroy {
   @Input() mode: 'read' | 'edit' | 'print' = 'read';
   @Input() isMaster = false;
   @Input() rulesReady = false;
+  @Input() sessionTools: TemplateRef<unknown> | null = null;
+  @Input() privateNotes: TemplateRef<unknown> | null = null;
   @Output() changed = new EventEmitter<void>();
   @Output() restored = new EventEmitter<Character>();
   @Output() working = new EventEmitter<boolean>();
@@ -51,6 +53,8 @@ export class SheetPluginHostComponent implements OnChanges, OnDestroy {
     }
     for (const [key, value] of Object.entries({ system: this.system, character: this.character, draft: this.draft,
       mode: this.mode, isMaster: this.isMaster, rulesReady: this.rulesReady })) this.ref!.setInput(key, value);
+    if ('sessionTools' in this.ref.instance) this.ref.setInput('sessionTools', this.sessionTools);
+    if ('privateNotes' in this.ref.instance) this.ref.setInput('privateNotes', this.privateNotes);
   }
 
   private clear() { this.subscriptions.unsubscribe(); this.subscriptions = new Subscription(); this.outlet.clear(); this.ref = undefined; }

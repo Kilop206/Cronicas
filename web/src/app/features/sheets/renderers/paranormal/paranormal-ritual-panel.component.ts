@@ -3,6 +3,7 @@ import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, computed,
 import { FormsModule } from '@angular/forms';
 import { Subscription, finalize } from 'rxjs';
 import { ApiService, Character, apiError } from '../../../../api';
+import { SheetPins } from '../../components/sheet-pins';
 import { ParanormalRitualView, RitualCommand, RitualDefinition } from '../../../../core/models/paranormal-rituals';
 
 @Component({
@@ -15,15 +16,30 @@ import { ParanormalRitualView, RitualCommand, RitualDefinition } from '../../../
     <div *ngIf="entries().length" class="ritual-panel">
       <div class="ritual-fields">
         <label>Buscar ritual<input type="search" [ngModel]="search()" (ngModelChange)="search.set($event)" [ngModelOptions]="standalone"></label>
+        <label>Fonte<select [ngModel]="materialFilter()" (ngModelChange)="materialFilter.set($event)" [ngModelOptions]="standalone">
+          <option value="">Todas</option>
+          <option *ngFor="let source of sources()" [value]="source">{{ material(source) }}</option>
+        </select></label>
+        <label>Elemento<select [ngModel]="elementFilter()" (ngModelChange)="elementFilter.set($event)" [ngModelOptions]="standalone">
+          <option value="">Todos</option>
+          <option *ngFor="let element of elements()" [value]="element">{{ element }}</option>
+        </select></label>
+        <label>Organizar por<select [ngModel]="order()" (ngModelChange)="order.set($event)" [ngModelOptions]="standalone">
+          <option value="name">Nome</option><option value="circle">Círculo</option><option value="element">Elemento</option>
+        </select></label>
         <label>Ritual do catálogo<select [ngModel]="selected()" (ngModelChange)="choose($event)" [ngModelOptions]="standalone">
           <option value="">Selecione</option>
           <option *ngFor="let entry of filtered()" [value]="entry.id">{{ entry.name }} · {{ entry.circle }}º círculo</option>
         </select></label>
       </div>
-      <p *ngIf="search() && !filtered().length" role="status">Nenhum ritual encontrado.</p>
+      <p *ngIf="!filtered().length" role="status">Nenhum ritual corresponde aos filtros.</p>
       <div *ngIf="model?.known?.length">
         <strong>Rituais conhecidos</strong>
-        <ul class="ritual-known"><li *ngFor="let item of model?.known"><button type="button" (click)="search.set(''); choose(item.id)">{{ item.name }}</button></li></ul>
+        <ul class="ritual-known"><li *ngFor="let item of model?.known">
+          <button type="button" (click)="chooseKnown(item.id)">{{ item.name }}</button>
+          <button *ngIf="pins" type="button" [attr.aria-label]="'Fixar ritual ' + item.name" [attr.aria-pressed]="pins.has('ritual:' + item.id)"
+            (click)="pins.toggle('ritual:' + item.id)">{{ pins.has('ritual:' + item.id) ? '★' : '☆' }}</button>
+        </li></ul>
       </div>
       <article *ngIf="entry() as ritual">
         <h3>{{ ritual.name }}</h3>
@@ -126,10 +142,26 @@ export class ParanormalRitualPanelComponent implements OnChanges, OnDestroy {
   readonly search = signal('');
   readonly selected = signal('');
   readonly entry = computed(() => this.entries().find(entry => entry.id === this.selected()));
+  readonly materialFilter = signal('');
+  readonly elementFilter = signal('');
+  readonly order = signal('name');
+  readonly sources = computed(() => [...new Set(this.entries().map(entry => entry.material))]);
+  readonly elements = computed(() => [...new Set(this.entries().map(entry => entry.element))].sort());
   readonly filtered = computed(() => {
     const term = this.search().trim().normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-    return this.entries().filter(entry => entry.id.includes(term) || entry.name.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().includes(term));
+    return this.entries().filter(entry =>
+      (!this.materialFilter() || entry.material === this.materialFilter()) &&
+      (!this.elementFilter() || entry.element === this.elementFilter()) &&
+      (entry.id.includes(term) || entry.name.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().includes(term)))
+      .sort((a, b) => (this.order() === 'circle' ? a.circle - b.circle : this.order() === 'element' ? a.element.localeCompare(b.element) : 0) ||
+        a.name.localeCompare(b.name, 'pt-BR'));
   });
+  chooseKnown(id: string) {
+    this.search.set('');
+    this.materialFilter.set('');
+    this.elementFilter.set('');
+    this.choose(id);
+  }
   readonly loading = signal(false);
   readonly busy = signal(false);
   readonly error = signal('');
@@ -146,6 +178,7 @@ export class ParanormalRitualPanelComponent implements OnChanges, OnDestroy {
   unknownConfirmed = false;
   disasterConfirmed = false;
 
+  readonly pins = inject(SheetPins, { optional: true });
   ngOnChanges() {
     const key = `${this.character.id}:${this.character.campaignId ?? ''}`;
     if (this.catalogueKey === key) return;

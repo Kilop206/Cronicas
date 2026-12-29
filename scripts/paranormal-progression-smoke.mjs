@@ -44,7 +44,8 @@ const { settings } = (await request(rulesPath, 'GET', master)).body;
 const encounterInput = { levels: [14,14,14,14,14], difficulty: 'desafiadora', capacityFactor: 1.2 };
 await request(`${rulesPath}/threat-guide/encounter`, 'POST', master, encounterInput, 404);
 await request(rulesPath, 'PUT', master, { expectedRevision: 0,
-  settings: { ...settings, initialLevel: 10, options: ['nex-experiencia','estudos-idiomas','estudos-atributos','guia-ameacas','combate-narrativo'] } });
+  settings: { ...settings, initialLevel: 10, allowedMaterials: ['ordem-1.3','estudos-outro-lado'],
+    options: ['nex-experiencia','estudos-idiomas','estudos-origens','estudos-atributos','guia-ameacas','combate-narrativo'] } });
 await request(`${rulesPath}/threat-guide/encounter`, 'POST', player, encounterInput, 403);
 assert.equal((await request(`${rulesPath}/threat-guide/encounter`, 'POST', master, encounterInput)).body.recommendedVd, 525);
 await request(`${rulesPath}/threat-guide/encounter`, 'POST', master, { ...encounterInput, difficulty: 'insuperavel' }, 400);
@@ -130,6 +131,32 @@ assert.deepEqual([character.health,character.mana,character.sanity], [6,4,8]);
 const forged = character.fields.estado_regras.map(row => row.chave === 'op_pericia_0_per_luta' ? { ...row, valor: 3 } : row);
 await request(sheet, 'PUT', player, { ...character, fields: { ...character.fields, estado_regras: forged } }, 400);
 
+// A mesma origem exigirá confirmação mesmo que a API seja acessada sem o seletor.
+const shared = (await request(`${path}/characters`, 'POST', player, {
+  name: 'Agente de duas consciências', health: 9, maxHealth: 9, mana: 4, maxMana: 4, sanity: 8, maxSanity: 8,
+  fields: { nex: 34, classe_regra: 'combatente' }
+}, 201)).body;
+const sharedPath = `/api/characters/${shared.id}`;
+const register = async (user, expectedVersion, command, status = 200) =>
+  (await request(sharedPath + '/rules', 'POST', user, { expectedVersion, command }, status)).body;
+const assigned = await register(player, shared.version, { action: 'attributes-assign',
+  initialAttributes: { agilidade: 2, forca: 1, intelecto: 2, presenca: 2, vigor: 2 } });
+const doubleOrigin = { action: 'training-initial', training: { originId: 'amalgamado',
+  origin: ['per_intuicao','per_vontade'], class: ['per_luta','per_reflexos'],
+  choices: ['per_iniciativa','per_tecnologia','per_ciencias'] } };
+await register(player, assigned.character.version, doubleOrigin, 403);
+const approved = await register(master, assigned.character.version, doubleOrigin);
+assert.equal(approved.character.fields.origem, 'Amalgamado');
+const usage = { action: 'origin-use', amount: 1 };
+const markedOrigin = await register(player, approved.character.version, usage);
+assert.equal(markedOrigin.character.mana, 4);
+await register(player, approved.character.version, usage, 409);
+await register(player, markedOrigin.character.version, usage, 400);
+const changedUsage = markedOrigin.character.fields.estado_regras.filter(row => row.chave !== 'op_origem_usada');
+await request(sharedPath, 'PUT', player, { ...markedOrigin.character, fields: { ...markedOrigin.character.fields, estado_regras: changedUsage } }, 400);
+await register(player, markedOrigin.character.version, { action: 'origin-use', amount: 0 });
+assert.equal((await request(sharedPath + '/rules', 'GET', player)).body.rules.progression.training.originUsed, false);
+
 const web = process.env.ORDEM_SMOKE_WEB_URL;
 if (web) {
   const url = new URL(web);
@@ -142,7 +169,7 @@ if (web) {
     await context.addCookies([{ url: url.href, name: player.slice(0, equal), value: player.slice(equal + 1) }]);
     const page = await context.newPage();
     await page.goto(new URL(`/characters/${character.id}`, url).href);
-    await page.getByRole('button', { name: 'Progressão', exact: true }).click();
+    await page.getByRole('tab', { name: 'Progressão', exact: true }).click();
     await page.getByText('Distribuição e aumentos de atributo', { exact: true }).click();
     await page.getByText('Agilidade inicial', { exact: true }).waitFor();
     await page.getByText('Treinamento de perícias', { exact: true }).click();
@@ -154,8 +181,8 @@ if (web) {
     const rolled = page.waitForResponse(response => response.url().endsWith('/rules') && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Rolar teste de idioma', exact: true }).click();
     assert.equal((await rolled).status(), 200);
-    await page.getByText(/Latim: \d+, DT 15/).waitFor();
-    await page.getByRole('button', { name: 'Combate', exact: true }).click();
+    await page.getByRole('tabpanel', { name: 'Progressão' }).getByText(/Latim: \d+, DT 15/).waitFor();
+    await page.getByRole('tab', { name: 'Combate', exact: true }).click();
     await page.getByLabel('Combate Narrativo nesta cena', { exact: true }).check();
     await page.getByRole('button', { name: 'Calcular crítico narrativo', exact: true }).click();
     await page.getByText(/Arma de teste: dano crítico narrativo 9/).waitFor();
@@ -168,12 +195,14 @@ if (web) {
       action: 'attributes-assign', initialAttributes: { agilidade: 2, forca: 1, intelecto: 2, presenca: 2, vigor: 2 }
     } });
     await page.goto(new URL(`/characters/${recruit.id}`, url).href);
-    await page.getByRole('button', { name: 'Progressão', exact: true }).click();
+    await page.getByRole('tab', { name: 'Progressão', exact: true }).click();
     await page.getByText('Treinamento de perícias', { exact: true }).click();
-    await page.getByLabel('Origem para o treinamento').selectOption('academico');
+    await page.getByLabel('Buscar origem').fill('triagem');
+    await page.getByLabel('Origem para o treinamento').selectOption('paramedico');
+    await page.getByText('Triagem Rápida', {exact:true}).waitFor();
     await page.getByLabel('Grupo 1').selectOption('per_luta');
     await page.getByLabel('Grupo 2').selectOption('per_fortitude');
-    for (const key of ['per_iniciativa', 'per_tecnologia', 'per_medicina']) {
+    for (const key of ['per_iniciativa', 'per_tecnologia', 'per_ciencias']) {
       await page.getByRole('checkbox', { name: key, exact: true }).check();
     }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
@@ -181,6 +210,24 @@ if (web) {
     await page.getByText('Treinamento inicial registrado.', { exact: true }).waitFor();
     const recruitRules = (await request(`/api/characters/${recruit.id}/rules`, 'GET', player)).body.rules;
     assert.equal(recruitRules.progression.training.ranks.length, 7);
+    assert.equal(recruitRules.progression.training.origin.id, 'paramedico');
+    await page.getByRole('tab', { name: 'Habilidades', exact: true }).click();
+    const skillsPanel = page.getByRole('tabpanel', { name: 'Habilidades' });
+    await skillsPanel.getByText(/Origem · Triagem Rápida/).click();
+    const originRoll = page.waitForResponse(response => response.url().endsWith('/rules') && response.request().method() === 'POST');
+    await skillsPanel.getByRole('button', { name: /Rolar Triagem Rápida/ }).click();
+    const originResponse = await originRoll;
+    assert.equal(originResponse.status(), 200, await originResponse.text());
+    const originResult = await originResponse.json();
+    assert.equal(originResult.rolls[0].modifier, 10);
+    assert.equal(originResult.character.mana, 4);
+    await skillsPanel.getByRole('button', { name: 'Marcar uso', exact: true }).click();
+    await skillsPanel.getByRole('button', { name: 'Liberar novo uso', exact: true }).waitFor();
+    await skillsPanel.getByRole('button', { name: 'Fixar na Geral', exact: true }).click();
+    await page.getByRole('tab', { name: 'Geral', exact: true }).click();
+    await page.getByRole('region', { name: 'Favoritos da sessão' }).getByText(/Origem · Triagem Rápida.*Usado/).waitFor();
+    const marked = (await request(`/api/characters/${recruit.id}/rules`, 'GET', player)).body.rules;
+    assert.equal(marked.progression.training.originUsed, true);
 
     const gmContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const gmEqual = master.indexOf('=');

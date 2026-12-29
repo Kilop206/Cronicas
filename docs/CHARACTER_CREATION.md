@@ -1,8 +1,14 @@
 # Criação de personagens de Ordem Paranormal
 
+Em **Progressão → Treinamento de perícias**, pesquise pelo nome da origem ou da habilidade. A lista respeita os módulos, materiais e restrições da campanha. Para as [origens de Estudos](ESTUDOS_ORIGINS.md), confira as perícias e as condições antes do registro. Em **Habilidades**, abra a linha da origem para rolar os testes disponíveis. Marque o uso e ajuste os PE separadamente. Quando a mesa confirmar a renovação, use **Liberar novo uso**.
+
+Para preparar a sessão, fixe ataques em **Combate**, rituais conhecidos em **Rituais** e poderes na linha expandida de **Habilidades**. A aba **Geral** também permite destacar campos numéricos. Os atalhos usam os dados atuais da ficha e os ajustes selecionados na aba correspondente. As preferências ficam neste navegador, separadas por conta e ficha.
+
 Para criar um personagem sem campanha, abra **Minhas fichas**, informe o nome e escolha um sistema seu ou um modelo pronto em **Sistema**. A primeira ficha criada a partir de um modelo pronto salva uma cópia editável em **Seus sistemas**. Em um sistema existente, **Criar ficha pessoal** abre o mesmo formulário com o sistema selecionado.
 
 Para criação em campanha, associe Ordem Paranormal 1.3 e configure as regras em **Sistema de fichas**. Abra a ficha especializada para editar identidade, atributos, perícias, recursos, inventário, habilidades e rituais. O modelo em uso determina quais campos estão disponíveis e quais têm fórmulas.
+
+Na ficha de Ordem, o menu **Ficha** reúne a edição de informações, o retrato, as configurações de privacidade, a cópia do link, a duplicação e a exportação. O link abre a ficha conforme as permissões atuais. PV, PE e SAN podem ser editados diretamente enquanto outra aba está aberta. O controle de quantidade ao lado dos botões aplica o ajuste selecionado ao valor atual.
 
 Quando a campanha tem regras de Ordem gravadas, uma criação com o campo NEX ausente recebe o NEX inicial da configuração. A API verifica o teto de criação para valores informados. A patente inicial é preenchida quando o modelo declara esse campo e a criação o omite.
 
@@ -12,6 +18,6 @@ Em **Progressão**, abra **Distribuição e aumentos de atributo** e registre 9 
 
 Em **Treinamento de perícias**, selecione a origem e as perícias exigidas pela classe. As origens do Livro de Regras e de Sobrevivendo ao Horror preenchem as concessões fixas. Escolhas abertas, como a segunda perícia de Profetizado, dependem da mesa. Se uma perícia da classe já veio da origem, selecione outra no grupo de escolhas livres. Registre a distribuição para aplicar os graus às rolagens.
 
-Em **Inventário**, escolha uma referência de equipamento ou informe espaços, categoria efetiva e quantidade. **Armazenar** libera os espaços ocupados na ficha. **Carregar** contabiliza as unidades e verifica o máximo. O inventário mostra a referência de crédito e compara as requisições presentes com os limites da patente. A ação **Registrar patente** fica na aba **Progressão** e requer permissão de mestre em campanha.
+Em **Inventário**, pesquise as referências de equipamento por nome e fonte ou informe espaços, categoria efetiva e quantidade. **Armazenar** libera os espaços ocupados na ficha. **Carregar** contabiliza as unidades e verifica o máximo. O inventário mostra a referência de crédito e compara as requisições presentes com os limites da patente. A ação **Registrar patente** fica em **Geral → Condições, recursos e interlúdio** e requer permissão de mestre em campanha.
 
 A matriz acompanha os poderes de origem e os catálogos de trilhas, poderes, rituais e equipamentos. [Matriz de rastreabilidade](RULES_TRACEABILITY.md)

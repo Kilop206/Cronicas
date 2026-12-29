@@ -4,9 +4,11 @@ Em **Sistema de fichas**, associe Ordem Paranormal 1.3 e abra a configuração d
 
 A configuração registra nível e NEX iniciais e máximos, limite de NEX na criação, patente, poderes adicionais, materiais, origens, trilhas, aprovações e regras personalizadas. As opções independentes são gravadas mesmo quando ainda aguardam implementação. O comportamento executável por opção está na [matriz](RULES_TRACEABILITY.md).
 
+**Passos de Dano** pode ser ativado individualmente ou por **Todos os módulos de Estudos do Outro Lado**. A opção libera o saldo circunstancial nas rolagens de dano e crítico de armas da ficha de personagem.
+
 Para oferecer origens com concessões de perícias, use os identificadores de material `ordem-1.3` e `sobrevivendo-1.3`. Os filtros usam identificadores como `academico`, `cultista-arrependido` e `reporter-investigativo`. A lista de aprovações pode conter o identificador da origem ou do material. Amnésico requer que o mestre confirme as perícias em campanha.
 
-As referências de equipamento seguem os mesmos identificadores de material. Para usar a origem Estivador, habilite **Origens** de Estudos e permita `estudos-outro-lado`. A patente inicial também fornece a referência de inventário até o mestre registrar outra patente na ficha.
+Para oferecer as [61 origens de Estudos](ESTUDOS_ORIGINS.md), habilite **Origens** ou **Todos os módulos de Estudos** e permita `estudos-outro-lado`. O mestre confirma o treinamento de Amalgamado. Use `estudos-amnesico` e `estudos-mergulhador` para distinguir as versões do suplemento. Os identificadores `amnesico` e `mergulhador` continuam associados às edições oficiais. A patente inicial fornece a referência de inventário até o mestre registrar outra patente na ficha.
 
 **Combate Narrativo** disponibiliza o cálculo de iniciativa e dano fixo para as cenas em que a mesa escolher essa regra.
 

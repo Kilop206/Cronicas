@@ -112,7 +112,7 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     const page = await context.newPage();
     await page.goto(new URL(`/characters/${character.id}`, origin).href);
     const nativeSheet = page.locator('app-paranormal-sheet:visible');
-    await nativeSheet.getByRole('button', { name: 'Inventário', exact: true }).click();
+    await nativeSheet.getByRole('tab', { name: 'Inventário', exact: true }).click();
     const panel = nativeSheet.locator('app-character-inventory');
     await panel.getByText(/espaços carregados/).waitFor();
     const moveResult = page.waitForResponse(response => response.request().method() === 'PUT' && response.url().endsWith(`${inventory}/${equipment.id}`));

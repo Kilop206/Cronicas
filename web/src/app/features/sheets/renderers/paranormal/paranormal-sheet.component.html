@@ -1,0 +1,342 @@
+<article class="paranormal-sheet">
+  <header class="agent-header">
+    <div class="agent-portrait">
+      <img *ngIf="draft.portraitUrl" [src]="draft.portraitUrl" alt="">
+      <span *ngIf="!draft.portraitUrl" aria-hidden="true">{{ draft.name.slice(0, 1).toUpperCase() }}</span>
+    </div>
+    <div class="agent-identity">
+      <h1 *ngIf="mode !== 'edit'">{{ draft.name }}</h1>
+      <input *ngIf="mode === 'edit'" aria-label="Nome do agente" [ngModel]="draft.name"
+        (ngModelChange)="draft.name = $event; changed.emit()" [ngModelOptions]="standalone" maxlength="120">
+      <dl class="agent-meta">
+        <ng-container *ngFor="let key of identityFields">
+          <div *ngIf="field(key) && (textValue(key) || mode === 'edit' || (key === 'classe' && ruleClassLabel()))">
+            <dt>{{ label(key) }}</dt>
+            <dd *ngIf="!canEditField(key); else editIdentity">{{ textValue(key) || ruleClassLabel() }}</dd>
+            <ng-template #editIdentity>
+              <dd><input [attr.aria-label]="label(key)" [ngModel]="textValue(key)"
+                (ngModelChange)="setField(key, $event)" [ngModelOptions]="standalone" maxlength="120"></dd>
+            </ng-template>
+          </div>
+        </ng-container>
+        <div *ngIf="ruleContext.progression()?.inventory?.rank?.name as rank"><dt>Patente</dt><dd>{{ rank }}</dd></div>
+      </dl>
+    </div>
+    <div class="agent-advancement">
+      <div *ngIf="ruleContext.progression()?.independentNex"><span>Nível</span><strong>{{ ruleContext.progression()?.level }}</strong></div>
+      <div *ngIf="field('nex')">
+        <span>NEX</span>
+        <strong *ngIf="!canEditField('nex') || ruleContext.progression()?.independentNex; else editNex">{{ number('nex') }}%</strong>
+        <ng-template #editNex>
+          <input type="number" aria-label="NEX" [ngModel]="number('nex')" (ngModelChange)="setField('nex', $event)"
+            [ngModelOptions]="standalone" min="0" max="100">
+        </ng-template>
+      </div>
+    </div>
+    <div class="agent-tools" *ngIf="mode !== 'print' && sessionTools">
+      <ng-container *ngTemplateOutlet="sessionTools; context: { $implicit: selectSessionTab }" />
+    </div>
+  </header>
+
+  <div class="sheet-workspace">
+    <aside class="essentials" aria-label="Recursos e atributos do agente">
+      <div class="resources" #resources tabindex="-1" role="group" aria-label="Ajustes de recursos">
+        <app-paranormal-resource [draft]="draft" key="health" label="Vida" abbreviation="PV" [canEdit]="character.canEdit" [mode]="mode" (changed)="changed.emit()" />
+        <app-paranormal-resource [draft]="draft" key="mana" label="Esforço" abbreviation="PE" [canEdit]="character.canEdit" [mode]="mode" (changed)="changed.emit()" />
+        <app-paranormal-resource [draft]="draft" key="sanity" label="Sanidade" abbreviation="SAN" [canEdit]="character.canEdit" [mode]="mode" (changed)="changed.emit()" />
+      </div>
+      <app-paranormal-attribute-wheel [system]="system" [draft]="draft" [character]="character"
+        [mode]="mode" [isMaster]="isMaster" [visibility]="visibility()" (changed)="changed.emit()" (rolled)="lastRoll.set($event)" />
+      <section class="defenses" aria-label="Informações de combate">
+        <dl class="defense-values">
+          <div *ngIf="field('defesa')"><dt>Defesa</dt><dd>{{ effectiveDefense() }}</dd></div>
+          <div *ngIf="field('esquiva')"><dt>Esquiva</dt><dd>{{ number('esquiva') || dodgeDefense() }}</dd></div>
+          <div *ngIf="field('bloqueio')"><dt>Bloqueio</dt><dd>{{ number('bloqueio') || (ruleContext.progression()?.defensiveReactions?.blockReduction ?? '—') }}</dd></div>
+          <div *ngIf="field('contra_ataque') || field('per_luta')"><dt>Contra-ataque</dt><dd>{{ textValue('contra_ataque') || number('contra_ataque') || (ruleContext.progression()?.defensiveReactions?.counterattack ? 'Sim' : '—') }}</dd></div>
+          <div *ngIf="field('deslocamento')"><dt>Deslocamento</dt><dd>{{ effectiveSpeed() }} m</dd></div>
+          <div *ngIf="ruleContext.progression()"><dt>Limite de PE</dt><dd>{{ effortLimit() }}</dd></div>
+        </dl>
+        <p class="active-conditions" *ngIf="conditionLabels().length"><strong>Condições</strong> {{ conditionLabels().join(', ') }}</p>
+        <p class="active-conditions" *ngIf="textValue('resistencias') as resistances"><strong>Resistências</strong> {{ resistances }}</p>
+        <p class="active-conditions" *ngIf="textValue('vulnerabilidades') as vulnerabilities"><strong>Vulnerabilidades</strong> {{ vulnerabilities }}</p>
+        <details *ngIf="field('defesa') || textValue('protecao') || textValue('resistencias')">
+          <summary>Composição das defesas</summary>
+          <dl class="defense-detail">
+            <div *ngIf="field('defesa')"><dt>Defesa na ficha</dt><dd>{{ number('defesa') }}</dd></div>
+            <div *ngIf="field('equip_defesa')"><dt>Equipamento</dt><dd>{{ signed(number('equip_defesa')) }}</dd></div>
+            <div *ngIf="field('outros_defesa')"><dt>Outros bônus</dt><dd>{{ signed(number('outros_defesa')) }}</dd></div>
+            <div *ngIf="masteryDefense()"><dt>Estudos do Outro Lado</dt><dd>{{ signed(masteryDefense()) }}</dd></div>
+            <div *ngIf="conditionDefense()"><dt>Condições</dt><dd>{{ signed(conditionDefense()) }}</dd></div>
+            <div *ngIf="textValue('protecao') as protection"><dt>Proteção</dt><dd>{{ protection }}</dd></div>
+            <div *ngIf="number('esquiva')"><dt>Esquiva manual</dt><dd>{{ number('esquiva') }}</dd></div>
+            <div *ngIf="number('bloqueio')"><dt>Bloqueio manual</dt><dd>{{ number('bloqueio') }}</dd></div>
+          </dl>
+          <dl *ngIf="ruleContext.progression()?.defensiveReactions as reactions" class="defense-detail">
+            <div><dt>RD de bloqueio</dt><dd>{{ reactions.blockReduction ?? 'Requer Fortitude treinada' }}</dd></div>
+            <div><dt>Defesa em esquiva</dt><dd>{{ reactions.dodgeBonus === null ? 'Requer Reflexos treinados' : effectiveDefense() + reactions.dodgeBonus }}</dd></div>
+            <div><dt>Contra-ataque</dt><dd>{{ reactions.counterattack ? 'Luta treinada' : 'Requer Luta treinada' }}</dd></div>
+          </dl>
+          <small *ngIf="ruleContext.progression()?.defensiveReactions">Livro de Regras v1.3, p. 88. A mesa confirma a reação e seu momento.</small>
+        </details>
+      </section>
+    </aside>
+
+    <div class="sheet-content">
+      <div class="tab-bar" *ngIf="mode !== 'print'">
+        <nav role="tablist" aria-label="Abas de Ordem Paranormal">
+          <button *ngFor="let tab of tabs" type="button" role="tab" [id]="tabId(tab.id)"
+            [attr.aria-controls]="panelId(tab.id)" [attr.aria-selected]="active() === tab.id"
+            [attr.tabindex]="active() === tab.id ? 0 : -1"
+            (click)="selectTab(tab.id)" (keydown)="tabKey($event, tab.id)">{{ tab.label }}</button>
+        </nav>
+      </div>
+
+      <section *ngIf="loaded('principal')" [hidden]="!show('principal')" [attr.id]="panelId('principal')"
+        [attr.role]="panelRole()" [attr.aria-labelledby]="panelLabel('principal')" class="tab-content">
+        <h2>Geral</h2>
+        @if (mode !== 'print') {
+          <section class="favorites" aria-label="Favoritos da sessão">
+            <ng-container *ngIf="pins.has('ability:origin')" [ngTemplateOutlet]="originAbility" />
+            <dl class="defense-values" *ngIf="pinnedFields().length">
+              <div *ngFor="let item of pinnedFields()"><dt>{{ item.label }}</dt><dd>{{ number(item.key) }}</dd></div>
+            </dl>
+            @if (weaponList(); as weapons) {
+              @for (item of weapons.pinned(); track item.index) {
+                <div class="quick-reference">
+                  <strong>{{ item.row['nome'] }} · {{ item.row['dano'] }}</strong>
+                  <small *ngIf="weapons.damageStepsAvailable && weapons.damageSteps">Passos {{ weapons.damageSteps }}</small>
+                  <small *ngIf="weapons.circumstance">Ajuste {{ weapons.circumstance }}</small>
+                  <ng-container *ngIf="character.canEdit">
+                    <button type="button" [disabled]="!rulesReady || weapons.busy()" (click)="weapons.attack(item.index)">Rolar ataque</button>
+                    <button type="button" [disabled]="!rulesReady || weapons.busy()" (click)="weapons.attack(item.index,'attack-damage')">{{ weapons.narrativeActive() ? 'Dano narrativo' : 'Rolar dano' }}</button>
+                    <button type="button" [disabled]="!rulesReady || weapons.busy()" (click)="weapons.attack(item.index,'attack-critical')">{{ weapons.narrativeActive() ? 'Crítico narrativo' : 'Rolar dano crítico' }}</button>
+                  </ng-container>
+                  <button type="button" [attr.aria-label]="'Desafixar ataque ' + item.row['nome']" (click)="pins.toggle(weapons.pinKey(item.index))">★</button>
+                </div>
+              }
+              <p *ngIf="weapons.pinned().length && weapons.error()" role="alert">{{ weapons.error() }}</p>
+              <p *ngIf="weapons.pinned().length && weapons.narrativeActive()" role="status">{{ weapons.message() }}</p>
+            }
+            @if (abilityList(); as abilities) {
+              @for (item of abilities.pinned(); track item.id) {
+                <div class="quick-reference">
+                  <details>
+                    <summary>{{ item.name }} {{ item.cost }}</summary>
+                    <p>{{ item.description }} {{ item.effect }}</p>
+                    <small>{{ item.limitations }} {{ item.duration }} {{ item.recharge }}</small>
+                  </details>
+                  <button type="button" *ngIf="item.rollExpression && character.canEdit" [disabled]="abilities.rollBusy() !== null || abilities.subjectRoll && !rulesReady"
+                    (click)="abilities.roll(item)">Rolar {{ item.rollExpression }}</button>
+                  <button type="button" [attr.aria-label]="'Desafixar habilidade ' + item.name" (click)="pins.toggle('ability:' + item.id)">★</button>
+                </div>
+              }
+              <p *ngIf="abilities.pinned().length && abilities.error()" role="alert">{{ abilities.error() }}</p>
+            }
+            @for (item of pinnedRituals(); track item.id) {
+              <div class="quick-reference">
+                <strong>Ritual</strong>
+                <button type="button" [disabled]="!ritualPanel()" (click)="openRitual(item.id)">{{ item.name }}</button>
+                <button type="button" [attr.aria-label]="'Desafixar ritual ' + item.name" (click)="pins.toggle('ritual:' + item.id)">★</button>
+              </div>
+            }
+            <details class="book-detail">
+              <summary>Escolher destaques da sessão</summary>
+              <p>Fixe ataques, habilidades e rituais nas respectivas abas. Os destaques ficam neste navegador.</p>
+              <div class="quick-reference">
+                <button type="button" *ngFor="let item of pinnableFields()" [attr.aria-pressed]="pins.has('field:' + item.key)"
+                  (click)="pins.toggle('field:' + item.key)">{{ pins.has('field:' + item.key) ? '★' : '☆' }} {{ item.label }}</button>
+              </div>
+            </details>
+            <p *ngIf="pins.temporary()" role="status">Favoritos disponíveis somente nesta sessão.</p>
+          </section>
+        }
+        <div class="field-grid">
+          <app-system-field *ngFor="let key of generalFields" [field]="field(key)" [draft]="draft"
+            [campaignId]="character.campaignId" [mode]="mode" [isMaster]="isMaster" (changed)="changed.emit()" />
+        </div>
+        <app-sheet-collection-field *ngIf="field('condicoes') as conditions" [field]="conditions" [draft]="draft"
+          [campaignId]="character.campaignId" [mode]="mode" (changed)="changed.emit()" />
+        <details *ngIf="mode !== 'print' && (ruleContext.supported() || system.customEffects?.length)" class="book-detail"
+          (toggle)="manualControls.set(manualControls() || $any($event.target).open)">
+          <summary>Condições, recursos e interlúdio</summary>
+          <ng-template [ngIf]="manualControls()">
+            <app-sheet-rule-controls [character]="character" [draft]="draft" [system]="system" [ready]="rulesReady"
+              [isMaster]="isMaster" (working)="working.emit($event)" (applied)="restored.emit($event)" (changed)="changed.emit()" />
+          </ng-template>
+        </details>
+      </section>
+
+      <section *ngIf="loaded('pericias')" [hidden]="!show('pericias')" [attr.id]="panelId('pericias')"
+        [attr.role]="panelRole()" [attr.aria-labelledby]="panelLabel('pericias')" class="tab-content">
+        <h2>Perícias</h2>
+        <app-paranormal-skill-table [system]="system" [draft]="draft" [character]="character" [mode]="mode"
+          [isMaster]="isMaster" [visibility]="visibility()" (changed)="changed.emit()" (rolled)="lastRoll.set($event)" />
+      </section>
+
+      <section *ngIf="loaded('combate')" [hidden]="!show('combate')" [attr.id]="panelId('combate')"
+        [attr.role]="panelRole()" [attr.aria-labelledby]="panelLabel('combate')" class="tab-content">
+        <h2>Combate</h2>
+        <app-sheet-weapon-list [system]="system" [character]="character" [draft]="draft" [ready]="rulesReady"
+          [mode]="mode" [isMaster]="isMaster" [paranormalVisibility]="visibility()"
+          [damageStepsAvailable]="ruleContext.progression()?.damageSteps === true"
+          [narrativeAvailable]="ruleContext.progression()?.narrativeCombat === true"
+          [catalogue]="ruleContext.progression()?.inventory?.catalogue ?? []"
+          (working)="working.emit($event)" (applied)="restored.emit($event)" (changed)="changed.emit()" />
+        <app-sheet-collection-field *ngIf="legacyAttacks() as attack" [field]="attack" [draft]="draft"
+          [campaignId]="character.campaignId" [mode]="mode" (changed)="changed.emit()" />
+        <details class="book-detail" *ngIf="hasCombatNotes()">
+          <summary>Equipamento defensivo, deslocamento e ajustes</summary>
+          <div class="field-grid">
+            <app-system-field *ngFor="let key of combatFields" [field]="field(key)" [draft]="draft"
+              [campaignId]="character.campaignId" [mode]="mode" [isMaster]="isMaster" (changed)="changed.emit()" />
+          </div>
+        </details>
+        <app-paranormal-scene-tools *ngIf="mode !== 'print' && ruleContext.supported()"
+          [character]="character" [pursuit]="ruleContext.progression()?.pursuit ?? null"
+          [ready]="rulesReady" [visibility]="visibility()" (working)="working.emit($event)" (applied)="restored.emit($event)" />
+      </section>
+
+      <section *ngIf="loaded('habilidades')" [hidden]="!show('habilidades')" [attr.id]="panelId('habilidades')"
+        [attr.role]="panelRole()" [attr.aria-labelledby]="panelLabel('habilidades')" class="tab-content">
+        <h2>Habilidades</h2>
+        <ng-container [ngTemplateOutlet]="originAbility" />
+        <app-character-abilities [character]="character" [compact]="true" [subjectRoll]="ruleContext.supported()"
+          [ready]="rulesReady" [visibility]="visibility()" />
+      </section>
+
+      <section *ngIf="loaded('rituais')" [hidden]="!show('rituais')" [attr.id]="panelId('rituais')"
+        [attr.role]="panelRole()" [attr.aria-labelledby]="panelLabel('rituais')" class="tab-content">
+        <h2>Rituais</h2>
+        <app-paranormal-ritual-panel *ngIf="mode !== 'print' && ruleContext.supported() && field('nex')"
+          [character]="character" [model]="ruleContext.progression()?.rituals ?? null" [ready]="rulesReady" [isMaster]="isMaster"
+          [visibility]="visibility()" [narrative]="ruleContext.progression()?.narrativeCombat === true"
+          (working)="working.emit($event)" (applied)="restored.emit($event)" />
+        <app-sheet-collection-field *ngIf="field('rituais') as ritual" [field]="ritual" [draft]="draft"
+          [campaignId]="character.campaignId" [mode]="mode" (changed)="changed.emit()" />
+        <details *ngIf="mode !== 'print' && character.canEdit && ruleContext.supported()" class="book-detail">
+          <summary>Rolar fórmula de efeito</summary>
+          <label>Fórmula do efeito<input [ngModel]="ritualExpression()" (ngModelChange)="ritualExpression.set($event)"
+            [ngModelOptions]="standalone" maxlength="160" placeholder="2d6+{presenca}"></label>
+          <button type="button" [disabled]="ritualBusy() || !rulesReady || !ritualExpression().trim()" (click)="rollRitual()">Rolar efeito de ritual</button>
+          <button type="button" *ngIf="ruleContext.progression()?.narrativeCombat" [disabled]="ritualBusy() || !rulesReady || !ritualExpression().trim()"
+            (click)="rollRitual(true)">Calcular dano narrativo do ritual</button>
+          <p *ngIf="ritualResult()" role="status">{{ ritualResult() }}</p>
+          <p *ngIf="ritualError()" role="alert">{{ ritualError() }}</p>
+        </details>
+      </section>
+
+      <section *ngIf="loaded('inventario')" [hidden]="!show('inventario')" [attr.id]="panelId('inventario')"
+        [attr.role]="panelRole()" [attr.aria-labelledby]="panelLabel('inventario')" class="tab-content">
+        <h2>Inventário</h2>
+        <div class="field-grid">
+          <app-system-field *ngFor="let key of inventoryFields()" [field]="field(key)" [draft]="draft"
+            [campaignId]="character.campaignId" [mode]="mode" [isMaster]="isMaster" (changed)="changed.emit()" />
+        </div>
+        <app-character-inventory [character]="character" [compact]="true" [paranormal]="ruleContext.progression()?.inventory ?? null"
+          (inventoryChanged)="ruleContext.refresh(true)" />
+        <app-paranormal-scene-tools *ngIf="mode !== 'print' && ruleContext.progression()?.engineering?.length"
+          [character]="character" [engineering]="ruleContext.progression()?.engineering ?? null" [ready]="rulesReady"
+          [visibility]="visibility()" (working)="working.emit($event)" (applied)="restored.emit($event)" />
+      </section>
+
+      <section *ngIf="loaded('paranormal')" [hidden]="!show('paranormal')" [attr.id]="panelId('paranormal')"
+        [attr.role]="panelRole()" [attr.aria-labelledby]="panelLabel('paranormal')" class="tab-content">
+        <h2>Paranormal</h2>
+        <dl class="defense-values"><div><dt>Exposição</dt><dd>{{ number('nex') }}% NEX</dd></div></dl>
+        <div class="field-grid">
+          <app-system-field *ngFor="let item of paranormalFields()" [field]="item" [draft]="draft"
+            [campaignId]="character.campaignId" [mode]="mode" [isMaster]="isMaster" (changed)="changed.emit()" />
+        </div>
+      </section>
+
+      <section *ngIf="loaded('anotacoes')" [hidden]="!show('anotacoes')" [attr.id]="panelId('anotacoes')"
+        [attr.role]="panelRole()" [attr.aria-labelledby]="panelLabel('anotacoes')" class="tab-content">
+        <h2>Anotações</h2>
+        <app-system-field *ngFor="let item of noteFields()" [field]="item" [draft]="draft"
+          [campaignId]="character.campaignId" [mode]="mode" [isMaster]="isMaster" (changed)="changed.emit()" />
+        <details *ngIf="mode !== 'print' && isMaster && privateNotes" class="book-detail">
+          <summary>Anotações privadas</summary>
+          <ng-container *ngTemplateOutlet="privateNotes" />
+        </details>
+        <app-character-history *ngIf="mode !== 'print'" [character]="character" (restored)="restored.emit($event)" />
+      </section>
+
+      <section *ngIf="loaded('progressao')" [hidden]="!show('progressao')" [attr.id]="panelId('progressao')"
+        [attr.role]="panelRole()" [attr.aria-labelledby]="panelLabel('progressao')" class="tab-content">
+        <h2>Progressão</h2>
+        <div *ngIf="field('classe_regra')" class="base-resources">
+          <app-system-field [field]="field('classe_regra')" [draft]="draft" [campaignId]="character.campaignId"
+            [mode]="mode" [isMaster]="isMaster" (changed)="changed.emit()" />
+          <div *ngIf="baseResources() as base">
+            <span>Máximos básicos</span> <strong>PV {{ base.pv }} · PE {{ base.pe }} · SAN {{ base.san }}</strong>
+            <button *ngIf="mode === 'edit' && character.canEdit" type="button" (click)="applyBaseResources()">Aplicar máximos básicos</button>
+          </div>
+        </div>
+        <app-paranormal-progression *ngIf="mode !== 'print' && ruleContext.supported()" [character]="character"
+          [model]="ruleContext.progression()" [ready]="rulesReady" [isMaster]="isMaster" [visibility]="visibility()"
+          (working)="working.emit($event)" (applied)="restored.emit($event)" />
+      </section>
+
+      <section *ngIf="extraFields().length && loaded('extras')" [hidden]="!show('extras')" [attr.id]="panelId('extras')"
+        [attr.role]="panelRole()" [attr.aria-labelledby]="panelLabel('extras')" class="tab-content">
+        <h2>Campos da mesa</h2>
+        <div class="field-grid">
+          <app-system-field *ngFor="let item of extraFields()" [field]="item" [draft]="draft" [campaignId]="character.campaignId"
+            [mode]="mode" [isMaster]="isMaster" (changed)="changed.emit()" />
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <ng-template #originAbility>
+    @if (ruleContext.progression()?.training; as training) {
+      @if (training.origin; as origin) {
+        <details class="book-detail">
+          <summary>Origem · {{ origin.power }} <span *ngIf="origin.effort"> · {{ origin.effort }} PE</span>
+            <span *ngIf="origin.limit"> · 1 por {{ origin.limit }} · {{ training.originUsed ? 'Usado' : 'Disponível' }}</span>
+          </summary>
+          <small>Estudos do Outro Lado · Origens · {{ origin.name }}</small>
+          <p>{{ origin.context }} <strong *ngIf="origin.bonus">+{{ origin.bonus }} no teste.</strong></p>
+          <div *ngIf="mode !== 'print'" class="quick-reference">
+            <button type="button" (click)="pins.toggle('ability:origin')">{{ pins.has('ability:origin') ? 'Desafixar da Geral' : 'Fixar na Geral' }}</button>
+            @if (character.canEdit) {
+              <button *ngIf="origin.limit" type="button" [disabled]="!rulesReady || originBusy()"
+                (click)="originAction('origin-use')">{{ training.originUsed ? 'Liberar novo uso' : 'Marcar uso' }}</button>
+              <button *ngIf="origin.formula" type="button" [disabled]="!rulesReady || originBusy()"
+                (click)="originAction('custom-roll')">Rolar {{ origin.formula }}</button>
+              @for (key of origin.skills; track key) {
+                @if (field(key)?.rollExpression; as expression) {
+                  <span>{{ label(key) }} <app-paranormal-roll [campaignId]="character.campaignId"
+                    [label]="origin.power + ' · ' + label(key)" [values]="draft.fields" [expression]="expression"
+                    [circumstance]="origin.bonus" [visibility]="visibility()" (rolled)="lastRoll.set($event)" /></span>
+                }
+              }
+            }
+          </div>
+          <p *ngIf="originError()" role="alert">{{ originError() }}</p>
+        </details>
+      }
+    }
+  </ng-template>
+  <div *ngIf="mode !== 'print'" class="roll-dock">
+    <div class="roll-dock-bar">
+      <button type="button" class="resource-link" aria-label="Ir aos recursos" (click)="resources.focus(); resources.scrollIntoView({block:'start'})">
+        <span>PV {{ draft.health }}</span> <span>PE {{ draft.mana }}</span> <span>SAN {{ draft.sanity }}</span>
+      </button>
+      <button type="button" [attr.aria-expanded]="trayOpen()" [attr.aria-controls]="'ordem-rolls-' + character.id"
+        (click)="trayOpen.update(open => !open)">Rolagens <span aria-hidden="true">{{ trayOpen() ? '▾' : '▴' }}</span></button>
+      <span *ngIf="lastRoll()" class="last-roll" role="status">{{ lastRoll() }}</span>
+      <label *ngIf="character.campaignId">Visibilidade
+        <select [ngModel]="visibility()" (ngModelChange)="visibility.set($event)" [ngModelOptions]="standalone">
+          <option value="campaign">Mesa</option>
+          <option value="private">Privada</option>
+        </select>
+      </label>
+    </div>
+    <div class="roll-dock-body" [id]="'ordem-rolls-' + character.id" [hidden]="!trayOpen()">
+      <app-dice-panel *ngIf="trayOpen()" [campaignId]="character.campaignId" [subject]="character.id"
+        [rollableSubject]="character.canEdit && ruleContext.supported() ? character : undefined"
+        [subjectReady]="rulesReady" [subjectVisibility]="visibility()" />
+    </div>
+  </div>
+</article>

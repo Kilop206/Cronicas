@@ -48,13 +48,14 @@ import type { ParanormalProgression } from '../../rules/d20-rule-roll-context';
         <summary>Treinamento de perícias</summary>
         @if (!training.registered && character.canEdit) {
           @if (training.origins.length) {
+            <label>Buscar origem<input type="search" [(ngModel)]="originQuery" [ngModelOptions]="standalone"></label>
             <label>Origem para o treinamento
               <select [(ngModel)]="originId" (ngModelChange)="originSkills = ['', '']" [ngModelOptions]="standalone">
                 <option value="">{{ training.manualOrigin ? 'Perícias confirmadas pela mesa' : 'Escolher origem' }}</option>
                 @for (material of originMaterials; track material.id) {
                   <optgroup [label]="material.label">
                     @for (origin of training.origins; track origin.value) {
-                      @if (origin.material === material.id) {
+                      @if (origin.material === material.id && matchesOrigin(origin)) {
                         <option [value]="origin.value" [disabled]="origin.masterOnly && !isMaster && !!character.campaignId">
                           {{ origin.label }}{{ origin.masterOnly && character.campaignId ? ' (confirmação do mestre)' : '' }}
                         </option>
@@ -64,6 +65,13 @@ import type { ParanormalProgression } from '../../rules/d20-rule-roll-context';
                 }
               </select>
             </label>
+          }
+          @if (originDetails(); as details) {
+            <p><strong>{{ details.power }}</strong> · Estudos do Outro Lado, Origens
+              <span *ngIf="details.effort"> · {{ details.effort }} PE</span>
+              <span *ngIf="details.limit"> · 1 por {{ details.limit }}</span>
+              <span *ngIf="details.bonus"> · +{{ details.bonus }}</span>
+              <br>{{ details.context }}</p>
           }
           <fieldset class="progression-grid">
             <legend>Perícias da origem</legend>
@@ -280,6 +288,12 @@ export class ParanormalProgressionComponent implements OnChanges {
   classSelections() {
     return (this.model?.training?.classSkills ?? []).map((group, index) => group.length === 1 ? group[0].value : this.classSkills[index] || '');
   }
+  originQuery = '';
+  matchesOrigin(origin: { value: string; label: string; details?: { power: string } | null }) {
+    const normalize = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+    return origin.value === this.originId || normalize(origin.label + ' ' + (origin.details?.power ?? '')).includes(normalize(this.originQuery.trim()));
+  }
+  originDetails() { return this.model?.training?.origins.find(item => item.value === this.originId)?.details; }
   originGroups() {
     const training = this.model?.training;
     const origin = training?.origins.find(item => item.value === this.originId);

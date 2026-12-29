@@ -3,26 +3,38 @@ import { Component, Input, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { AbilityInput, ApiService, Character, CharacterAbility, DiceRoll, apiError } from '../../api';
+import { SheetPins } from '../sheets/components/sheet-pins';
 
 const blank = (): AbilityInput => ({ name: '', description: '', cost: '', effect: '', duration: '', limitations: '', recharge: '', rollExpression: null, version: 1 });
 
 @Component({
   selector: 'app-character-abilities', standalone: true, imports: [CommonModule, FormsModule],
   template: `
-    <section class="editor-panel abilities-panel">
-      <div class="panel-heading"><span>APTIDÕES</span><h2>Habilidades</h2></div>
+    <section class="editor-panel abilities-panel" [class.compact-abilities]="compact">
+      <div *ngIf="!compact" class="panel-heading"><span>APTIDÕES</span><h2>Habilidades</h2></div>
       <p *ngIf="loading()" class="muted">Carregando habilidades...</p>
       <p *ngIf="error()" class="notice error" role="alert">{{ error() }}</p>
       <div *ngIf="!loading()" class="ability-list">
-        <article *ngFor="let ability of abilities()" class="ability-row">
+        <label *ngIf="compact && abilities().length">Buscar habilidade<input type="search" [(ngModel)]="query"></label>
+        <article *ngFor="let ability of filtered()" class="ability-row">
+          <details *ngIf="compact; else expanded">
+            <summary><strong>{{ ability.name }}</strong><span *ngIf="ability.cost">{{ ability.cost }}</span></summary>
+            <ng-container *ngTemplateOutlet="expanded" />
+          </details>
+          <ng-template #expanded>
+          <button *ngIf="compact && pins" type="button" class="text-link" [attr.aria-pressed]="pins.has('ability:' + ability.id)"
+            (click)="pins.toggle('ability:' + ability.id)">{{ pins.has('ability:' + ability.id) ? 'Desafixar da Geral' : 'Fixar na Geral' }}</button>
           <div class="ability-head"><div><h3>{{ ability.name }}</h3><small *ngIf="ability.cost">Custo: {{ ability.cost }}</small></div>
             <div *ngIf="character.canEdit" class="ability-actions"><button type="button" class="text-link" (click)="edit(ability)" [disabled]="busy()">Editar</button><button type="button" class="text-link danger" (click)="remove(ability)" [disabled]="busy()">{{ removingId() === ability.id ? 'Confirmar exclusão' : 'Excluir' }}</button></div></div>
           <p *ngIf="ability.description">{{ ability.description }}</p><p *ngIf="ability.effect"><b>Efeito:</b> {{ ability.effect }}</p>
           <p *ngIf="ability.duration || ability.recharge" class="ability-meta"><span *ngIf="ability.duration">Duração: {{ ability.duration }}</span><span *ngIf="ability.recharge">Recarga: {{ ability.recharge }}</span></p>
           <p *ngIf="ability.limitations" class="ability-meta">Limitações: {{ ability.limitations }}</p>
-          <div *ngIf="ability.rollExpression" class="ability-roll"><code>{{ ability.rollExpression }}</code><button *ngIf="character.canEdit" type="button" class="button button-small secondary" (click)="roll(ability)" [disabled]="rollBusy() === ability.id">{{ rollBusy() === ability.id ? 'Rolando...' : 'Rolar na campanha' }}</button><strong *ngIf="lastRoll()?.abilityId === ability.id" role="status">Resultado {{ lastRoll()?.result?.total }}</strong></div>
+          <div *ngIf="ability.rollExpression" class="ability-roll"><code>{{ ability.rollExpression }}</code><button *ngIf="character.canEdit" type="button" class="button button-small secondary" (click)="roll(ability)"
+            [disabled]="rollBusy() !== null || subjectRoll && !ready">{{ rollBusy() === ability.id ? 'Rolando...' : 'Rolar habilidade' }}</button><strong *ngIf="lastRoll()?.abilityId === ability.id" role="status">Resultado {{ lastRoll()?.result?.total }}</strong></div>
+          </ng-template>
         </article>
         <p *ngIf="abilities().length === 0" class="muted">Nenhuma habilidade registrada.</p>
+        <p *ngIf="compact && abilities().length && !filtered().length" role="status">Nenhuma habilidade corresponde à busca.</p>
       </div>
       <form *ngIf="character.canEdit && !loading()" class="ability-form" (ngSubmit)="save()" #form="ngForm">
         <div class="section-heading"><h3>{{ editingId() ? 'Editar habilidade' : 'Adicionar habilidade' }}</h3><button *ngIf="editingId()" type="button" class="text-link" (click)="cancel()">Cancelar</button></div>
@@ -52,16 +64,35 @@ const blank = (): AbilityInput => ({ name: '', description: '', cost: '', effect
     .ability-form { border-top: 1px solid var(--border); padding-top: 18px; }
     .ability-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .ability-form label { margin-bottom: 12px; }
+    .compact-abilities { margin: 0; padding: 0; border: 0; background: transparent; }
+    .compact-abilities .ability-list { margin: 0 0 .6rem; }
+    .compact-abilities .ability-row { padding: .35rem .1rem; }
+    .compact-abilities .ability-row summary { cursor: pointer; }
+    .compact-abilities .ability-row summary span { margin-inline-start: .5rem; color: var(--muted); font-size: .8rem; }
+    .compact-abilities .ability-head { justify-content: flex-end; }
+    .compact-abilities .ability-head > div:first-child { display: none; }
     @media (max-width: 600px) { .ability-fields { grid-template-columns: 1fr; } .ability-head { display: block; } .ability-actions { margin-top: 10px; } }
     @media print { .abilities-panel { color: #171717; border: 0; padding: 14px 0; background: white; } .ability-head small, .ability-meta { color: #444; } .ability-actions, .ability-form, .ability-roll button { display: none; } }
   `]
 })
 export class CharacterAbilitiesComponent implements OnInit {
   @Input({ required: true }) character!: Character;
+  @Input() compact = false;
+  readonly pins = inject(SheetPins, { optional: true });
+  pinned() { return this.abilities().filter(item => this.pins?.has('ability:' + item.id)); }
+  @Input() subjectRoll = false;
+  @Input() ready = false;
+  @Input() visibility: 'campaign' | 'private' = 'campaign';
   private api = inject(ApiService);
   abilities = signal<CharacterAbility[]>([]); loading = signal(true); busy = signal(false); error = signal('');
   editingId = signal<string | null>(null); removingId = signal<string | null>(null); rollBusy = signal<string | null>(null);
-  lastRoll = signal<{ abilityId: string; result: DiceRoll } | null>(null); draft = blank();
+  lastRoll = signal<{ abilityId: string; result: Pick<DiceRoll, 'total'> } | null>(null); draft = blank();
+  query = '';
+  filtered() {
+    if (!this.compact || !this.query.trim()) return this.abilities();
+    const term = this.query.trim().toLocaleLowerCase('pt-BR');
+    return this.abilities().filter(ability => ability.name.toLocaleLowerCase('pt-BR').includes(term));
+  }
   ngOnInit() { this.api.abilities(this.character.id).pipe(finalize(() => this.loading.set(false))).subscribe({ next: items => this.abilities.set(items), error: e => this.error.set(apiError(e)) }); }
   edit(ability: CharacterAbility) { this.editingId.set(ability.id); this.removingId.set(null); this.draft = { name: ability.name, description: ability.description, cost: ability.cost, effect: ability.effect, duration: ability.duration, limitations: ability.limitations, recharge: ability.recharge, rollExpression: ability.rollExpression, version: ability.version }; }
   cancel() { this.editingId.set(null); this.draft = blank(); }
@@ -84,9 +115,17 @@ export class CharacterAbilitiesComponent implements OnInit {
     });
   }
   roll(ability: CharacterAbility) {
-    if (!ability.rollExpression) return;
+    if (!ability.rollExpression || this.rollBusy() || this.subjectRoll && !this.ready) return;
     this.error.set(''); this.rollBusy.set(ability.id);
-    this.api.roll(this.character.campaignId, ability.rollExpression, 'campaign', crypto.randomUUID())
+    if (this.subjectRoll) {
+      this.api.applyCharacterRule(this.character.id, this.character.version, { action: 'custom-roll', expression: ability.rollExpression,
+        amount: 0, option: ability.name.slice(0, 80), visibility: this.visibility }).pipe(finalize(() => this.rollBusy.set(null))).subscribe({
+        next: result => { if (result.rolls.length) this.lastRoll.set({ abilityId: ability.id, result: result.rolls[0] }); },
+        error: e => this.error.set(apiError(e))
+      });
+      return;
+    }
+    this.api.roll(this.character.campaignId, ability.rollExpression, this.visibility, crypto.randomUUID())
       .pipe(finalize(() => this.rollBusy.set(null))).subscribe({
         next: result => this.lastRoll.set({ abilityId: ability.id, result }), error: e => this.error.set(apiError(e))
       });

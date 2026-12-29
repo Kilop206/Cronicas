@@ -1,5 +1,9 @@
 # Validação
 
+O teste `VerifyEstudosOrigins` percorre as 61 origens de Estudos e valida as concessões, o saldo de perícias e os controles de uso. O teste `paranormal-progression-smoke.mjs` usa a origem Paramédico. O teste `paranormal-rules-smoke.mjs` confere dano com um passo pela aba Geral e compara a ficha inteira antes e depois. O teste `paranormal-ritual-smoke.mjs` recarrega a página com um ritual fixado.
+
+O teste de progressão também tenta registrar Amalgamado como jogador, confirma com uma conta de mestre e verifica concorrência e proteção do marcador de uso. Em Chromium, o teste de cenas cria uma ficha pessoal a partir do modelo pronto de Ordem e percorre as nove abas nas larguras de 390, 1.024 e 1.440 pixels. O servidor de prévia deve encaminhar as requisições para a mesma API configurada em `SMOKE_BASE_URL`.
+
 Use .NET SDK 10, Node compatível com Angular 21 e PostgreSQL local descartável. Os comandos abaixo partem da raiz.
 
 ```powershell
@@ -39,3 +43,5 @@ O smoke de regras também cria um ataque pelo catálogo, confirma uma fase no es
 Os testes de cobertura conferem modificações incompatíveis, duplicadas e acima da categoria IV. Os smokes de regras e inventário registram melhorias pelo formulário, conferem os dados do crítico e verificam a preservação do perfil quando um cliente antigo edita o item.
 
 Execute `node scripts/paranormal-scene-smoke.mjs` para verificar a confirmação separada das rolagens de perseguição, a infraestrutura de Engenharia, a tabela de defeitos e a preservação de PV, PE, SAN e revisão durante as rolagens. O script também verifica a rejeição dos comandos de Ordem que alteravam os recursos por diferença. `ORDEM_SMOKE_WEB_URL` habilita a verificação desses fluxos em Chromium.
+
+O mesmo smoke verifica o histórico de dados privados com dois usuários, rolagem de perícia com ajuste, preservação dos filtros entre abas, edição de PV e SAN com salvamento automático, navegação por teclado e largura da página em 390 e 1.440 pixels. Defina `ORDEM_SMOKE_CAPTURES` para salvar as capturas em um diretório local. Os testes determinísticos verificam também as reações defensivas e a aplicação de Passos de Dano antes do crítico.

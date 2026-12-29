@@ -3,7 +3,7 @@ import type { SystemMigrationInput, SystemMigrationOptions, SystemMigrationPrevi
 import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
-import { catchError, finalize, map, Observable, of, shareReplay, tap, throwError, TimeoutError } from 'rxjs';
+import { catchError, finalize, map, Observable, of, shareReplay, Subject, tap, throwError, TimeoutError } from 'rxjs';
 import type { ParanormalThreatSheet, ThreatCommand } from '../models/paranormal-threat';
 import type { RitualCommand, RitualDefinition } from '../models/paranormal-rituals';
 import type { EngineeringCheck, PursuitSetup } from '../models/paranormal-scene-rules';
@@ -17,6 +17,8 @@ export class ApiService {
   user = signal<User | null>(null);
   sessionExpired = signal(false);
   sessionCheckError = signal('');
+  private readonly characterRollEvents = new Subject<{ characterId: string; message: string }>();
+  readonly characterRolled = this.characterRollEvents.asObservable();
   private loaded = false;
   private checking?: Observable<boolean>;
 
@@ -161,8 +163,10 @@ export class ApiService {
   applyCharacterRule(id: string, expectedVersion: number, command: { action: string; amount: number; option: string | null; visibility: DiceRoll['visibility']; expression?: string; damage?: DamageEvent; weapon?: WeaponContext; circumstance?: number; jujutsu?:import('../contracts/api-models').FmActionContext;
     initialAttributes?: Record<string, number>; exposureGain?: number; language?: { name: string; family: string; reference: boolean; related: boolean; tutor: boolean; paranormal: boolean };
     training?: { origin: string[]; class: string[]; choices: string[]; originId?: string }; narrative?: boolean; ritual?: RitualCommand;
-    weaponModifications?: { weapon: string[]; ammunition: string[] }; pursuit?: PursuitSetup; engineering?: EngineeringCheck }) {
-    return this.http.post<{ character: Character; message: string; rolls: { expression: string; rolls: number[]; keptIndexes: number[]; modifier: number; total: number }[]; damage?: DamageResolution | null }>(`/api/characters/${id}/rules`, { expectedVersion, command }, { withCredentials: true });
+    weaponModifications?: { weapon: string[]; ammunition: string[] }; pursuit?: PursuitSetup; engineering?: EngineeringCheck; damageSteps?: number }) {
+    return this.http.post<{ character: Character; message: string; rolls: { expression: string; rolls: number[]; keptIndexes: number[]; modifier: number; total: number }[]; damage?: DamageResolution | null }>(`/api/characters/${id}/rules`, { expectedVersion, command }, { withCredentials: true }).pipe(
+      tap(result => { if (result.rolls.length) this.characterRollEvents.next({ characterId: id, message: result.message }); })
+    );
   }
   updateCharacter(id: string, data: CharacterInput) { return this.http.put<Character>(`/api/characters/${id}`, data, { withCredentials: true }); }
   deleteCampaign(id: string, name: string, updatedAt: string) { return this.http.delete<void>(`/api/campaigns/${id}`, { body: { name, updatedAt }, withCredentials: true }); }

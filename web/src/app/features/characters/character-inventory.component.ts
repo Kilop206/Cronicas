@@ -11,8 +11,8 @@ const blankProfile = (): ParanormalItemProfile => ({ spaces: 1, tier: null, carr
 @Component({
   selector: 'app-character-inventory', standalone: true, imports: [CommonModule, FormsModule],
   template: `
-    <section class="editor-panel inventory-panel">
-      <div class="panel-heading"><span>PERTENCES</span><h2>Inventário</h2></div>
+    <section class="editor-panel inventory-panel" [class.compact-inventory]="compact">
+      <div *ngIf="!compact" class="panel-heading"><span>PERTENCES</span><h2>Inventário</h2></div>
       @if (paranormal; as load) {
         <p class="inventory-summary" role="status">{{ load.spaces | number:'1.0-2' }} espaços carregados · {{ load.capacity }} sem penalidade · máximo {{ load.maximum }}</p>
         @if (load.overMaximum) { <p class="notice error">A carga excede o máximo. Guarde ou descarte parte do equipamento.</p> }
@@ -35,7 +35,7 @@ const blankProfile = (): ParanormalItemProfile => ({ spaces: 1, tier: null, carr
       }
       <p *ngIf="loading()" class="muted">Carregando inventário...</p>
       <p *ngIf="error()" class="notice error" role="alert">{{ error() }}</p>
-      <div *ngIf="!loading()" class="inventory-list">
+      <div *ngIf="!loading() && (!paranormal || !compact)" class="inventory-list">
         <article *ngFor="let item of items()" class="inventory-row">
           <div>
             <strong>{{ item.name }}</strong>
@@ -65,23 +65,69 @@ const blankProfile = (): ParanormalItemProfile => ({ spaces: 1, tier: null, carr
         </article>
         <p *ngIf="items().length === 0" class="muted">Nenhum item registrado.</p>
       </div>
+      <div *ngIf="!loading() && paranormal && compact" class="inventory-list inventory-table-wrap">
+        <p *ngIf="!items().length" class="muted">Nenhum item registrado.</p>
+        <table *ngIf="items().length" class="inventory-table" aria-label="Inventário do agente">
+          <thead><tr><th scope="col">Item</th><th scope="col">Qtd.</th><th scope="col">Cat.</th>
+            <th scope="col">Espaços</th><th scope="col">Estado</th><th scope="col" *ngIf="character.canEdit">Ações</th></tr></thead>
+          <tbody><tr *ngFor="let item of items()">
+            <th scope="row">
+              <details>
+                <summary>{{ item.name }}</summary>
+                <p *ngIf="item.notes">{{ item.notes }}</p>
+                <p *ngIf="referenceOf(item) as reference">{{ sourceLabel(reference.material) }} · p. {{ reference.page }}</p>
+                <small *ngIf="item.paranormal?.modifications?.length">Modificações: {{ modificationNames(item).join(', ') }}</small>
+              </details>
+            </th>
+            <td>
+              <div *ngIf="character.canEdit; else quantity" class="inventory-quantity">
+                <button type="button" [attr.aria-label]="'Diminuir quantidade de ' + item.name" [disabled]="busy() || !!editingId() || item.quantity <= 1" (click)="adjustQuantity(item, -1)">−</button>
+                <input type="number" inputmode="numeric" min="1" max="9999" [value]="item.quantity"
+                  [disabled]="busy() || !!editingId()" [attr.aria-label]="'Quantidade de ' + item.name" (change)="setQuantity(item, $event)">
+                <button type="button" [attr.aria-label]="'Aumentar quantidade de ' + item.name" [disabled]="busy() || !!editingId() || item.quantity >= 9999" (click)="adjustQuantity(item, 1)">+</button>
+              </div>
+              <ng-template #quantity>{{ item.quantity }}</ng-template>
+            </td>
+            <td>{{ item.paranormal?.tier != null ? tierLabels[item.paranormal!.tier!] : '—' }}</td>
+            <td>{{ item.paranormal ? (item.paranormal.spaces * item.quantity | number:'1.0-2') : '—' }}</td>
+            <td>{{ item.paranormal ? item.paranormal.carried ? 'Carregado' : 'Armazenado' : 'Sem perfil' }}</td>
+            <td *ngIf="character.canEdit" class="table-actions">
+              <button type="button" class="text-link" [disabled]="busy()" (click)="edit(item)">Editar</button>
+              <button *ngIf="item.paranormal as profile" type="button" class="text-link" [disabled]="busy() || !!editingId()"
+                [attr.aria-label]="(profile.carried ? 'Armazenar ' : 'Carregar ') + item.name"
+                (click)="move(item, profile)">{{ profile.carried ? 'Armazenar' : 'Carregar' }}</button>
+              <button type="button" class="text-link danger" [disabled]="busy()" (click)="remove(item)">{{ removingId() === item.id ? 'Confirmar exclusão' : 'Excluir' }}</button>
+            </td>
+          </tr></tbody>
+        </table>
+      </div>
       <form *ngIf="character.canEdit && !loading()" class="inventory-form" (ngSubmit)="save()" #form="ngForm">
         <div class="section-heading"><h3>{{ editingId() ? 'Editar item' : 'Adicionar item' }}</h3><button *ngIf="editingId()" type="button" class="text-link" (click)="cancel()">Cancelar</button></div>
         @if (paranormal && !editingId()) {
+          @if (compact) {
+            <div class="catalogue-filters">
+              <label>Buscar equipamento<input type="search" name="equipmentFilter" [(ngModel)]="equipmentQuery"></label>
+              <label>Fonte<select name="equipmentSource" [(ngModel)]="equipmentSource">
+                <option value="">Todas</option>
+                @for (material of materials; track material.id) {
+                  <option [value]="material.id">{{ material.name }}</option>
+                }
+              </select></label>
+            </div>
+          }
           <label>Referência de equipamento
             <select name="reference" [ngModel]="profileDraft.reference || ''" (ngModelChange)="selectReference($event)">
               <option value="">Cadastro manual</option>
               @for (material of materials; track material.id) {
                 <optgroup [label]="material.name">
-                  @for (entry of paranormal.catalogue; track entry.id) {
-                    @if (entry.material === material.id) {
-                      <option [value]="entry.id">{{ entry.label }} (p. {{ entry.page }})</option>
-                    }
+                  @for (entry of references(material.id); track entry.id) {
+                    <option [value]="entry.id">{{ entry.label }} (p. {{ entry.page }})</option>
                   }
                 </optgroup>
               }
             </select>
           </label>
+          <small *ngIf="chosenReference() as entry">{{ sourceLabel(entry.material) }} · p. {{ entry.page }} · categoria {{ tierLabels[entry.tier] }} · {{ entry.spaces }} espaços</small>
         }
         <div class="inventory-fields">
           <label class="inventory-name">Nome<input name="name" [(ngModel)]="draft.name" required maxlength="120" placeholder="Nome do item"></label>
@@ -121,6 +167,12 @@ const blankProfile = (): ParanormalItemProfile => ({ spaces: 1, tier: null, carr
   styles: [`
     .inventory-panel { margin-top: 26px; }
     .inventory-summary { color: var(--muted); font-size: 13px; }
+    .compact-inventory { margin: 0; padding: 0; border: 0; background: transparent; container-type: inline-size; }
+    .compact-inventory .inventory-fields > * { min-width: 0; }
+    @container (max-width: 560px) {
+      .compact-inventory .inventory-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .compact-inventory .inventory-name { grid-column: 1 / -1; }
+    }
     .inventory-list { border-top: 1px solid var(--border); margin: 18px 0; }
     .inventory-row { display: flex; align-items: start; justify-content: space-between; gap: 18px; border-bottom: 1px solid var(--border); padding: 14px 0; }
     .inventory-row > div:first-child { min-width: 0; flex: 1; }
@@ -138,6 +190,15 @@ const blankProfile = (): ParanormalItemProfile => ({ spaces: 1, tier: null, carr
     .inventory-form .inventory-check { display: flex; gap: 8px; align-items: center; }
     .inventory-check input { width: auto; }
     .inventory-upgrades { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 12px; }
+    .inventory-table-wrap { overflow-x: auto; }
+    .inventory-table { width: 100%; border-collapse: collapse; font-size: .81rem; }
+    .inventory-table :is(th, td) { padding: .32rem .4rem; border-bottom: 1px solid var(--border); text-align: start; vertical-align: top; }
+    .inventory-table th[scope=row] { font-weight: 500; overflow-wrap: anywhere; }
+    .inventory-table td :is(input, button) { margin: 0; }
+    .inventory-table input { width: 3.2rem; min-height: 2rem; padding: .15rem; text-align: center; }
+    .inventory-table summary { cursor: pointer; }
+    .table-actions button { margin-inline-end: .45rem !important; }
+    .catalogue-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
     .inventory-quotas ul { margin-block: 8px; }
     @media (max-width: 720px) { .inventory-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } .inventory-name { grid-column: 1 / -1; } }
     @media (max-width: 430px) { .inventory-row { display: block; } .inventory-actions { margin-top: 10px; } }
@@ -147,13 +208,31 @@ const blankProfile = (): ParanormalItemProfile => ({ spaces: 1, tier: null, carr
 export class CharacterInventoryComponent implements OnInit {
   @Input({ required: true }) character!: Character;
   @Input() paranormal: ParanormalInventoryView | null = null;
+  @Input() compact = false;
   @Output() inventoryChanged = new EventEmitter<void>();
   private api = inject(ApiService);
   items = signal<InventoryItem[]>([]); loading = signal(true); busy = signal(false); error = signal('');
   editingId = signal<string | null>(null); removingId = signal<string | null>(null); draft = blank();
   profileDraft = blankProfile();
   readonly tierLabels = ['0', 'I', 'II', 'III', 'IV'];
-  readonly materials = [{ id: 'ordem-1.3', name: 'Livro de Regras' }, { id: 'sobrevivendo-1.3', name: 'Sobrevivendo ao Horror' }];
+  equipmentQuery = '';
+  equipmentSource = '';
+  readonly materials = [{ id: 'ordem-1.3', name: 'Livro de Regras' }, { id: 'sobrevivendo-1.3', name: 'Sobrevivendo ao Horror' },
+    { id: 'estudos-outro-lado', name: 'Estudos do Outro Lado' }];
+  sourceLabel(id: string) { return this.materials.find(material => material.id === id)?.name ?? id; }
+  references(material: string) {
+    const normalized = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+    const query = normalized(this.equipmentQuery.trim());
+    return this.paranormal?.catalogue.filter(entry => entry.material === material &&
+      (!this.equipmentSource || entry.material === this.equipmentSource) &&
+      (!query || normalized(entry.label).includes(query) || entry.id === this.profileDraft.reference)) ?? [];
+  }
+  chosenReference() { return this.paranormal?.catalogue.find(entry => entry.id === this.profileDraft.reference); }
+  referenceOf(item: InventoryItem) { return this.paranormal?.catalogue.find(entry => entry.id === item.paranormal?.reference); }
+  modificationNames(item: InventoryItem) {
+    const options = this.referenceOf(item)?.modificationOptions;
+    return (item.paranormal?.modifications ?? []).map(id => options?.find(option => option.id === id)?.label ?? id);
+  }
   ngOnInit() { this.load(); }
   load() { this.api.inventory(this.character.id).pipe(finalize(() => this.loading.set(false))).subscribe({ next: items => this.items.set(items), error: e => this.error.set(apiError(e)) }); }
   totalWeight() { return this.items().reduce((sum, item) => sum + item.quantity * item.weight, 0); }
@@ -191,6 +270,13 @@ export class CharacterInventoryComponent implements OnInit {
   adjustQuantity(item: InventoryItem, delta: -1 | 1) {
     const quantity = item.quantity + delta;
     if (quantity < 1 || quantity > 9999) return;
+    this.updateItem(item, { ...this.input(item), quantity });
+  }
+  setQuantity(item: InventoryItem, event: Event) {
+    const input = event.target as HTMLInputElement;
+    const quantity = input.valueAsNumber;
+    input.value = String(item.quantity);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 9999 || quantity === item.quantity) return;
     this.updateItem(item, { ...this.input(item), quantity });
   }
   move(item: InventoryItem, profile: ParanormalItemProfile) {

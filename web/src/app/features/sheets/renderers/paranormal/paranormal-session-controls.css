@@ -1,0 +1,55 @@
+.attribute-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .1rem; border-block: 1px solid #51363f; padding-block: .25rem; }
+.attribute-value { display: grid; justify-items: center; gap: .15rem; min-width: 0; }
+.attribute-value > span { color: #e69b92; font-size: .68rem; font-weight: 700; }
+.attribute-value strong { font: 700 1.22rem Georgia, serif; }
+.attribute-value input { width: 100%; max-width: 3rem; min-width: 0; padding: .1rem; text-align: center; }
+
+.resource { --meter: #d97676; border-bottom: 1px solid #51363f; padding: .1rem 0 .25rem; }
+.resource.sanity { --meter: #8b9fee; }
+.resource.effort { --meter: #d6b364; }
+.resource.critical .resource-key { text-decoration: underline; text-underline-offset: .2em; }
+.resource-row { display: grid; grid-template-columns: 2rem minmax(2rem, 1fr) auto; align-items: center; gap: .35rem; min-height: 1.55rem; }
+.resource-key { color: var(--meter); font-size: .76rem; font-weight: 750; }
+.resource-track { height: .38rem; background: #44343f; }
+.resource-track i { display: block; height: 100%; background: var(--meter); }
+.resource-value { display: flex; align-items: baseline; gap: .2rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.resource-value small { color: #c4afb1; }
+.resource :is(button, input) { min-width: 0; padding: .08rem .2rem; margin: 0; border: 1px solid #80595e; background: #2a2028; color: #fff1e7; text-align: center; }
+.resource input { width: 3.15rem; appearance: textfield; font-size: .79rem; }
+.resource input::-webkit-inner-spin-button { appearance: none; }
+.resource-value input { font-weight: 750; }
+.resource-actions { display: flex; align-items: center; gap: .2rem; justify-content: flex-end; }
+.resource-actions button { min-height: 1.5rem; min-width: 1.6rem; cursor: pointer; }
+.resource-actions button:disabled { opacity: .45; cursor: default; }
+.resource-max { display: flex; gap: .25rem; align-items: center; margin: 0 0 0 .2rem; font-size: .71rem; }
+
+.skill-filters { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: .4rem .7rem; margin-bottom: .55rem; }
+.skill-filters label { font-size: .8rem; min-width: 0; }
+.skill-filters :is(input, select) { width: 100%; margin: .18rem 0 0; }
+.skill-table-wrap { overflow-x: auto; }
+.skill-table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+.skill-table thead { color: #e4c2c1; background: #30222a; }
+.skill-table :is(th, td) { padding: .2rem .42rem; text-align: center; border-bottom: 1px solid #45343c; }
+.skill-table th:first-child { text-align: left; }
+.skill-table th[scope="row"] { min-width: 6rem; }
+.skill-table tbody th { font-weight: 500; }
+.skill-table tbody tr.trained th { font-weight: 700; color: #f4e5d7; }
+.skill-table tbody tr:hover { background: #2b2129; }
+.skill-table summary { cursor: pointer; line-height: 1.4; }
+.skill-table input { width: 3.1rem; margin: 0; padding: .2rem; text-align: center; font-size: .79rem; }
+.skill-breakdown { font-size: .77rem; margin-block: .3rem; color: #cab9b6; }
+.skill-edit { display: flex; flex-wrap: wrap; gap: .35rem; }
+.skill-edit label { display: flex; gap: .25rem; align-items: center; font-size: .74rem; }
+:is(input, select, summary, button):focus-visible { outline: 2px solid #edaa9f; outline-offset: 2px; }
+@media (max-width: 560px) {
+  .skill-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .skill-table :is(th, td) { padding-inline: .2rem; }
+  .resource { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem; }
+  .resource:has(.resource-max) { grid-template-columns: minmax(0, 1fr); }
+  .resource-actions button { min-height: 2.65rem; min-width: 2.15rem; }
+  .resource-actions input { width: 2.65rem; }
+  .resource-value input { width: 2.75rem; }
+}
+@media print {
+  .skill-table, .skill-table thead, .attribute-value > span { background: #fff; color: #111; }
+}

@@ -100,9 +100,14 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     const page = await context.newPage();
     await page.goto(new URL(`/characters/${actor.id}`, origin).href);
     const renderer = page.locator('app-paranormal-sheet:visible');
-    await renderer.getByRole('button', { name: 'Rituais', exact: true }).click();
+    await renderer.getByRole('tab', { name: 'Rituais', exact: true }).click();
     const panel = renderer.locator('app-paranormal-ritual-panel');
-    await panel.getByRole('button', { name: 'Cicatrização', exact: true }).click();
+    await panel.getByRole('button', { name: 'Fixar ritual Cicatrização', exact: true }).click();
+    await page.reload();
+    const favorites = renderer.getByRole('region', { name: 'Favoritos da sessão' });
+    await favorites.getByRole('button', { name: 'Cicatrização', exact: true }).click();
+    await renderer.getByRole('tab', { name: 'Rituais', selected: true }).waitFor();
+    await panel.getByRole('button', { name: 'Fixar ritual Cicatrização', pressed: true }).click();
     await panel.getByLabel('Forma do ritual').selectOption('discente');
     await panel.getByRole('button', { name: 'Rolar efeito do catálogo' }).click();
     await panel.getByText(/Cicatrização: cura/).waitFor();

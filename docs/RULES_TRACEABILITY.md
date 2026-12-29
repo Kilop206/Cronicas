@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | OP | Ordem Paranormal RPG, Livro de Regras v1.3 | `referências/ordem-paranormal-rpg-v1-3-lyfxjj.pdf`, 332 páginas PDF. A numeração impressa indicada abaixo começa dez páginas após o início do PDF. |
 | SH | Sobrevivendo ao Horror v1.3 | `referências/sobrevivendo-ao-horror-v1-3-1.pdf`, 226 páginas PDF. |
-| EO | Estudos do Outro Lado | Revisão do Google Docs modificada em 27/12/2026 às 15:35 UTC. A cópia local de 185 páginas inclui os capítulos consultados. Os títulos das seções identificam a revisão online, pois o sumário e as páginas da exportação local podem divergir. [Documento autorizado](https://docs.google.com/document/d/1qayPbnAQlhpE_qmTHqCq6KHw9Q-wJXtivVdDC_LnS0M/edit) |
+| EO | Estudos do Outro Lado | Revisão do Google Docs modificada em 27/12/2026 às 17:08 UTC. Os títulos das seções identificam as regras conferidas nessa revisão. As referências a páginas PDF indicam a cópia local de 185 páginas. [Documento autorizado](https://docs.google.com/document/d/1qayPbnAQlhpE_qmTHqCq6KHw9Q-wJXtivVdDC_LnS0M/edit) |
 | G | Guia de Criação de Ameaças, v0.2 experimental | `referências/Guia_de_Criacao_de_Ameacas.pdf`, 12 páginas. Considerado homebrew. |
 
 O inventário abaixo registra regras verificadas e lacunas por seção. Cada entrada do catálogo de rituais tem uma referência de edição e página em `ritual-catalogue.json`. A enumeração individual dos demais catálogos está pendente. “Parcial” significa que o código executa o comportamento descrito na linha, com o restante identificado na mesma linha.
@@ -41,6 +41,7 @@ O inventário abaixo registra regras verificadas e lacunas por seção. Cada ent
 | Demais modificações de armas e Carregador Rápido | OP pp. 60–61 e SH p. 38 | Pendente | Ataque, saque, alcance, camuflagem, rajadas, Furtividade e recarga em contexto. | — |
 | Defesa e deslocamento por condições | OP pp. 82–89 e 310–312 | Parcial | `D20Conditions.cs` e projeção Angular | `D20ConditionTests` |
 | Ataque, dano e crítico | OP pp. 84–86 | Executável | `WeaponActions.cs`, `ParanormalThreatRules.cs`, `DamageFormula.cs` | Smoke, `SheetRuleActionTests`, `ParanormalThreatTests` |
+| Bloqueio, esquiva e contra-ataque | OP p. 88, Ações Especiais de Defesa | Parcial | `ParanormalRules.cs` calcula a referência de RD e de bônus de Defesa e indica se há treino para contra-atacar. A ficha exibe os ajustes e a mesa confirma o uso e o limite por rodada. | `ParanormalCoverageTests` |
 | Manobras e oposição | OP pp. 85–86 e 179 | Parcial | Rolagem independente com tamanho; mesa registra a consequência. | `ParanormalThreatManeuverTests` |
 | Interlúdio, dormir e relaxar | OP pp. 92–93 | Parcial | `ParanormalRules.cs` calcula recuperação para ajuste manual | `SheetRuleActionTests` |
 | Sanidade, afinidade e poderes paranormais | OP pp. 110–116 | Parcial | Saldos e condições manuais. Aquisição, benefícios e requisitos pendentes. | Smoke de regras |
@@ -102,7 +103,10 @@ O inventário abaixo registra regras verificadas e lacunas por seção. Cada ent
 | Avanço, conclusão e regressão manual | Relógios narrativos | Executável | `ParanormalClockRules.cs` | Smoke, `ParanormalGuideProgressionTests` |
 | Relógio público, parcial e secreto | Relógios narrativos | Executável | Projeção autorizada em `ParanormalClockEndpoints.cs` | Smoke de regras |
 | Estivador, perícias e Distribuição de Peso | Origens, PDF p. 10 | Executável | `ParanormalTraining` registra Atletismo e Profissão. `ParanormalInventory` aumenta a capacidade em 2 sem alterar Força. | `ParanormalCoverageTests` |
-| Demais origens, poderes gerais, Combatente, Especialista e Ocultista | Criação de Personagem e Classes | Pendente | Opções e efeitos individuais | — |
+| [61 origens e habilidades](ESTUDOS_ORIGINS.md) | Origens, revisão online de 27/12 | Parcialmente implementada | `EstudosOrigins.cs` e `ParanormalTraining.cs` concedem as perícias. A ficha mostra os ajustes, oferece os testes indicados e registra limites manualmente. Consulte o detalhamento por origem. | `VerifyEstudosOrigins`, `paranormal-progression-smoke.mjs` |
+| Amalgamado, Duas Consciências | Origens, revisão online de 27/12 | Parcialmente implementada | O mestre confirma o treinamento, que concede Intuição e Vontade. O registro de uso é manual. Faltam vínculo, sincronização de atributos físicos e estado do corpo, máximos pelos menores valores, evolução conjunta e alternância entre fichas. | `VerifyEstudosOrigins` |
+| Progressão de Passos de Dano | Combate, Passos de Dano, revisão online de 27/12 | Parcial | `EstudosDamageSteps.cs` e `WeaponActions.cs` ajustam o dano-base da arma por saldo declarado, incluindo piso, aproximação pela média e aplicação antes do crítico. Mantêm dados extras e bônus fixos separados. Rituais, ameaças e fontes automáticas de passos ainda precisam de integração. | `ParanormalCoverageTests` |
+| Poderes gerais, Combatente, Especialista e Ocultista | Criação de Personagem e Classes | Pendente | Opções e efeitos individuais | — |
 | Venenos, substâncias, reagentes, implantes, próteses e modificações | Equipamento | Pendente | Catálogos e regras de corpos/equipamentos | — |
 | Robótica, drones, vigilância, veículos, montaria e subaquático | Equipamento e Regras | Pendente | Catálogos, estado e medições | — |
 | Saldo, aumentos permanentes, idioma nativo gratuito e compra de proficiência | Idiomas, PDF pp. 60–61 | Executável | `EstudosLanguages.cs` e painel de Progressão | `ParanormalGuideProgressionTests`, `paranormal-progression-smoke.mjs` |

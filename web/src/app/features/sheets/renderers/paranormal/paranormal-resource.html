@@ -1,0 +1,25 @@
+<div class="resource" [class.health]="key === 'health'" [class.sanity]="key === 'sanity'" [class.effort]="key === 'mana'"
+  [class.critical]="draft[maxKey()] > 0 && percent() <= 25">
+  <div class="resource-row">
+    <span class="resource-key" [title]="label">{{ abbreviation || label }}</span>
+    <div class="resource-track" role="meter" [attr.aria-label]="label" [attr.aria-valuenow]="draft[key]"
+      aria-valuemin="0" [attr.aria-valuemax]="draft[maxKey()]"><i [style.width.%]="percent()"></i></div>
+    <span class="resource-value">
+      <input *ngIf="mode !== 'print' && canEdit; else current" type="number" inputmode="numeric"
+        [attr.aria-label]="'Valor atual de ' + label" [ngModel]="draft[key]" (change)="changeCurrent($event)"
+        (keydown.enter)="$any($event.target).blur(); $event.preventDefault()" [ngModelOptions]="standalone"
+        min="0" [max]="draft[maxKey()]">
+      <ng-template #current><strong>{{ draft[key] }}</strong></ng-template>
+      <small>/ {{ draft[maxKey()] }}</small>
+    </span>
+  </div>
+  <div *ngIf="mode !== 'print' && canEdit" class="resource-actions">
+    <button type="button" [disabled]="draft[key] <= 0 || !validAmount()" [attr.aria-label]="'Diminuir ' + label" (click)="adjust(-1)">−</button>
+    <input type="number" min="1" max="9999" inputmode="numeric" [attr.aria-label]="'Quantidade para ajustar ' + label" [(ngModel)]="amount" [ngModelOptions]="standalone">
+    <button type="button" [disabled]="draft[key] >= draft[maxKey()] || !validAmount()" [attr.aria-label]="'Aumentar ' + label" (click)="adjust(1)">+</button>
+    <label class="resource-max" *ngIf="mode === 'edit'">Máx.
+      <input type="number" [attr.aria-label]="'Máximo de ' + label" [ngModel]="draft[maxKey()]" (change)="changeMaximum($event)"
+        [ngModelOptions]="standalone" min="0" max="9999">
+    </label>
+  </div>
+</div>

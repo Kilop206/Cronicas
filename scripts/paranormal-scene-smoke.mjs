@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 
 const base = new URL(process.env.SMOKE_BASE_URL || 'http://127.0.0.1:5735');
 assert.ok(['127.0.0.1', 'localhost'].includes(base.hostname), 'Use um banco local descartável.');
@@ -39,7 +41,7 @@ await request(`${path}/system`, 'PATCH', gm, { systemId: system.id }, 204);
 const rulesPath = `${path}/paranormal-rules`;
 const { settings } = (await request(rulesPath, 'GET', gm)).body;
 await request(rulesPath, 'PUT', gm, { expectedRevision: 0, settings: {
-  ...settings, options: ['perseguicoes', 'estudos-engenharia'], allowedMaterials: ['ordem-1.3', 'sobrevivendo-1.3', 'estudos-outro-lado']
+  ...settings, options: ['perseguicoes', 'estudos-engenharia', 'estudos-passos-dano'], allowedMaterials: ['ordem-1.3', 'sobrevivendo-1.3', 'estudos-outro-lado']
 } });
 let sheet = (await request(`${path}/characters`, 'POST', player, {
   name: 'Operadora de testes', health: 7, maxHealth: 10, sanity: 8, maxSanity: 12, mana: 4, maxMana: 5,
@@ -86,6 +88,14 @@ const defect = await command({ action: 'engineering-defect', engineering: {
 } });
 assert.equal(defect.rolls[0].expression, '1d8');
 assert.deepEqual((await request(sheetPath, 'GET', player)).body, beforeProject);
+const custom = await command({ action: 'custom-roll', visibility: 'private', expression: '2d20kl1+1d6+3' });
+assert.equal(custom.rolls[0].rolls.length, 3);
+assert.equal(custom.rolls[0].keptIndexes.length, 2);
+const historyPath = `${path}/rolls?subject=${sheet.id}`;
+const readRolls = async accountCookie => (await request(historyPath, 'GET', accountCookie)).body;
+assert.ok((await readRolls(player)).some(roll => roll.expression === '2d20kl1+1d6+3' && roll.subjectId === sheet.id && roll.visibility === 'private'));
+assert.ok(!(await readRolls(gm)).some(roll => roll.expression === '2d20kl1+1d6+3'));
+assert.deepEqual((await request(sheetPath, 'GET', player)).body, beforeProject);
 
 if (process.env.ORDEM_SMOKE_WEB_URL) {
   const origin = new URL(process.env.ORDEM_SMOKE_WEB_URL);
@@ -99,18 +109,106 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     const page = await context.newPage();
     await page.goto(new URL(`/characters/${sheet.id}`, origin).href);
     const renderer = page.locator('app-paranormal-sheet:visible');
-    await renderer.getByRole('button', { name: 'Combate', exact: true }).click();
-    const panel = renderer.locator('app-paranormal-scene-tools');
+    await renderer.getByRole('tab', { name: 'Combate', exact: true }).click();
+    const panel = renderer.locator('app-paranormal-scene-tools:visible');
     await panel.getByRole('button', { name: 'Registrar perseguição', exact: true }).click();
     await panel.getByRole('button', { name: 'Rolar perseguição', exact: true }).click();
     await panel.getByText(/0\/3 sucessos/).waitFor();
     await panel.getByRole('button', { name: 'Confirmar sucesso', exact: true }).click();
     await panel.getByText(/1\/3 sucessos/).waitFor();
+    await renderer.getByRole('tab', { name: 'Inventário', exact: true }).click();
     await panel.getByText('Projetos de engenharia', { exact: true }).click();
     await panel.getByRole('button', { name: 'Rolar etapa do projeto', exact: true }).click();
     await panel.getByText(/Planejamento: per_tecnologia/).waitFor();
     const afterBrowser = (await request(sheetPath, 'GET', player)).body;
     assert.deepEqual([afterBrowser.health, afterBrowser.mana, afterBrowser.sanity], [7, 4, 8]);
+    await renderer.getByRole('tab', { name: 'Perícias', exact: true }).click();
+    await renderer.getByLabel('Buscar perícia').fill('atletismo');
+    await renderer.getByLabel('Ajuste circunstancial de per_atletismo').fill('4');
+    const checkRequest = page.waitForResponse(response => response.request().method() === 'POST' &&
+      response.url().endsWith(`${sheetPath}/rules`) && response.request().postDataJSON().command.action === 'test');
+    await renderer.getByRole('button', { name: 'Rolar per_atletismo', exact: true }).click();
+    assert.equal((await (await checkRequest).json()).rolls[0].modifier, 4);
+    await renderer.getByRole('tab', { name: 'Inventário', exact: true }).click();
+    await renderer.getByRole('tab', { name: 'Perícias', exact: true }).click();
+    assert.equal(await renderer.getByLabel('Buscar perícia').inputValue(), 'atletismo');
+    await renderer.getByLabel('Quantidade para ajustar Vida').fill('2');
+    const save = page.waitForResponse(response => response.request().method() === 'PUT' && response.url().endsWith(sheetPath));
+    await renderer.getByRole('button', { name: 'Diminuir Vida', exact: true }).click();
+    assert.equal((await (await save).json()).health, 5);
+    assert.equal(await renderer.getByRole('tab', { name: 'Perícias' }).getAttribute('aria-selected'), 'true');
+    await renderer.getByRole('button', { name: /^Rolagens/ }).click();
+    const dice = renderer.locator('app-dice-panel');
+    await dice.getByLabel('Expressão').fill('1d4+2');
+    await dice.getByRole('button', { name: 'Rolar dados' }).click();
+    await dice.getByText('1d4+2', { exact: true }).waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    const captures = process.env.ORDEM_SMOKE_CAPTURES;
+    if (captures) {
+      await mkdir(captures, { recursive: true });
+      await page.screenshot({ path: join(captures, 'ficha-pericias-mobile.png') });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await renderer.getByRole('button', { name: /^Rolagens/ }).click();
+    await renderer.getByRole('tab', { name: 'Perícias' }).press('ArrowRight');
+    await renderer.getByRole('tab', { name: 'Combate', selected: true }).waitFor();
+    await renderer.getByLabel('Valor atual de Sanidade').fill('6');
+    const updated = page.waitForResponse(response => response.request().method() === 'PUT' && response.url().endsWith(sheetPath));
+    await renderer.getByLabel('Valor atual de Sanidade').press('Tab');
+    const saved = await (await updated).json();
+    assert.deepEqual([saved.health, saved.mana, saved.sanity], [5, 4, 6]);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    if (captures) {
+      await renderer.getByRole('tab', { name: 'Perícias' }).click();
+      await renderer.getByLabel('Buscar perícia').fill('');
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path: join(captures, 'ficha-pericias-desktop.png') });
+    }
+    await renderer.locator('.agent-tools summary').click();
+    await renderer.getByRole('button', { name: 'Consultar histórico', exact: true }).click();
+    await renderer.getByRole('tab', { name: 'Anotações', selected: true }).waitFor();
+    await renderer.locator('app-character-history').waitFor();
+    assert.equal(await renderer.getByLabel('Valor atual de Sanidade').inputValue(), '6');
+
+    // Exercise the actual versioned template in addition to the smaller campaign schema above.
+    await page.goto(new URL('/characters', origin).href);
+    const creation = page.locator('.character-create');
+    await creation.getByPlaceholder('Nome do personagem').fill('Iara Mendes');
+    await creation.locator('select[name="system"]').selectOption('template:ordem_paranormal');
+    await creation.getByRole('button', { name: 'Criar personagem' }).click();
+    await renderer.getByRole('heading', { name: 'Iara Mendes' }).waitFor();
+    const personalPath = '/api' + new URL(page.url()).pathname;
+    const initial = (await request(personalPath, 'GET', player)).body;
+    assert.equal(initial.campaignId, null);
+    const testPersonal = async label => {
+      const pending = page.waitForResponse(r => r.url().endsWith(personalPath + '/rules') && r.request().method() === 'POST');
+      await renderer.getByRole('button', { name: label, exact: true }).click();
+      const response = await pending;
+      assert.equal(response.status(), 200, await response.text());
+      const data = await response.json();
+      assert.equal(data.rolls.length, 1);
+      assert.equal(data.character.version, initial.version);
+    };
+    await testPersonal('Rolar Agilidade');
+    await renderer.getByRole('tab', { name: 'Perícias', exact: true }).click();
+    await testPersonal('Rolar Medicina');
+    assert.deepEqual((await request(personalPath, 'GET', player)).body, initial);
+    for (const width of [390, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const name of ['Geral','Combate','Rituais','Inventário','Habilidades','Anotações','Paranormal','Progressão','Perícias']) {
+        await renderer.getByRole('tab', { name, exact: true }).click();
+        await renderer.getByRole('tabpanel', { name, exact: true }).waitFor();
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), name + ' com ' + width + 'px');
+      }
+      if (captures) {
+        await renderer.locator('.agent-header').evaluate(item => item.scrollIntoView({behavior:'instant'}));
+        await page.screenshot({ path: join(captures, 'ficha-pessoal-' + width + '.png') });
+      }
+      if (width === 390) {
+        await renderer.getByRole('button', { name: 'Ir aos recursos' }).click();
+        assert.ok(await renderer.getByRole('group', { name: 'Ajustes de recursos' }).evaluate(item => item === document.activeElement));
+      }
+    }
   } finally { await browser.close(); }
 }
 

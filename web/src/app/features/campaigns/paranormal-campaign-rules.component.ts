@@ -66,7 +66,7 @@ export class ParanormalCampaignRulesComponent implements OnInit {
     ['atributos','Atributos'],['origens','Origens'],['idiomas','Idiomas'],['rituais','Rituais'],['ferimentos','Medicina e Ferimentos'],['toxicologia','Toxicologia'],
     ['implantes','Implantes e próteses'],['psicologia','Psicologia'],['engenharia','Engenharia'],['robotica','Robótica'],
     ['drones','Drones'],['vigilancia','Vigilância'],['invasao','Invasão'],['investigacao','Investigação'],
-    ['interludio','Interlúdio'],['combate','Combate'],['interacao-social','Interação social'],['anomalias','Anomalias'],
+    ['interludio','Interlúdio'],['combate','Combate'],['passos-dano','Passos de Dano'],['interacao-social','Interação social'],['anomalias','Anomalias'],
     ['mutacoes','Mutações'],['enxertos','Enxertos'],['parasitas','Parasitas'],['simbiose','Simbiose'],
     ['cerimonias','Cerimônias'],['pactos','Pactos'],['membrana','Membrana'],['relogios','Relógios narrativos'],
     ['criaturas-adaptativas','Criaturas adaptativas']

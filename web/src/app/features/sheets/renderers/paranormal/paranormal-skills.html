@@ -1,0 +1,48 @@
+<div *ngIf="mode !== 'print'" class="skill-filters">
+  <label>Buscar perícia<input type="search" [(ngModel)]="query" [ngModelOptions]="standalone"></label>
+  <label>Atributo<select [(ngModel)]="attributeFilter" [ngModelOptions]="standalone">
+    <option value="">Todos</option>
+    <option *ngFor="let attribute of attributeOptions" [value]="attribute[0]">{{ attribute[1] }}</option>
+  </select></label>
+  <label>Grau<select [(ngModel)]="rankFilter" [ngModelOptions]="standalone">
+    <option value="">Todos</option>
+    <option *ngFor="let rank of ranks" [value]="rank">{{ rank }}</option>
+  </select></label>
+  <label>Ordem<select [(ngModel)]="sort" [ngModelOptions]="standalone">
+    <option value="name">Alfabética</option><option value="rank">Maior treinamento</option>
+  </select></label>
+</div>
+<div class="skill-table-wrap" *ngIf="skills() as list">
+  <p *ngIf="!list.length" role="status">Nenhuma perícia corresponde aos filtros.</p>
+  <table *ngIf="list.length" class="skill-table" aria-label="Perícias do agente">
+    <thead><tr><th scope="col">Perícia</th><th scope="col">Atr.</th><th scope="col">Grau</th>
+      <th scope="col">Bônus</th><th scope="col" *ngIf="mode !== 'print' && character.canEdit">Ajuste</th><th scope="col" *ngIf="mode !== 'print' && character.canEdit">Teste</th></tr></thead>
+    <tbody>
+      <tr *ngFor="let skill of list; trackBy: trackSkill" [class.trained]="training(skill.key) >= 5">
+        <th scope="row">
+          <details><summary>{{ skill.label }}</summary>
+            <div class="skill-breakdown">{{ skillPreview(skill) || skillDiceLabel(skill) }}<br>
+              Base {{ signed(number(skill.key)) }} · Treino {{ signed(training(skill.key)) }} · Outros {{ signed(detail(skill.key, 'outros')) }}
+            </div>
+            <div class="skill-edit" *ngIf="canEdit(skill) || canEditDetail()">
+              <label *ngIf="canEdit(skill)">Bônus base<input type="number" [ngModel]="number(skill.key)"
+                (ngModelChange)="setBase(skill, $event)" [ngModelOptions]="standalone" min="-999" max="999"></label>
+              <label *ngIf="canEditDetail()">Treino manual<input type="number" [ngModel]="detail(skill.key, 'treino')"
+                (ngModelChange)="setDetail(skill.key, 'treino', $event)" [ngModelOptions]="standalone" min="-99" max="99"></label>
+              <label *ngIf="canEditDetail()">Outros bônus<input type="number" [ngModel]="detail(skill.key, 'outros')"
+                (ngModelChange)="setDetail(skill.key, 'outros', $event)" [ngModelOptions]="standalone" min="-99" max="99"></label>
+            </div>
+          </details>
+        </th>
+        <td>{{ attributeShort(skill) }}</td>
+        <td [attr.aria-label]="rank(skill.key)"><abbr [title]="rank(skill.key)">{{ rankShort(skill.key) }}</abbr></td>
+        <td><strong>{{ signed(bonus(skill)) }}</strong></td>
+        <td *ngIf="mode !== 'print' && character.canEdit"><input type="number" [attr.aria-label]="'Ajuste circunstancial de ' + skill.label"
+          [(ngModel)]="circumstances[skill.key]" [ngModelOptions]="standalone" min="-999" max="999" placeholder="0"></td>
+        <td *ngIf="mode !== 'print' && character.canEdit"><app-paranormal-roll [campaignId]="character.campaignId" [expression]="skill.rollExpression || ''"
+          [values]="rollValues(skill)" [label]="skill.label" [visibility]="visibility"
+          [circumstance]="circumstances[skill.key] ?? 0" (rolled)="rolled.emit($event)" /></td>
+      </tr>
+    </tbody>
+  </table>
+</div>

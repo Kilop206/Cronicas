@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { ApiService, Character, CharacterInput, RpgSystem, SheetCellValue, apiError } from '../../../api';
 import { SheetCollectionFieldComponent, numericColumnOptions } from './sheet-collection-field.component';
+import { SheetPins } from './sheet-pins';
 import type { ParanormalEquipmentEntry } from '../../../core/models/paranormal-campaign-rules';
 type SheetRow = Record<string, SheetCellValue>;
 
@@ -21,13 +22,18 @@ type SheetRow = Record<string, SheetCellValue>;
       <label *ngIf="paranormal() && narrativeAvailable" class="hostile-confirm">
         <input type="checkbox" [(ngModel)]="narrative" [ngModelOptions]="{standalone:true}"> Combate Narrativo nesta cena
       </label>
-      <label>Visibilidade<select [(ngModel)]="visibility" [ngModelOptions]="{standalone:true}"><option value="campaign">Mesa</option><option value="private">Privada</option><option *ngIf="isMaster && character.campaignId" value="gm">Mestres</option></select></label>
+      <label *ngIf="paranormal() && damageStepsAvailable">Passos de dano (saldo)
+        <input type="number" [(ngModel)]="damageSteps" [ngModelOptions]="{standalone:true}" min="-80" max="80">
+      </label>
+      <label *ngIf="!paranormalVisibility">Visibilidade<select [(ngModel)]="visibility" [ngModelOptions]="{standalone:true}"><option value="campaign">Mesa</option><option value="private">Privada</option><option *ngIf="isMaster && character.campaignId" value="gm">Mestres</option></select></label>
     </div>
     <p *ngIf="barbarianAttacks() && ruleState('descuidado_exposto')" role="status">Ataque Descuidado: ataques contra você têm vantagem até o início do seu próximo turno. {{ ruleState('descuidado_turno') && !outsideTurn ? 'Seus ataques com arma corpo a corpo e FOR recebem vantagem neste turno.' : '' }}</p>
     <p *ngIf="barbarianAttacks() && ruleState('nivel_barbaro')>=9">Crítico Brutal acrescenta dados da arma em críticos corpo a corpo. Informe somente o dano da arma em Dano base; efeitos adicionais pertencem a Dano extra.</p>
     <div *ngFor="let row of rows(); let index=index" class="weapon-row"><div><strong>{{ text(row,'nome') || 'Ataque sem nome' }}</strong><small>{{ baseLabel(row) }}<span *ngIf="ammo(row) >= 0"> · munição {{ ammo(row) }}</span></small></div><div class="damage"><b>{{ text(row,'dano') || '1' }}</b><small *ngIf="text(row,'dano_extra')">+ {{ text(row,'dano_extra') }} extra</small></div>
       <button *ngIf="!paranormal() && mode !== 'print' && character.canEdit" type="button" [disabled]="!ready || busy() || ammo(row) === 0 || !text(row,'nome')" [attr.aria-label]="'Atacar com ' + text(row,'nome')" (click)="attack(index)">{{ busy() ? '…' : 'Rolar' }}</button>
       <div *ngIf="paranormal() && mode !== 'print' && character.canEdit" class="weapon-rolls">
+        <button *ngIf="pins && text(row,'nome')" type="button" [attr.aria-pressed]="pins.has(pinKey(index))"
+          [attr.aria-label]="'Fixar ataque ' + text(row,'nome')" (click)="pins.toggle(pinKey(index))">{{ pins.has(pinKey(index)) ? '★' : '☆' }}</button>
         <button type="button" [disabled]="!ready || busy() || !text(row,'nome')" (click)="attack(index)">Rolar ataque</button>
         <button type="button" [disabled]="!ready || busy() || !text(row,'nome')" (click)="attack(index,'attack-damage')">{{ narrativeActive() ? 'Calcular dano narrativo' : 'Rolar dano' }}</button>
         <button type="button" [disabled]="!ready || busy() || !text(row,'nome')" (click)="attack(index,'attack-critical')">{{ narrativeActive() ? 'Calcular crítico narrativo' : 'Rolar dano crítico' }}</button>
@@ -105,6 +111,8 @@ export class SheetWeaponListComponent {
   @Input() ready = false;
   @Input() isMaster = false;
   @Input() narrativeAvailable = false;
+  @Input() damageStepsAvailable = false;
+  @Input() paranormalVisibility?: 'campaign' | 'private';
   readonly catalogue = input<ParanormalEquipmentEntry[]>([]);
   @Input() mode: 'read' | 'edit' | 'print' = 'read';
   @Output() working = new EventEmitter<boolean>();
@@ -130,6 +138,19 @@ export class SheetWeaponListComponent {
   weaponMode = 'standard';
   target = 0; circumstance = 0; difficulty = 1; visibility: 'campaign' | 'private' | 'gm' = 'campaign';
   narrative = false;
+  damageSteps: number | null = 0;
+  readonly pins = inject(SheetPins, { optional: true });
+  // Legacy rows have no ID. Match by name, base and occurrence, never by position alone.
+  pinKey(index: number) {
+    const rows = this.rows();
+    const row = rows[index];
+    const occurrence = rows.slice(0, index).filter(other => other['nome'] === row['nome'] && other['base'] === row['base']).length;
+    return 'weapon:' + JSON.stringify([row['nome'], row['base'], occurrence]);
+  }
+  pinned() {
+    if (!this.draft || !this.pins?.includesGroup('weapon')) return [];
+    return this.rows().map((row, index) => ({ row, index })).filter(item => this.pins?.has(this.pinKey(item.index)));
+  }
   field() { return this.system.fields.find(field => field.key === 'ataques_regras'); }
   baseOptions() { return {...numericColumnOptions(this.system.fields),...(this.system.templateId==='dnd_5e'?{tipo:[{value:'corpo',label:'Arma corpo a corpo'},{value:'distancia',label:'Arma a distância ou arremessada'}]}:{})}; }
   hostile=false;
@@ -178,7 +199,14 @@ export class SheetWeaponListComponent {
   attack(index: number, action = 'attack') {
     if (!this.character.canEdit || !this.ready || this.busy()) return;
     this.busy.set(true); this.working.emit(true); this.error.set(''); this.message.set(''); this.rolls.set([]);
-    this.api.applyCharacterRule(this.character.id, this.character.version, { action, amount: this.system.templateId === 'call_of_cthulhu_7e' ? this.difficulty : this.paranormal() ? 0 : this.target, circumstance: this.paranormal() ? this.circumstance || 0 : 0, option: String(index), visibility: this.visibility, narrative: action !== 'attack' && this.narrativeActive(), ...(this.system.templateId==='dnd_5e' && this.hostile?{expression:'hostile'}:{}),...(this.barbarianAttacks()?{weapon:{reckless:this.reckless,outsideTurn:this.outsideTurn,brutalDie:this.brutalDie}}:{}) })
+    this.api.applyCharacterRule(this.character.id, this.character.version, {
+      action, amount: this.system.templateId === 'call_of_cthulhu_7e' ? this.difficulty : this.paranormal() ? 0 : this.target,
+      circumstance: this.paranormal() ? this.circumstance || 0 : 0, option: String(index), visibility: this.paranormalVisibility ?? this.visibility,
+      narrative: action !== 'attack' && this.narrativeActive(),
+      damageSteps: this.paranormal() && this.damageStepsAvailable && action !== 'attack' ? this.damageSteps ?? 0 : undefined,
+      ...(this.system.templateId === 'dnd_5e' && this.hostile ? { expression: 'hostile' } : {}),
+      ...(this.barbarianAttacks() ? { weapon: { reckless: this.reckless, outsideTurn: this.outsideTurn, brutalDie: this.brutalDie } } : {})
+    })
       .pipe(finalize(() => { this.busy.set(false); this.working.emit(false); })).subscribe({ next: result => { this.reckless=false;this.message.set(result.message); this.rolls.set(result.rolls); this.applied.emit(result.character); }, error: error => this.error.set(apiError(error)) });
   }
 }
