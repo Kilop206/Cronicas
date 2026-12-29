@@ -29,6 +29,10 @@
     <details class="entry" *ngIf="sheet.maneuverProfile?.configured"><summary>Manobras corpo a corpo</summary><button type="button" [disabled]="busy()" (click)="run('maneuver')">Rolar Luta para manobra</button><p>Compare com a rolagem de oposição da mesa.</p></details>
     <details class="entry" *ngIf="sheet.maneuverLog?.length"><summary>Manobras registradas em versões anteriores</summary><p *ngFor="let entry of sheet.maneuverLog">{{entry.targetName}} · {{entry.attackerTotal}} × {{entry.defenderTotal}}</p></details>
     <h3>Ações</h3>
+    <app-paranormal-threat-development *ngIf="instance && npc.threatDevelopment as development"
+      [instanceId]="npc.id" [view]="development" [capacity]="sheet.adaptiveCapacity ?? 0"
+      [guideEnabled]="bossAvailable()" [adaptationsEnabled]="adaptationsAvailable()" [busy]="busy()"
+      (command)="execute($event)" />
     <section class="entry" *ngIf="npc.horde as horde" aria-label="Horda do encontro">
       <h4>Horda</h4>
       <p>{{ horde.active }}/{{ horde.initialCount }} integrantes ativos · {{ horde.capableAttackers }} podem atacar · dano ×{{ horde.damageMultiplier }}</p>

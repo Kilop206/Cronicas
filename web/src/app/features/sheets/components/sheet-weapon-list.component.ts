@@ -1,9 +1,10 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, Output, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, Output, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { ApiService, Character, CharacterInput, RpgSystem, SheetCellValue, apiError } from '../../../api';
 import { SheetCollectionFieldComponent, numericColumnOptions } from './sheet-collection-field.component';
+import type { ParanormalEquipmentEntry } from '../../../core/models/paranormal-campaign-rules';
 type SheetRow = Record<string, SheetCellValue>;
 
 @Component({ selector: 'app-sheet-weapon-list', standalone: true, imports: [CommonModule, FormsModule, SheetCollectionFieldComponent], template: `
@@ -33,6 +34,39 @@ type SheetRow = Record<string, SheetCellValue>;
       </div>
     </div>
     <p *ngIf="!rows().length">Nenhum ataque registrado neste modelo.</p>
+    @if (mode !== 'print' && weapons().length) {
+      <details class="weapon-manager">
+        <summary>Catálogo de armas</summary>
+        <div class="weapon-config">
+          <label>Buscar arma <input type="search" [ngModel]="search()" (ngModelChange)="search.set($event)" [ngModelOptions]="{standalone:true}"></label>
+          <label>Arma do catálogo <select [ngModel]="selectedWeapon()" (ngModelChange)="selectWeapon($event)" [ngModelOptions]="{standalone:true}">
+            <option value="">Selecione</option>
+            @for (entry of filteredWeapons(); track entry.id) { <option [value]="entry.id">{{ entry.label }}</option> }
+          </select></label>
+        </div>
+        @if (weaponEntry(); as entry) {
+          @if (entry.weapon; as weapon) {
+            <p>{{ entry.label }} · {{ entry.material === 'ordem-1.3' ? 'Livro de Regras' : 'Sobrevivendo ao Horror' }}, p. {{ entry.page }}
+              · categoria {{ tiers[entry.tier] }} · {{ entry.spaces }} espaço(s)</p>
+            <p>Base {{ weapon.damage }}<span *ngIf="weapon.style === 'melee' || weapon.style === 'thrown' || weapon.addsStrength"> + FOR</span> · {{ damageType(weapon.damageType) }} · crítico {{ weapon.margin }}/×{{ weapon.multiplier }}
+              · {{ proficiency[weapon.proficiency] }} · {{ grips[weapon.grip] }}<span *ngIf="weapon.range"> · alcance {{ weapon.range }}</span></p>
+            <p *ngIf="weapon.ammunition">Munição de referência: {{ ammunitionLabel(weapon.ammunition) }}</p>
+            @if (canAddWeapon()) {
+              <div class="weapon-config">
+                @if (weapon.twoHandedDamage || weapon.style === 'melee' && weapon.range) {
+                  <label>Modo da arma <select [(ngModel)]="weaponMode" [ngModelOptions]="{standalone:true}">
+                    <option value="standard">Padrão</option>
+                    <option *ngIf="weapon.twoHandedDamage" value="two-handed">Duas mãos · {{ weapon.twoHandedDamage }}</option>
+                    <option *ngIf="weapon.style === 'melee' && weapon.range" value="thrown">Arremesso</option>
+                  </select></label>
+                }
+                <button type="button" [disabled]="!ready || busy() || rows().length >= 30" (click)="addWeapon(entry.id)">Adicionar ataque à ficha</button>
+              </div>
+            }
+          }
+        }
+      </details>
+    }
     <p *ngIf="message()" role="status">{{ message() }}</p><p *ngIf="error()" role="alert" class="form-error">{{ error() }}</p>
     <details *ngIf="rolls().length"><summary>Dados e composição</summary><p *ngFor="let roll of rolls()"><code>{{ roll.expression }} [{{ roll.rolls.join(', ') }}] = {{ roll.total }}</code></p></details>
     <details *ngIf="mode === 'edit' && character.canEdit && (field()?.editRole !== 'gm' || isMaster) && field() as attackField" class="weapon-manager"><summary>Editar ataques e munição</summary><p>Base: chave de um modificador ou perícia da ficha. Munição −1 indica ataque sem limite. Dano base e extra são calculados separadamente conforme o sistema.</p><app-sheet-collection-field [field]="attackField" [columnOptions]="baseOptions()" [draft]="draft" [campaignId]="character.campaignId" mode="edit" (changed)="changed.emit()" /></details>
@@ -48,6 +82,7 @@ export class SheetWeaponListComponent {
   @Input() ready = false;
   @Input() isMaster = false;
   @Input() narrativeAvailable = false;
+  readonly catalogue = input<ParanormalEquipmentEntry[]>([]);
   @Input() mode: 'read' | 'edit' | 'print' = 'read';
   @Output() working = new EventEmitter<boolean>();
   @Output() applied = new EventEmitter<Character>();
@@ -55,6 +90,18 @@ export class SheetWeaponListComponent {
   private api = inject(ApiService);
   busy = signal(false); message = signal(''); error = signal('');
   rolls = signal<{ expression: string; rolls: number[]; total: number }[]>([]);
+  readonly weapons = computed(() => this.catalogue().filter(item => !!item.weapon).sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')));
+  readonly search = signal('');
+  readonly selectedWeapon = signal('');
+  readonly weaponEntry = computed(() => this.weapons().find(item => item.id === this.selectedWeapon()));
+  readonly filteredWeapons = computed(() => {
+    const term = this.normalize(this.search().trim());
+    return this.weapons().filter(item => this.normalize(item.label).includes(term));
+  });
+  readonly tiers = ['0', 'I', 'II', 'III', 'IV'];
+  readonly proficiency = { simple: 'Simples', tactical: 'Tática', heavy: 'Pesada' };
+  readonly grips = { light: 'Leve', one: 'Uma mão', two: 'Duas mãos' };
+  weaponMode = 'standard';
   target = 0; circumstance = 0; difficulty = 1; visibility: 'campaign' | 'private' | 'gm' = 'campaign';
   narrative = false;
   field() { return this.system.fields.find(field => field.key === 'ataques_regras'); }
@@ -69,6 +116,28 @@ export class SheetWeaponListComponent {
   ammo(row: SheetRow) { return typeof row['municao'] === 'number' ? row['municao'] : -1; }
   paranormal() { return this.system.templateId === 'ordem_paranormal'; }
   narrativeActive() { return this.paranormal() && this.narrativeAvailable && this.narrative; }
+  private normalize(text: string) { return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase(); }
+  selectWeapon(id: string) { this.selectedWeapon.set(id); this.weaponMode = 'standard'; }
+  damageType(type: string) { return ({ balistico: 'balístico', perfuracao: 'perfuração' } as Record<string, string>)[type] ?? type; }
+  ammunitionLabel(id: string) {
+    const item = this.catalogue().find(entry => entry.id === id);
+    return item ? `${item.label} (${item.ammoUse})` : id.replaceAll('-', ' ');
+  }
+  canAddWeapon() {
+    const field = this.field();
+    return this.character.canEdit && !!field && (field.editRole !== 'gm' || this.isMaster) &&
+      ['nome', 'base', 'dano', 'margem', 'multiplicador'].every(key => field.columns?.some(column => column.key === key));
+  }
+  addWeapon(id: string) {
+    if (!this.ready || this.busy() || !this.canAddWeapon()) return;
+    this.busy.set(true); this.working.emit(true); this.error.set(''); this.message.set(''); this.rolls.set([]);
+    this.api.applyCharacterRule(this.character.id, this.character.version, {
+      action: 'weapon-catalogue-add', amount: 0, option: id, expression: this.weaponMode, visibility: 'private'
+    }).pipe(finalize(() => { this.busy.set(false); this.working.emit(false); })).subscribe({
+      next: result => { this.message.set(result.message); this.applied.emit(result.character); },
+      error: error => this.error.set(apiError(error))
+    });
+  }
   attack(index: number, action = 'attack') {
     if (!this.character.canEdit || !this.ready || this.busy()) return;
     this.busy.set(true); this.working.emit(true); this.error.set(''); this.message.set(''); this.rolls.set([]);

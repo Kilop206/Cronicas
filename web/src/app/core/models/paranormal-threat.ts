@@ -18,6 +18,17 @@ export interface ThreatHordeView {
   damageMultiplier: number;
   additionalPresenceDice: number;
 }
+export interface ThreatAdaptation {
+  kind: 'mobility' | 'resistance';
+  damageType?: string | null;
+}
+export interface ThreatDevelopmentView {
+  suggestedPhase: number;
+  confirmedPhase: number | null;
+  phaseNote: string;
+  movementBonus: number;
+  adaptations: ThreatAdaptation[];
+}
 
 export interface ParanormalThreatSheet {
   templateId:'ordem_paranormal';version:1;rulesetVersion:'1.3';systemId:string|null;kind:'paranormal'|'human'|'animal';challenge:number;element:string;size:string;descriptors:string;senses:string;movement:string;speed:number;defense:number;criticalImmune:boolean;
@@ -26,9 +37,10 @@ export interface ParanormalThreatSheet {
   sensoryAbilities?:ThreatSensoryAbilities;sensoryContext?:ThreatSensoryContext;
   maneuverProfile?:ThreatManeuverProfile;maneuverImmune?:boolean;maneuverLog?:ThreatManeuverRecord[];
   soloBoss?:ThreatBossRound;
+  adaptiveCapacity?: number;
   presence:{enabled:boolean;difficulty:number;damage:string;immuneNex:number|null};presenceTargets:string[];fastHealing:{amount:number;except:string[]|null};effort:number;maxEffort:number;enigma:string;enigmaSolved:boolean;state:Record<string,number>;
 }
-export interface ThreatCommand { action:string;option?:string|null;amount?:number;visibility?:'gm'|'private'|'campaign';half?:boolean;ignoreResistance?:boolean;source?:string;critical?:boolean;normalAmount?:number|null;additionalCreatures?:number;circumstance?:number;sneakDamage?:number;perceptionContext?:ThreatSensoryContext;narrative?:boolean;boss?:{turns:number;reactions:number}; }
+export interface ThreatCommand { action:string;option?:string|null;amount?:number;visibility?:'gm'|'private'|'campaign';half?:boolean;ignoreResistance?:boolean;source?:string;critical?:boolean;normalAmount?:number|null;additionalCreatures?:number;circumstance?:number;sneakDamage?:number;perceptionContext?:ThreatSensoryContext;narrative?:boolean;boss?:{turns:number;reactions:number}; phaseNote?: string; adaptation?: ThreatAdaptation & { survived?: boolean; betweenScenes?: boolean }; }
 export const THREAT_ATTRIBUTES=[{key:'agilidade',label:'AGI'},{key:'forca',label:'FOR'},{key:'intelecto',label:'INT'},{key:'presenca',label:'PRE'},{key:'vigor',label:'VIG'}] as const;
 export const THREAT_DAMAGE_TYPES=[{value:'balistico',label:'Balístico'},{value:'corte',label:'Corte'},{value:'impacto',label:'Impacto'},{value:'perfuracao',label:'Perfuração'},{value:'fogo',label:'Fogo'},{value:'frio',label:'Frio'},{value:'eletricidade',label:'Eletricidade'},{value:'quimico',label:'Químico'},{value:'mental',label:'Mental'},{value:'sangue',label:'Sangue'},{value:'morte',label:'Morte'},{value:'conhecimento',label:'Conhecimento'},{value:'energia',label:'Energia'},{value:'medo',label:'Medo'}];
 export const THREAT_ELEMENTS=[{value:'none',label:'Nenhum'},...THREAT_DAMAGE_TYPES.filter(t=>['sangue','morte','conhecimento','energia','medo'].includes(t.value))];
@@ -64,6 +76,9 @@ export function isThreatSheet(value:unknown):value is ParanormalThreatSheet {
   const strings=(v:Record<string,unknown>,keys:string[])=>keys.every(k=>typeof v[k]==='string');
   const stringArray=(v:unknown):v is string[]=>Array.isArray(v)&&v.every(i=>typeof i==='string');
   if(!object(value)||value['templateId']!=='ordem_paranormal'||value['version']!==1||value['rulesetVersion']!=='1.3'||!strings(value,['kind','element','size','descriptors','senses','movement','enigma'])||!numbers(value,['challenge','speed','defense','effort','maxEffort'])||typeof value['criticalImmune']!=='boolean'||typeof value['enigmaSolved']!=='boolean')return false;
+  const capacity = value['adaptiveCapacity'];
+  if (capacity !== undefined && !(typeof capacity === 'number' && Number.isInteger(capacity) && capacity >= 0 && capacity <= 4 &&
+      (capacity === 0 || value['kind'] === 'paranormal'))) return false;
   if(value['incorporeal']!==undefined&&typeof value['incorporeal']!=='boolean'||value['fortification']!==undefined&&!(typeof value['fortification']==='number'&&Number.isInteger(value['fortification'])&&value['fortification']>=0&&value['fortification']<=100)||value['conditionImmunityGroups']!==undefined&&!stringArray(value['conditionImmunityGroups']))return false;
   const sensory=value['sensoryAbilities'],context=value['sensoryContext'];
   if(sensory!==undefined&&(!object(sensory)||!numbers(sensory,['blindsightRange'])||!['scent','lowLightVision','darkvision'].every(k=>typeof sensory[k]==='boolean')))return false;

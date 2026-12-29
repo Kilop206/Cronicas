@@ -26,7 +26,8 @@ public sealed record ParanormalCampaignRules
         "estudos-robotica", "estudos-drones", "estudos-vigilancia", "estudos-invasao",
         "estudos-investigacao", "estudos-interludio", "estudos-combate", "estudos-interacao-social",
         "estudos-anomalias", "estudos-mutacoes", "estudos-enxertos", "estudos-parasitas",
-        "estudos-simbiose", "estudos-cerimonias", "estudos-pactos", "estudos-membrana", "estudos-relogios"
+        "estudos-simbiose", "estudos-cerimonias", "estudos-pactos", "estudos-membrana", "estudos-relogios",
+        ParanormalThreatDevelopment.AdaptationOption
     ];
     public static string RankName(string rank) => ParanormalInventory.RankName(rank);
 

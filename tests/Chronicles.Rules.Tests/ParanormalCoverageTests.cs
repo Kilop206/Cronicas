@@ -25,7 +25,70 @@ public static class ParanormalCoverageTests
         VerifyBossEconomy();
         VerifyRituals();
         VerifyHorde();
+        VerifyWeaponCatalogue();
+        VerifyThreatDevelopment();
         Console.WriteLine("Ordem: treinamento, atributos de Estudos, Combate Narrativo, inventário, rituais, chefes e hordas validados.");
+    }
+
+    private static void VerifyWeaponCatalogue()
+    {
+        var basic = ParanormalEquipmentCatalogue.Available(new());
+        Check(basic.Count(item => item.Weapon is not null) == 34 && basic.Count(item => item.AmmoUse is not null) == 6,
+            "A tabela do Livro fornece 34 armas de inventário e seis munições.");
+        var campaign = new ParanormalCampaignRules { AllowedMaterials = ["ordem-1.3", "sobrevivendo-1.3"] };
+        var catalogue = ParanormalEquipmentCatalogue.Available(campaign);
+        Check(catalogue.Count(item => item.Weapon is not null) == 45 && catalogue.Select(item => item.Id).Distinct().Count() == catalogue.Length &&
+            catalogue.Single(item => item.Id == "sh-shuriken").Spaces == 0.5m && catalogue.Single(item => item.Id == "sh-estilingue").Weapon!.AddsStrength,
+            "O suplemento acrescenta 11 armas, com espaços fracionários e as exceções da descrição.");
+        var columns = new SystemColumn[] { new("nome", "Nome", "text"), new("base", "Base", "text"), new("dano", "Dano", "text"),
+            new("margem", "Margem", "number"), new("multiplicador", "Multiplicador", "number") };
+        var schema = System with { Fields = System.Fields.Select(field => field.Key == WeaponActions.FieldKey ? field with { Columns = columns } : field).ToArray() };
+        var initial = Input("combatente");
+        var setup = SheetRuleActions.Apply(schema, initial, new("weapon-catalogue-add", Option: "espada", Expression: "two-handed"), _ => 4, campaign);
+        var row = setup.Character.Fields![WeaponActions.FieldKey][0];
+        Check(row.GetProperty("dano").GetString() == "1d10+{forca}" && row.GetProperty("margem").GetInt32() == 19 &&
+            setup.Rolls.Length == 0, "A ficha copia a empunhadura selecionada e o crítico da arma.");
+        var thrown = SheetRuleActions.Apply(schema, setup.Character, new("weapon-catalogue-add", Option: "faca", Expression: "thrown"), _ => 4, campaign);
+        Check(thrown.Character.Fields![WeaponActions.FieldKey][1].GetProperty("base").GetString() == "per_pontaria",
+            "Arremesso troca a perícia e preserva a Força no dano.");
+        Reject(() => SheetRuleActions.Apply(schema, initial, new("weapon-catalogue-add", Option: "sh-estilingue"), _ => 4, new()));
+        Reject(() => SheetRuleActions.Apply(schema, initial, new("weapon-catalogue-add", Option: "gadanho", Expression: "thrown"), _ => 4, campaign));
+        var damage = SheetRuleActions.Apply(schema, setup.Character, new("attack-critical", Option: "0"), _ => 4, campaign);
+        Check(damage.Character == setup.Character && damage.Rolls[0].Total == 9 && damage.Rolls[0].Rolls.Length == 2,
+            "O dano crítico multiplica os dados base e preserva recursos e o bônus fixo.");
+    }
+
+    private static void VerifyThreatDevelopment()
+    {
+        var sheet = new ParanormalThreatSheet { Challenge = 250, AdaptiveCapacity = 2, Speed = 9,
+            Defenses = [new("placas", "corte", "reduction", 3)] };
+        var view = ParanormalThreatDevelopment.Read(sheet, 76, 100);
+        Check(view.SuggestedPhase == 1 && view.ConfirmedPhase is null &&
+            ParanormalThreatDevelopment.SuggestedPhase(75, 100) == 2 &&
+            ParanormalThreatDevelopment.SuggestedPhase(51, 100) == 2 &&
+            ParanormalThreatDevelopment.SuggestedPhase(50, 100) == 3 &&
+            ParanormalThreatDevelopment.SuggestedPhase(26, 100) == 3 &&
+            ParanormalThreatDevelopment.SuggestedPhase(25, 100) == 4, "Os limites de PV seguem as faixas do Guia.");
+        var transition = new ThreatCommand("phase-set", Amount: 2, PhaseNote: "Proteção lateral");
+        Reject(() => ParanormalThreatRules.Apply(sheet, 75, 100, transition, _ => 1));
+        var phased = ParanormalThreatRules.Apply(sheet, 75, 100, transition, _ => 1, phaseEnabled: true);
+        Check(phased.Health == 75 && phased.Rolls.Length == 0 &&
+            ParanormalThreatDevelopment.Read(phased.Sheet, 25, 100) is { SuggestedPhase: 4, ConfirmedPhase: 2, PhaseNote: "Proteção lateral" },
+            "A fase recomendada acompanha PV e a fase confirmada depende do mestre.");
+        var resistance = new ThreatCommand("adaptation-add", Adaptation: new("resistance", "corte", true, true));
+        Reject(() => ParanormalThreatRules.Apply(phased.Sheet, 75, 100, resistance, _ => 1));
+        Reject(() => ParanormalThreatRules.Apply(phased.Sheet, 75, 100, resistance with { Adaptation = new("resistance", "corte", true) }, _ => 1, adaptationEnabled: true));
+        var adapted = ParanormalThreatRules.Apply(phased.Sheet, 75, 100, resistance, _ => 1, adaptationEnabled: true).Sheet;
+        Reject(() => ParanormalThreatRules.Apply(adapted, 75, 100, resistance, _ => 1, adaptationEnabled: true));
+        var mobile = ParanormalThreatRules.Apply(adapted, 75, 100, new("adaptation-add", Adaptation: new("mobility", Survived: true, BetweenScenes: true)), _ => 1, adaptationEnabled: true).Sheet;
+        Check(ParanormalThreatDevelopment.Read(mobile, 75, 100).MovementBonus == 3 &&
+            ParanormalThreatSchema.ToState(mobile, 75, 100).N("deslocamento") == 12, "A adaptação projeta o deslocamento efetivo.");
+        Reject(() => ParanormalThreatRules.Apply(mobile, 75, 100, resistance with { Adaptation = new("resistance", "fogo", true, true) }, _ => 1, adaptationEnabled: true));
+        var preview = ParanormalThreatRules.Apply(mobile, 75, 100, new("damage-preview", "corte", 10), _ => 1);
+        Check(preview.Damage?.Reduction == 5 && preview.Health == 75 && preview.Sheet == mobile,
+            "A resistência adquirida participa do cálculo sem acumular com a RD base e sem aplicar dano.");
+        var removed = ParanormalThreatRules.Apply(mobile, 75, 100, resistance with { Action = "adaptation-remove" }, _ => 1, adaptationEnabled: true);
+        Check(removed.Sheet.Development?.Adaptations?.Length == 1 && removed.Health == 75, "A remoção libera espaço para uma nova adaptação.");
     }
 
     private static void VerifyRituals()

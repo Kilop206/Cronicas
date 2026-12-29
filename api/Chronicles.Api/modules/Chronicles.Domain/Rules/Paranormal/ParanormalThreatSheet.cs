@@ -64,6 +64,10 @@ public sealed record ParanormalThreatSheet
     public ThreatBossRound? SoloBoss { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ThreatHorde? Horde { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int AdaptiveCapacity { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ThreatDevelopment? Development { get; init; }
 }
 
 public static class ParanormalThreatSchema
@@ -104,6 +108,7 @@ public static class ParanormalThreatSchema
             if (ParanormalBossEconomy.Validate(sheet.Challenge, sheet.SoloBoss) is { } bossError) throw new ArgumentException(bossError);
             Require(sheet.Horde is not { } horde || ParanormalHorde.Valid(horde) && sheet.SoloBoss is null &&
                 sheet.Challenge == horde.IndividualVd * horde.InitialCount, "Dados da horda fora dos limites da ficha.");
+            Require(ParanormalThreatDevelopment.Valid(sheet), "Fase, capacidade ou adaptações da ameaça inválidas.");
             Require(sheet.Skills is {Length: <= 40} && sheet.Attacks is {Length: <= 20} && sheet.Abilities is {Length: <= 30} && sheet.Defenses is {Length: <= 40}, "Quantidade de componentes acima do limite.");
             var ids=new HashSet<string>();
             foreach(var skill in sheet.Skills!) Require(skill is not null && Id(skill.Id) && ids.Add(skill.Id) && Text(skill.Name,120) && skill.Name.Length>0 && Attributes.Contains(skill.Attribute) && skill.Bonus is >= -999 and <= 9999, "Perícia de ameaça inválida ou repetida.");
@@ -150,7 +155,7 @@ public static class ParanormalThreatSchema
         var state=new RuleState(new CharacterInput("Ameaça",null,null,health,maximum,0,0,sheet.Effort,sheet.MaxEffort),draw);
         var a=sheet.Attributes ?? new();
         foreach(var (key,value) in new[]{("agilidade",a.Agilidade),("forca",a.Forca),("intelecto",a.Intelecto),("presenca",a.Presenca),("vigor",a.Vigor),("defesa",sheet.Defense)}) state.Field(key,value);
-        state.Fields["deslocamento"]=JsonSerializer.SerializeToElement(sheet.Speed);
+        state.Fields["deslocamento"]=JsonSerializer.SerializeToElement(sheet.Speed + ParanormalThreatDevelopment.MovementBonus(sheet));
         if(sheet.Incorporeal)state.Field("forca",0);
         state.ConditionImmunities=EffectiveImmunities(sheet);
         foreach(var pair in sheet.State ?? []) state.Set(pair.Key,pair.Value);

@@ -68,7 +68,8 @@ export class ParanormalCampaignRulesComponent implements OnInit {
     ['drones','Drones'],['vigilancia','Vigilância'],['invasao','Invasão'],['investigacao','Investigação'],
     ['interludio','Interlúdio'],['combate','Combate'],['interacao-social','Interação social'],['anomalias','Anomalias'],
     ['mutacoes','Mutações'],['enxertos','Enxertos'],['parasitas','Parasitas'],['simbiose','Simbiose'],
-    ['cerimonias','Cerimônias'],['pactos','Pactos'],['membrana','Membrana'],['relogios','Relógios narrativos']
+    ['cerimonias','Cerimônias'],['pactos','Pactos'],['membrana','Membrana'],['relogios','Relógios narrativos'],
+    ['criaturas-adaptativas','Criaturas adaptativas']
   ].map(([key, label]) => ['estudos-' + key, label]);
   readonly restrictions = [
     { key: 'allowedMaterials', label: 'Materiais permitidos' }, { key: 'allowedOrigins', label: 'Origens permitidas' },

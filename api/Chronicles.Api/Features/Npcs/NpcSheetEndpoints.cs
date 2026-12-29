@@ -21,7 +21,7 @@ public static partial class NpcEndpoints
     private static async Task<string?> SheetContextError(AppDbContext db,Guid campaignId,ParanormalThreatSheet? sheet,string? previous)
     {
         if(sheet is null)return null;
-        if(sheet.Horde is not null)return "Crie a horda a partir de uma ameaça no encontro.";
+        if(sheet.Horde is not null || sheet.Development is not null)return "Registre hordas, fases e adaptações na instância do encontro.";
         if(ParanormalThreatSchema.Validate(sheet) is {} error)return error;
         if(ParanormalThreatSchema.Read(previous) is {} old)
             return sheet.SystemId is not null && sheet.SystemId!=old.SystemId?"A ficha não pode trocar silenciosamente o sistema de origem.":null;
@@ -65,7 +65,7 @@ public static partial class NpcEndpoints
         {
             if(UserId(http) is not {} userId)return Results.Unauthorized();var role=await Role(db,campaignId,userId);if(role is null)return Results.NotFound();if(!Master(role))return Results.Problem("Somente mestres validam modelos de ameaças.",statusCode:403);
             if(ParanormalThreatSchema.Validate(sheet) is {} error)return SheetError(error);
-            if(sheet.Horde is not null)return SheetError("Crie a horda a partir de uma ameaça no encontro.");
+            if(sheet.Horde is not null || sheet.Development is not null)return SheetError("Registre hordas, fases e adaptações na instância do encontro.");
             return Results.Ok(sheet);
         });
         api.MapGet("/npcs/{id:guid}/revisions",async Task<IResult>(Guid id,HttpContext http,AppDbContext db)=>

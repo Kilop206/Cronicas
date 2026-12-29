@@ -160,7 +160,7 @@ public static class SystemEndpoints
             || template.Health is < 0 or > 9999 || template.Health > template.MaxHealth
             || (template.Health is null) != (template.MaxHealth is null)
             || template.Sheet is not null && (input.TemplateId!="ordem_paranormal" || input.RulesetVersion!="1.3" ||
-                template.Sheet.Horde is not null || ParanormalThreatSchema.Validate(template.Sheet) is not null))
+                template.Sheet.Horde is not null || template.Sheet.Development is not null || ParanormalThreatSchema.Validate(template.Sheet) is not null))
             || templates.Select(template => template.Id).Distinct(StringComparer.Ordinal).Count() != templates.Length))
             errors["npcTemplates"] = ["Modelo de NPC inválido ou repetido."];
         if (input.Name?.Trim().Length is not (>= 3 and <= 120) || input.Description is null || input.Description.Length > 2000) errors["system"] = ["Nome ou descrição inválidos."];

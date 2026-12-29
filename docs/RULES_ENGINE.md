@@ -16,6 +16,8 @@ As regras de Ordem passam pelo registro de plugins existente e pelo domínio em 
 
 `ParanormalHorde` usa o perfil individual preservado no JSON da instância para calcular a quantidade ativa, a faixa de dano e os dados de Presença. Os comandos de ajuste dos atacantes têm a mesma proteção de revisão dos outros ajustes da instância.
 
+`ParanormalWeaponCatalogue` fornece referências ao inventário e preenche a tabela de ataques conforme o material e o modo escolhido. `ParanormalThreatDevelopment` projeta a faixa de PV do Guia, registra fases confirmadas e aplica as adaptações escolhidas aos cálculos da instância. O estado privado segue a revisão do participante no encontro.
+
 O fluxo de rolagem de Ordem persiste apenas os dados e a identificação da origem. Comandos distintos registram os ajustes manuais de PV, PE, SAN, munição e condições. Uma instância de ameaça tem a própria revisão. Os modelos anteriores e outros plugins continuam com seus contratos de armazenamento.
 
 A [matriz](RULES_TRACEABILITY.md) define a cobertura atual. Consulte também [criação](CHARACTER_CREATION.md), [progressão](CHARACTER_PROGRESSION.md), [ameaças](THREAT_CREATION.md), [rolagens](DICE_ROLLING.md) e [regras por campanha](CAMPAIGN_RULES.md).

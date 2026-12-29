@@ -42,7 +42,30 @@ export interface ThreatGuideRecommendation {
 export interface HordeRecommendation { health: number; vd: number; active: number; damageMultiplier: number; presenceDice: number; }
 export interface ThreatEncounterBudget { groupVd: number; difficultyFactor: number; capacityFactor: number; recommendedVd: number; }
 export interface ThreatAccuracy { hitProbability: number; narrativeInitiative: number; }
-export interface ParanormalEquipmentEntry { id: string; label: string; material: string; page: number; tier: number; spaces: number; carried: boolean; }
+export interface ParanormalWeaponProfile {
+  style: 'melee' | 'thrown' | 'projectile' | 'firearm';
+  proficiency: 'simple' | 'tactical' | 'heavy';
+  grip: 'light' | 'one' | 'two';
+  damage: string;
+  damageType: string;
+  margin: number;
+  multiplier: number;
+  range?: string | null;
+  ammunition?: string | null;
+  twoHandedDamage?: string | null;
+  addsStrength: boolean;
+}
+export interface ParanormalEquipmentEntry {
+  id: string;
+  label: string;
+  material: string;
+  page: number;
+  tier: number;
+  spaces: number;
+  carried: boolean;
+  weapon?: ParanormalWeaponProfile | null;
+  ammoUse?: string | null;
+}
 export interface ParanormalInventoryView {
   spaces: number; unclassified: number; capacity: number; maximum: number; overloaded: boolean; overMaximum: boolean;
   rank: { id: string; name: string; prestige: number; credit: string; limits: number[] };

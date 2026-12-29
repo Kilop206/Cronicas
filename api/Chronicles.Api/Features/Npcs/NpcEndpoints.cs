@@ -112,7 +112,7 @@ public static partial class NpcEndpoints
         .Where(x => x.CampaignId == campaignId && x.UserId == userId).Select(x => x.Role).SingleOrDefaultAsync();
     private static bool Master(string role) => role is "owner" or "gm" or "co-gm";
     private static IQueryable<Npc> ForView(IQueryable<Npc> query)=>query.Select(n=>new Npc{Id=n.Id,CampaignId=n.CampaignId,Name=n.Name,PortraitUrl=n.PortraitUrl,Appearance=n.Appearance,Personality=n.Personality,Motivation=n.Motivation,Relationships=n.Relationships,Location=n.Location,Secrets=n.Secrets,Status=n.Status,Visibility=n.Visibility,Health=n.Health,MaxHealth=n.MaxHealth,Version=n.Version,CreatedAt=n.CreatedAt,UpdatedAt=n.UpdatedAt,SheetJson=n.SheetJson,TemplateId=n.TemplateId,TemplateSystemId=n.TemplateSystemId});
-    internal static object View(Npc npc, bool master)
+    internal static object View(Npc npc, bool master, bool encounterInstance = false)
     {
         var result = new Dictionary<string, object?>
         {
@@ -128,6 +128,8 @@ public static partial class NpcEndpoints
             var sheet = ParanormalThreatSchema.Read(npc.SheetJson);
             result["sheet"] = sheet;
             if (sheet?.Horde is { } horde) result["horde"] = ParanormalHorde.Read(horde, npc.Health);
+            if (encounterInstance && sheet is not null)
+                result["threatDevelopment"] = ParanormalThreatDevelopment.Read(sheet, npc.Health, npc.MaxHealth);
             result["templateId"] = npc.TemplateId;
             result["templateSystemId"] = npc.TemplateSystemId;
         }

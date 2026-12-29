@@ -8,9 +8,10 @@ import {ThreatCommand,THREAT_ACTIONS,THREAT_ATTRIBUTES,THREAT_CONDITIONS,THREAT_
 import {ThreatSensoryContext,blankSensoryContext} from './paranormal-threat';
 import {threatPerception} from './paranormal-threat-perception';
 import {ParanormalThreatContextComponent} from './paranormal-threat-context.component';
+import {ParanormalThreatDevelopmentComponent} from './paranormal-threat-development.component';
 import type { ThreatGuideRecommendation } from '../../../../core/models/paranormal-campaign-rules';
 
-@Component({selector:'app-paranormal-threat-sheet',standalone:true,imports:[CommonModule,FormsModule,ParanormalThreatContextComponent],templateUrl:'./paranormal-threat-sheet.component.html',styleUrls:['./paranormal-threat.css']})
+@Component({selector:'app-paranormal-threat-sheet',standalone:true,imports:[CommonModule,FormsModule,ParanormalThreatContextComponent,ParanormalThreatDevelopmentComponent],templateUrl:'./paranormal-threat-sheet.component.html',styleUrls:['./paranormal-threat.css']})
 export class ParanormalThreatSheetComponent implements OnChanges,OnDestroy {
   @Input({required:true})npc!:Npc;@Input()instance=false;@Output()applied=new EventEmitter<Npc>();@Output()working=new EventEmitter<boolean>();
   private api=inject(ApiService);private command?:Subscription;private currentId='';
@@ -18,6 +19,7 @@ export class ParanormalThreatSheetComponent implements OnChanges,OnDestroy {
   private currentCampaign = '';
   readonly narrativeAvailable = signal(false);
   readonly bossAvailable = signal(false);
+  readonly adaptationsAvailable = signal(false);
   readonly bossLimits = signal<ThreatGuideRecommendation['soloBoss'] | null>(null);
   private bossQuery?: Subscription;
   readonly bossLoading = signal(false);
@@ -52,10 +54,13 @@ export class ParanormalThreatSheetComponent implements OnChanges,OnDestroy {
       this.currentCampaign = this.npc.campaignId;
       this.narrative = false; this.narrativeAvailable.set(false);
       this.bossAvailable.set(false);
+      this.adaptationsAvailable.set(false);
       this.campaignRules = this.api.paranormalCampaignRules(this.currentCampaign).subscribe({
         next: doc => {
           this.narrativeAvailable.set(doc.settings?.options?.includes('combate-narrativo') === true);
           this.bossAvailable.set(doc.settings?.options?.includes('guia-ameacas') === true);
+          this.adaptationsAvailable.set(doc.settings.options.includes('estudos-criaturas-adaptativas') ||
+            doc.settings.options.includes('estudos-todas'));
         },
         error: () => { this.narrativeAvailable.set(false); this.bossAvailable.set(false); }
       });
@@ -68,7 +73,7 @@ export class ParanormalThreatSheetComponent implements OnChanges,OnDestroy {
   actionLabel(key:string){return THREAT_ACTIONS.find(a=>a.value===key)?.label || key;}
   elementLabel(){return THREAT_ELEMENTS.find(e=>e.value===this.sheet.element)?.label || '';}
   sizeLabel(){return THREAT_SIZES.find(s=>s.value===this.sheet.size)?.label || '';}
-  fields():Record<string,SheetFieldValue>{return {defesa:this.sheet.defense,deslocamento:this.sheet.speed,estado_regras:Object.entries(this.sheet.state).map(([chave,valor])=>({chave,valor}))};}
+  fields():Record<string,SheetFieldValue>{return {defesa:this.sheet.defense,deslocamento:this.sheet.speed + (this.npc.threatDevelopment?.movementBonus ?? 0),estado_regras:Object.entries(this.sheet.state).map(([chave,valor])=>({chave,valor}))};}
   perception(){return threatPerception(this.sheet,this.npc.health);}
   sensoryLabels(){const a=this.sheet.sensoryAbilities;return a?[a.scent?'Faro · 9m':'',a.blindsightRange?'Percepção às Cegas · '+a.blindsightRange+'m':'',a.lowLightVision?'Visão na Penumbra · 9m':'',a.darkvision?'Visão no Escuro · 18m':''].filter(Boolean).join(' / '):'';}
   changeContext(value:ThreatSensoryContext){this.contextDraft=value;this.contextDirty=true;}

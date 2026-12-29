@@ -37,10 +37,14 @@ public static partial class EncounterEndpoints
             try
             {
                 var narrative = await ParanormalCampaignRuleEndpoints.NarrativeEnabled(db, participant.Encounter.CampaignId, command, ct);
-                var bossEnabled = ParanormalBossEconomy.Handles(command.Action) &&
+                var guideEnabled = (ParanormalBossEconomy.Handles(command.Action) || ParanormalThreatDevelopment.IsPhaseCommand(command.Action)) &&
                     await ParanormalCampaignRuleEndpoints.OptionEnabled(db, participant.Encounter.CampaignId, "guia-ameacas", ct);
+                var adaptationEnabled = ParanormalThreatDevelopment.IsAdaptationCommand(command.Action) &&
+                    (command.Action == "adaptation-remove" || await ParanormalCampaignRuleEndpoints.OptionEnabled(db,
+                        participant.Encounter.CampaignId, ParanormalThreatDevelopment.AdaptationOption, ct));
                 var result = ParanormalThreatRules.Apply(sheet, participant.Health, participant.MaxHealth, command,
-                    sides => RandomNumberGenerator.GetInt32(1, sides + 1), narrative, bossEnabled);
+                    sides => RandomNumberGenerator.GetInt32(1, sides + 1), narrative, bossEnabled: guideEnabled,
+                    phaseEnabled: guideEnabled, adaptationEnabled: adaptationEnabled);
                 if (!rollOnly)
                 {
                     if (ParanormalThreatSchema.Validate(result.Sheet) is { } invalid) throw new ArgumentException(invalid);
@@ -79,5 +83,5 @@ public static partial class EncounterEndpoints
         Relationships = row.Npc.Relationships, Location = row.Npc.Location, Status = row.Npc.Status,
         Visibility = row.Npc.Visibility, Health = row.Health, MaxHealth = row.MaxHealth, Version = row.Revision,
         SheetJson = row.ThreatInstanceJson, UpdatedAt = row.Encounter.UpdatedAt, CreatedAt = row.Encounter.CreatedAt
-    }, true);
+    }, true, encounterInstance: true);
 }

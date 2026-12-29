@@ -14,4 +14,6 @@ Para os rituais, permita `ordem-1.3` e `sobrevivendo-1.3` conforme a mesa. Para 
 
 **Aprendizado lento** e **Aprendizado em campo** são alternativas entre si. O primeiro libera vagas nos marcos ímpares. O segundo conserva as três vagas iniciais e oferece rolagens de estudo por círculo com confirmação do mestre. **Conjurando Rituais Desconhecidos** pode ser habilitado em separado.
 
+Os catálogos de armas e munições usam os materiais permitidos. Para cadastrar um ataque por referência, a lista de aprovações pode conter o identificador da arma ou do material. **Guia de Criação de Ameaças** habilita a ficha de fases no encontro. **Criaturas adaptativas** habilita adaptações para instâncias de criaturas com capacidade definida e também é incluída em **Todos os módulos de Estudos do Outro Lado**.
+
 Para representar Alpha & Ômega, selecione **NEX e Experiência**, nível inicial 14, limite de criação em 65%, Oficial de operações, dois poderes paranormais adicionais e todos os módulos de Estudos. Em conteúdo sujeito a aprovação, use o identificador `arquivos-secretos`. Ative o Guia para disponibilizar o assistente de ameaças. A configuração armazena essas escolhas. A concessão dos poderes e a aprovação de Arquivos Secretos ainda precisam de ações e validações próprias.

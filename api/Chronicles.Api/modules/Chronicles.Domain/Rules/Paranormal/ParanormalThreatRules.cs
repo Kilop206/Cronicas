@@ -3,7 +3,7 @@ namespace Chronicles.Domain;
 public sealed record ThreatCommand(string Action, string? Option = null, int Amount = 0, string Visibility = "gm",
     bool Half = false, bool IgnoreResistance = false, string Source = "normal", bool Critical = false, int? NormalAmount = null,
     int AdditionalCreatures = 0, int SneakDamage = 0, ThreatSensoryContext? PerceptionContext = null, int Circumstance = 0,
-    bool Narrative = false, ThreatBossSetup? Boss = null);
+    bool Narrative = false, ThreatBossSetup? Boss = null, string? PhaseNote = null, ThreatAdaptationCommand? Adaptation = null);
 public sealed record ThreatDamageResult(int Raw, int AfterSave, int Multiplier, int Reduction, int Applied, bool Immune, string[] Sources, bool CriticalPrevented = false, int? FortificationRoll = null, bool SneakPrevented = false);
 public sealed record ThreatResult(ParanormalThreatSheet Sheet,int Health,string Message,RuleRoll[] Rolls,ThreatDamageResult? Damage=null,ThreatPerceptionView? Perception=null);
 
@@ -13,13 +13,26 @@ public static class ParanormalThreatRules
         "presence" or "maneuver" or "check" or "damage-preview" or "ability" or "initiative-narrative";
 
     public static ThreatResult Apply(ParanormalThreatSheet sheet,int health,int maximum,ThreatCommand command,Func<int,int> draw,
-        bool narrativeEnabled = false, bool bossEnabled = false)
+        bool narrativeEnabled = false, bool bossEnabled = false, bool phaseEnabled = false, bool adaptationEnabled = false)
     {
         if(ParanormalThreatSchema.Validate(sheet) is {} error) throw new ArgumentException(error);
         RuleState.Require(command.Amount is >= 0 and <= 9999 && command.Circumstance is >= -999 and <= 999 &&
             command.Visibility is "gm" or "private" or "campaign", "Valor ou privacidade inválidos.");
         RuleState.Require(!command.Narrative && command.Action != "initiative-narrative" || narrativeEnabled,
             "Habilite Combate Narrativo na campanha.");
+        if (ParanormalThreatDevelopment.IsPhaseCommand(command.Action))
+        {
+            RuleState.Require(phaseEnabled, "Use uma instância com o Guia de Criação de Ameaças habilitado na campanha.");
+            var development = ParanormalThreatDevelopment.SetPhase(sheet.Development, command.Amount, command.PhaseNote);
+            return new(sheet with { Development = development }, health, $"Fase {development.Phase} confirmada pelo mestre.", []);
+        }
+        if (ParanormalThreatDevelopment.IsAdaptationCommand(command.Action))
+        {
+            RuleState.Require(adaptationEnabled, "Use uma instância com Criaturas Adaptativas habilitado na campanha.");
+            var development = ParanormalThreatDevelopment.Adapt(sheet, command, health);
+            return new(sheet with { Development = development }, health,
+                command.Action == "adaptation-add" ? "Adaptação registrada." : "Adaptação removida.", []);
+        }
         if (ParanormalBossEconomy.Handles(command.Action))
         {
             RuleState.Require(bossEnabled && sheet.Horde is null, "Use uma instância individual com o Guia de Criação de Ameaças habilitado.");
@@ -162,7 +175,7 @@ public static class ParanormalThreatRules
         RuleState.Require(command.SneakDamage>=0 && command.SneakDamage<=command.Amount,"Dano furtivo deve estar incluído no total informado, entre zero e esse total.");
         RuleState.Require(ParanormalThreatDefenses.EffectSources.Contains(command.Source) || command.Source is "hunger" or "thirst" or "suffocation","Fonte de dano inválida.");
         var sourceLoss=command.Source is "hunger" or "thirst" or "suffocation";
-        var defenses=sourceLoss?[]:sheet.Defenses.Where(d=>(!d.DisabledByEnigma||!sheet.EnigmaSolved) && (d.Type=="all"||d.Type==command.Option||d.Type=="paranormal"&&ParanormalThreatSchema.Elements.Contains(command.Option!)) && d.Except?.Contains(command.Option!)!=true).ToArray();
+        var defenses=sourceLoss?[]:sheet.Defenses.Concat(ParanormalThreatDevelopment.Resistances(sheet)).Where(d=>(!d.DisabledByEnigma||!sheet.EnigmaSolved) && (d.Type=="all"||d.Type==command.Option||d.Type=="paranormal"&&ParanormalThreatSchema.Elements.Contains(command.Option!)) && d.Except?.Contains(command.Option!)!=true).ToArray();
         var incorporealBlocked=!sourceLoss && !ParanormalThreatDefenses.CanAffect(sheet,command.Source);
         var immune=!sourceLoss && (incorporealBlocked || defenses.Any(d=>d.Effect=="immunity") || sheet.Kind=="paranormal"&&(command.Option=="mental"||command.Source=="fear-ritual"));
         bool criticalPrevented=false,sneakPrevented=false;int? fortificationRoll=null;

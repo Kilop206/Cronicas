@@ -1,7 +1,7 @@
 namespace Chronicles.Domain;
 
 public sealed record ParanormalEquipmentEntry(string Id, string Label, string Material, int Page, int Tier,
-    decimal Spaces, bool Carried = true);
+    decimal Spaces, bool Carried = true, ParanormalWeaponProfile? Weapon = null, string? AmmoUse = null);
 
 public static class ParanormalEquipmentCatalogue
 {
@@ -57,10 +57,12 @@ public static class ParanormalEquipmentCatalogue
         Supplement("valete", "Valete da Salvação", 1, 0.5m)
     ];
 
-    public static ParanormalEquipmentEntry[] Available(ParanormalCampaignRules? rules) => Core.Concat(Horror)
+    private static readonly ParanormalEquipmentEntry[] Entries = [.. Core, .. Horror, .. ParanormalWeaponCatalogue.Equipment];
+
+    public static ParanormalEquipmentEntry[] Available(ParanormalCampaignRules? rules) => Entries
         .Where(entry => rules?.AllowedMaterials is not { Length: > 0 } materials || materials.Contains(entry.Material)).ToArray();
 
-    public static bool Exists(string id) => Core.Any(entry => entry.Id == id) || Horror.Any(entry => entry.Id == id);
+    public static bool Exists(string id) => Entries.Any(entry => entry.Id == id);
 
     private static ParanormalEquipmentEntry Basic(string id, string label, int tier, decimal spaces = 1, int page = 63) =>
         new(id, label, ParanormalOriginCatalogue.Core, page, tier, spaces);

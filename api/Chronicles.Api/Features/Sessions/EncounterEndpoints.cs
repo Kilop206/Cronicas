@@ -100,7 +100,7 @@ public static partial class EncounterEndpoints
             if (threat is not null)
             {
                 var instance = threat with { State = [], SensoryContext = new(), PresenceTargets = [], ManeuverLog = [], EnigmaSolved = false, SoloBoss = null,
-                    Horde = horde, Challenge = horde is null ? threat.Challenge : horde.IndividualVd * horde.InitialCount,
+                    Horde = horde, Development = null, Challenge = horde is null ? threat.Challenge : horde.IndividualVd * horde.InitialCount,
                     Effort = threat.MaxEffort, Abilities = threat.Abilities.Select(ability => ability with { RemainingUses = ability.MaximumUses }).ToArray() };
                 participant.MaxHealth = horde is null ? npc!.MaxHealth : horde.IndividualHealth * horde.InitialCount;
                 participant.Health = participant.MaxHealth;

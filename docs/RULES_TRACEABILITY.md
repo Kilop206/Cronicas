@@ -33,7 +33,8 @@ O inventário abaixo registra regras verificadas e lacunas por seção. Cada ent
 | Patentes, crédito e limites de categoria | OP pp. 51–53, tabela 3.1 | Parcial | `ParanormalInventory` calcula a referência por patente. O inventário compara os itens requisitados presentes com a tabela. Prestígio e acumulação de requisições por missão seguem registro da mesa. | `ParanormalCoverageTests`, `paranormal-inventory-smoke.mjs` |
 | Capacidade de carga, máximo e sobrecarga | OP p. 53 | Executável para itens com espaços definidos | `ParanormalInventory` agrega quantidades carregadas. `EfCharacterInventoryStore` valida o máximo sob bloqueio da ficha. Defesa, deslocamento e perícias afetadas usam a condição calculada. | `ParanormalCoverageTests`, `paranormal-inventory-smoke.mjs` |
 | Proteções, equipamentos gerais e itens paranormais básicos | OP pp. 62–67, tabelas 3.6, 3.8 e 3.10 | Parcial | `ParanormalEquipmentCatalogue` registra categoria e espaços. Mochila militar acrescenta 2 à carga quando carregada (p. 66). Equipar e aplicar demais efeitos ainda estão pendentes. | `ParanormalCoverageTests`, `paranormal-inventory-smoke.mjs` |
-| Armas e modificações | OP pp. 54–62 | Parcial | Armas cadastradas possuem ação de dados. Preenchimento guiado do catálogo e modificações pendentes. | Smoke de regras |
+| Armas, munições, categorias, espaços e críticos | OP pp. 54–59, tabelas 3.3–3.4 | Parcial | `ParanormalWeaponCatalogue` fornece 34 armas de inventário e seis munições. A ficha copia perícia, dano e crítico, incluindo arremesso listado, uso de duas mãos de Bastão e Espada e bônus de Força do Arco composto. Coronhada, ataques desarmados, armas improvisadas e efeitos especiais continuam no cadastro manual. | `ParanormalCoverageTests`, `paranormal-rules-smoke.mjs` |
+| Modificações de armas e munições | OP pp. 60–61 | Pendente | A ficha aceita editar fórmulas, margem e categoria. Aquisição, compatibilidade e efeitos das modificações continuam pendentes. | — |
 | Defesa e deslocamento por condições | OP pp. 82–89 e 310–312 | Parcial | `D20Conditions.cs` e projeção Angular | `D20ConditionTests` |
 | Ataque, dano e crítico | OP pp. 84–86 | Executável | `WeaponActions.cs`, `ParanormalThreatRules.cs`, `DamageFormula.cs` | Smoke, `SheetRuleActionTests`, `ParanormalThreatTests` |
 | Manobras e oposição | OP pp. 85–86 e 179 | Parcial | Rolagem independente com tamanho; mesa registra a consequência. | `ParanormalThreatManeuverTests` |
@@ -65,7 +66,8 @@ O inventário abaixo registra regras verificadas e lacunas por seção. Cada ent
 | Poderes de origem, trilhas, classe Sobrevivente e poderes gerais | SH pp. 7–36 | Pendente | Catálogo executável da edição | — |
 | Categoria e espaços dos novos equipamentos gerais | SH p. 40, tabela 1.5 | Executável | `ParanormalEquipmentCatalogue` preenche o inventário com o material permitido, incluindo espaços fracionários | `ParanormalCoverageTests`, `paranormal-inventory-smoke.mjs` |
 | Rituais do suplemento | SH pp. 48–56 | Parcial | `ritual-catalogue.json` identifica 16 opções e suas formas. Esfolar (p. 48) fornece os dados de dano nas três formas. Os demais efeitos específicos seguem pendentes. | `ParanormalCoverageTests` |
-| Efeitos de equipamentos, novas armas, poderes paranormais e itens amaldiçoados | SH pp. 37–61 | Pendente | Efeitos de ficha e catálogos específicos | — |
+| Novas armas e munição de estilingue | SH pp. 37–38, tabela 1.4 | Parcial | `ParanormalWeaponCatalogue` fornece 11 armas, registra o meio espaço da shuriken e inclui as bolinhas de estilingue. O estilingue inclui Força no dano. Efeitos particulares, contagem de cartuchos e disparo simultâneo continuam no controle da mesa. | `ParanormalCoverageTests` |
+| Efeitos de equipamentos, poderes paranormais e itens amaldiçoados | SH pp. 37–61 | Pendente | Efeitos de ficha e catálogos específicos | — |
 | Investigações, medo, perseguições, furtividade e fabricação | SH pp. 81–97 | Pendente | Registros específicos, testes estendidos e progressão | — |
 | Jogando sem Sanidade, Ferimentos Debilitantes e Jogando sem Mapa | SH pp. 104–107 | Pendente | Módulos opcionais | — |
 | Aprendizado lento | SH p. 113 | Executável | `ParanormalRituals` oferece vagas nos marcos ímpares e preserva as três iniciais. | `ParanormalCoverageTests` |
@@ -107,7 +109,8 @@ O inventário abaixo registra regras verificadas e lacunas por seção. Cada ent
 | Rituais e formas avançadas | Rituais, PDF pp. 147–162 | Parcial | `ritual-catalogue.json` identifica 62 opções na edição local, incluindo as duas entradas de invocação. Boca de Sutura (p. 149), Descarga de Contato (p. 152) e Última Pulsação (p. 162) oferecem fórmulas por forma. O estado e as tabelas de invocação e os efeitos das demais entradas ainda estão pendentes. | `ParanormalCoverageTests`, `paranormal-ritual-smoke.mjs` |
 | Poderes e itens amaldiçoados | O Outro Lado | Pendente | Catálogo e efeitos de ficha | — |
 | Cerimônias, pactos, Membrana e territórios | O Outro Lado | Pendente | Estado, requisitos e dependências | — |
-| Ameaças progressivas, adaptação, ecologia, investigação e consequências persistentes | O Mestre | Pendente | Ferramentas de cena específicas | — |
+| Criaturas adaptativas, capacidade e aquisição entre cenas | Criaturas adaptativas, PDF pp. 176–177 | Parcial | `ParanormalThreatDevelopment` valida capacidade 1–4, sobrevivência confirmada e adaptações simultâneas distintas. Resistência adquirida aplica RD 5 ao tipo informado. Mobilidade adaptativa acrescenta 3 m. As demais adaptações e testes de identificação ainda estão pendentes. | `ParanormalCoverageTests`, `paranormal-rules-smoke.mjs` |
+| Ameaças progressivas, ecologia, investigação e consequências persistentes | O Mestre, PDF pp. 176–179 | Pendente | Estágios de campanha, intervenções e vínculo aos relógios. | — |
 
 ## Guia de Criação de Ameaças
 
@@ -120,7 +123,8 @@ O inventário abaixo registra regras verificadas e lacunas por seção. Cada ent
 | RD, regeneração, mobilidade e PV efetivos | G pp. 5–6 | Parcial | Faixas no assistente e cálculo de PV efetivos no domínio | `ParanormalGuideProgressionTests` |
 | Presença por VD e NEX imune | G p. 6 | Executável | Tabela e aplicação explícita pelo mestre | `ParanormalGuideProgressionTests` |
 | Turnos de chefe, pontos e reações especiais por rodada | G p. 7 | Executável como contadores | `ParanormalBossEconomy` usa as faixas de VD e os custos de 1, 2 e 3 pontos. O mestre confirma turnos, gastos, reações e renovação na instância. | `ParanormalCoverageTests`, `paranormal-rules-smoke.mjs` |
-| Repertório, passivas, ações, reações e fases | G p. 8 | Parcial | Faixas e alertas no assistente. Estado de fases pendente. | `ParanormalGuideProgressionTests` |
+| Repertório, passivas, ações, reações e quantidade de fases | G p. 8 | Parcial | Faixas e alertas no assistente. A ficha da instância pode registrar a fase confirmada. | `ParanormalGuideProgressionTests`, `paranormal-rules-smoke.mjs` |
+| Quatro faixas sugeridas de PV e transições de fase | G p. 10 | Executável como recomendação e registro | `ParanormalThreatDevelopment` compara os PV exatamente com os limiares de 75%, 50% e 25%. O mestre confirma a fase e registra a estratégia, o ambiente ou a fraqueza. | `ParanormalCoverageTests`, `paranormal-rules-smoke.mjs` |
 | Probabilidade de acerto e iniciativa narrativa | G p. 8 | Executável | `ParanormalThreatGuide.cs` e calculadora do assistente | `ParanormalGuideProgressionTests`, `paranormal-progression-smoke.mjs` |
 | Custo de controle de leve a extremo | G pp. 8–9 | Executável | `ParanormalThreatGuide.Control` calcula a reserva e o saldo. Área, duração e ausência de resistência pedem ajuste do mestre. | `ParanormalCoverageTests`, `paranormal-progression-smoke.mjs` |
 | Identidade paranormal e integração com subsistemas | G p. 9 | Pendente | Orientações específicas por ficha e por subsistema | — |

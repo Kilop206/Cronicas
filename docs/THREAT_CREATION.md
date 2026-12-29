@@ -20,4 +20,8 @@ Em **Horda e Presença coletiva**, o assistente estima os valores de referência
 
 Abra a ficha da instância para ver os integrantes ativos calculados pelos PV e confirmar quantos podem atacar. A rolagem de dano multiplica o total de cada golpe pela faixa correspondente. Quando a ameaça tem Presença Perturbadora, a rolagem inclui os dados extras pelos integrantes adicionais ativos. A mesa confirma os PV restantes, quem é coberto por efeitos de área e qualquer consequência. A horda ocupa uma posição própria na iniciativa.
 
-Fases, orçamento completo de ações, protocolo de testes em mesa e biblioteca de referência continuam pendentes. Veja a [matriz](RULES_TRACEABILITY.md).
+Com o Guia ativo, a ficha de instância sugere a primeira fase acima de 75% dos PV. A segunda começa em 75%, a terceira em 50% e a quarta em 25%. O mestre seleciona a fase, registra a estratégia, o ambiente ou a fraqueza e confirma quando ela entra em jogo. Os PV são gerenciados pelos controles de recursos.
+
+Com **Criaturas adaptativas** de Estudos, configure uma capacidade de 1 a 4 na ficha da criatura. Na instância, o mestre confirma que a criatura sobreviveu à exposição e que a adaptação ocorre entre cenas. Resistência adquirida calcula RD 5 para o tipo escolhido. Mobilidade adaptativa acrescenta 3 m ao deslocamento. Para liberar espaço, remova uma adaptação existente. A combinação com o Guia exibe sua recomendação quando existem mais de duas adaptações simultâneas.
+
+O orçamento completo de ações, o protocolo de testes em mesa e a biblioteca de referência continuam pendentes. Veja a [matriz](RULES_TRACEABILITY.md).

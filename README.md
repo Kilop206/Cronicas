@@ -2,6 +2,8 @@
 
 Ordem Paranormal 1.3 tem regras por campanha, catálogo e aprendizado de rituais, rolagens independentes e instâncias de ameaça com estado próprio. O mestre pode configurar hordas, consultar o Guia de VD 0 a 1000 e gerenciar relógios narrativos. A cobertura e as lacunas estão na [matriz](docs/RULES_TRACEABILITY.md), no [motor de regras](docs/RULES_ENGINE.md) e na [validação](docs/TESTING.md).
 
+A ficha concentra inventário, catálogo de armas e rolagens. O escudo do mestre acompanha fases, adaptações e histórico de encontros. A organização desses fluxos usa como referência funcional a documentação do [C.R.I.S. self-host](https://github.com/SuppaHackaD/cris-selfhost#o-que-funciona).
+
 Consulte a [revisão técnica do produto](docs/revisao-do-produto.md) para os fluxos de fichas pessoais, registros de campanha, escudo do mestre e instruções da migration `PersonalWorkspace`.
 
 Feiticeiros & Maldições 2.5.2 agora tem um modelo, ficha e motor próprios. Consulte [a cobertura e as pendências](docs/feiticeiros-maldicoes.md): criação guiada, testes, recursos, combate, alma, rituais, domínios e algumas aptidões possuem ações automáticas; o catálogo completo de efeitos individuais e o executor do Grimório ainda não estão concluídos.

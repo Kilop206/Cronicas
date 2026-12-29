@@ -33,3 +33,5 @@ Execute `node scripts/paranormal-progression-smoke.mjs` para validar atributos, 
 Com a mesma API, execute `node scripts/paranormal-inventory-smoke.mjs` para testar classificação de itens, carga fracionária, penalidades, armazenamento, permissões e escritas simultâneas. O smoke de regras inclui os contadores de chefes e a renovação na ficha da instância.
 
 Execute `node scripts/paranormal-ritual-smoke.mjs` para validar o catálogo por campanha, as vagas de aprendizado, as aprovações e o NEX por exposição. O teste verifica que conjuração, cura, custo e desastre preservam recursos e versão. O smoke de regras verifica horda, PV e VD coletivos, multiplicador, ajustes manuais e isolamento da instância. Configure `ORDEM_SMOKE_WEB_URL` para verificar os controles em Chromium.
+
+O smoke de regras também cria um ataque pelo catálogo, confirma uma fase no escudo do mestre e valida redução de dano e capacidade adaptativa. Verifica permissões, revisão obsoleta e isolamento entre a biblioteca e instâncias do mesmo NPC. `ParanormalCoverageTests` cobre as faixas de PV do Guia, empunhaduras e críticos com dados determinísticos.

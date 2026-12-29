@@ -34,8 +34,11 @@ const system = (await request('/api/systems', 'POST', gm, {
   name: 'Ordem para verificação local', description: '', templateId: 'ordem_paranormal', templateVersion: 7, rulesetVersion: '1.3',
   fields: [
     numeric('nex'), numeric('forca', '{forca}d20kh1'), numeric('per_luta', '{forca}d20kh1+{per_luta}'),
+    numeric('agilidade', '{agilidade}d20kh1'), numeric('per_pontaria', '{agilidade}d20kh1+{per_pontaria}'),
+    numeric('intelecto'), numeric('presenca'), numeric('vigor'), numeric('defesa'),
+    { key: 'classe_regra', label: 'Classe', section: 'Teste', type: 'select', options: ['combatente', 'especialista', 'ocultista'] },
     table('estado_regras', [['chave','text'],['valor','number']]),
-    table('ataques_regras', [['nome','text'],['base','text'],['dano','text'],['municao','number']])
+    table('ataques_regras', [['nome','text'],['base','text'],['dano','text'],['municao','number'],['margem','number'],['multiplicador','number']])
   ]
 }, 201)).body;
 await request(`${path}/system`, 'PATCH', gm, {systemId: system.id}, 204);
@@ -104,16 +107,28 @@ assert.equal(privateHistory.at(-1).visibility, 'private');
 await request(managementPath, 'PATCH', gm, { action: 'visibility', mode: 'campaign', version: privateCharacter.version }, 204);
 assert.deepEqual((await request(`${path}/rolls?subject=${character.id}`, 'GET', player)).body, playerHistory);
 const currentCharacter = (await request(characterPath, 'GET', gm)).body;
+const catalog = (await request(`${characterPath}/rules`, 'GET', gm)).body.rules.progression.inventory.catalogue;
+assert.equal(catalog.filter(item => item.weapon).length, 34);
+const modern = { action: 'weapon-catalogue-add', option: 'sh-picareta' };
+await request(`${characterPath}/rules`, 'POST', gm, { expectedVersion: currentCharacter.version, command: modern }, 400);
+const addAttack = { action: 'weapon-catalogue-add', option: 'espada', expression: 'two-handed' };
+await request(`${characterPath}/rules`, 'POST', player, { expectedVersion: currentCharacter.version, command: addAttack }, 403);
+const filledWeapon = (await request(`${characterPath}/rules`, 'POST', gm, { expectedVersion: currentCharacter.version, command: addAttack })).body;
+assert.deepEqual(filledWeapon.character.fields.ataques_regras[1], {
+  nome: 'Espada (duas mãos)', base: 'per_luta', dano: '1d10+{forca}', margem: 19, multiplicador: 2, municao: -1
+});
+await request(`${characterPath}/rules`, 'POST', gm, { expectedVersion: currentCharacter.version, command: addAttack }, 409);
+const preparedCharacter = (await request(characterPath, 'GET', gm)).body;
 const npc = (await request(`${path}/npcs`, 'POST', gm, {name:'Ameaça para teste', portraitUrl:null, appearance:'', personality:'',
   motivation:'', relationships:'', location:'', secrets:'Informação privada', status:'active', visibility:'gm', health:25, maxHealth:25,
-  sheet:{challenge:250, presence:{enabled:true,difficulty:15,damage:'2d6',immuneNex:25},
+  sheet:{challenge:250, speed:9, adaptiveCapacity:2, presence:{enabled:true,difficulty:15,damage:'2d6',immuneNex:25},
     skills:[{id:'iniciativa',name:'Iniciativa',attribute:'agilidade',bonus:5}],
     attacks:[{id:'garras',name:'Garras',bonus:5,ammunition:2,damage:'1d6+2'}], effort:3,maxEffort:5}
 }, 201)).body;
 const npcPath = `/api/npcs/${npc.id}`;
 await request(`${npcPath}/maneuvers`, 'POST', gm, {targetId:character.id}, 404);
 const presence = (await request(`${npcPath}/rules`, 'POST', gm, {expectedVersion:npc.version,
-  command:{action:'presence',targetId:character.id,targetVersion:currentCharacter.version}})).body;
+  command:{action:'presence',targetId:character.id,targetVersion:preparedCharacter.version}})).body;
 assert.equal(presence.rolls.length, 1);
 assert.equal(presence.npc.version, npc.version);
 const narrativeNpc = (await request(`${npcPath}/rules`, 'POST', gm, {expectedVersion:npc.version,
@@ -121,7 +136,7 @@ const narrativeNpc = (await request(`${npcPath}/rules`, 'POST', gm, {expectedVer
 assert.match(narrativeNpc.message, /dano narrativo: 5/);
 assert.deepEqual(narrativeNpc.rolls, []);
 assert.equal(narrativeNpc.npc.version, npc.version);
-assert.deepEqual((await request(characterPath,'GET',gm)).body,currentCharacter);
+assert.deepEqual((await request(characterPath,'GET',gm)).body,preparedCharacter);
 const encounter = (await request(`${path}/encounters`, 'POST', gm,{title:'Encontro de teste'},201)).body;
 const participants = `/api/encounters/${encounter.id}/participants`;
 const first = (await request(participants,'POST',gm,{npcId:npc.id,initiative:12},201)).body;
@@ -160,6 +175,29 @@ const unaffected = (await request(instance(second.id),'GET',gm)).body;
 assert.deepEqual([unaffected.health, unaffected.sheet.effort, unaffected.sheet.state.cond_caido], [25, 5, undefined]);
 assert.equal(unaffected.sheet.soloBoss, undefined);
 assert.equal((await request(npcPath,'GET',gm)).body.health, 25);
+const phase = { action: 'phase-set', amount: 3, phaseNote: 'Proteção lateral' };
+await request(`${npcPath}/rules`, 'POST', gm, { expectedVersion: npc.version, command: phase }, 400);
+await request(`${instance(first.id)}/rolls`, 'POST', player, { expectedVersion: spent.npc.version, command: phase }, 403);
+const development = async (version, command, expected = 200) => (await request(`${instance(first.id)}/rolls`, 'POST', gm, {
+  expectedVersion: version, command
+}, expected)).body;
+await development(condition.npc.version, phase, 409);
+const phaseSet = await development(spent.npc.version, phase);
+assert.deepEqual([phaseSet.npc.health, phaseSet.npc.threatDevelopment.suggestedPhase, phaseSet.npc.threatDevelopment.confirmedPhase,
+  phaseSet.npc.threatDevelopment.phaseNote, phaseSet.rolls.length], [7, 3, 3, 'Proteção lateral', 0]);
+const resistance = { action: 'adaptation-add', adaptation: { kind: 'resistance', damageType: 'corte', survived: true, betweenScenes: true } };
+await development(phaseSet.npc.version, { ...resistance, adaptation: { ...resistance.adaptation, betweenScenes: false } }, 400);
+const resistanceSet = await development(phaseSet.npc.version, resistance);
+await development(resistanceSet.npc.version, resistance, 400);
+const preview = await development(resistanceSet.npc.version, { action: 'damage-preview', option: 'corte', amount: 12 });
+assert.deepEqual([preview.damage.applied, preview.damage.reduction, preview.npc.health, preview.npc.version], [7, 5, 7, resistanceSet.npc.version]);
+const mobile = await development(resistanceSet.npc.version, {
+  action: 'adaptation-add', adaptation: { kind: 'mobility', survived: true, betweenScenes: true }
+});
+assert.equal(mobile.npc.threatDevelopment.movementBonus, 3);
+await development(mobile.npc.version, { ...resistance, adaptation: { ...resistance.adaptation, damageType: 'fogo' } }, 400);
+assert.equal((await request(instance(second.id), 'GET', gm)).body.threatDevelopment.adaptations.length, 0);
+assert.equal((await request(npcPath, 'GET', gm)).body.threatDevelopment, undefined);
 await request(participants, 'POST', gm, { npcId: npc.id, initiative: 8, hordeCount: 1 }, 400);
 await request(participants, 'POST', player, { npcId: npc.id, initiative: 8, hordeCount: 16 }, 403);
 const hordeParticipant = (await request(participants, 'POST', gm, { npcId: npc.id, initiative: 8, hordeCount: 16 }, 201)).body;
@@ -201,6 +239,18 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${uiOrigin}/characters/${character.id}`);
+    const visibleSheet = page.locator('app-paranormal-sheet:visible');
+    await visibleSheet.getByRole('button', { name: 'Combate', exact: true }).click();
+    const weapons = visibleSheet.locator('app-sheet-weapon-list');
+    await weapons.getByText('Catálogo de armas', { exact: true }).click();
+    await weapons.getByLabel('Buscar arma').fill('gadanho');
+    await weapons.getByLabel('Arma do catálogo').selectOption('gadanho');
+    await weapons.getByText(/crítico 20\/×4/).waitFor();
+    await weapons.getByRole('button', { name: 'Adicionar ataque à ficha' }).click();
+    await weapons.getByText('Ataque registrado: Gadanho.', { exact: true }).waitFor();
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`${uiOrigin}/campaigns/${campaign.id}/npcs?npc=${npc.id}`);
     const threatSheet = page.locator('app-paranormal-threat-sheet');
     await threatSheet.getByRole('button',{name:'Rolar ataque',exact:true}).waitFor({timeout:12000});
@@ -220,6 +270,14 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     await instanceView.getByText(/Rodada 1.*0\/3 pontos restantes/).waitFor();
     await instanceView.getByRole('button', { name: 'Confirmar próxima rodada do chefe', exact: true }).click();
     await instanceView.getByText(/Rodada 2.*3\/3 pontos restantes/).waitFor();
+    const phases = instanceView.getByRole('region', { name: 'Fases da ameaça' });
+    await phases.getByText(/Fase confirmada 3/).waitFor();
+    await phases.getByLabel('Estratégia, ambiente ou fraqueza').fill('Fase preparada no escudo');
+    await phases.getByRole('button', { name: 'Confirmar fase' }).click();
+    await phases.getByText(/Fase confirmada 3.*Fase preparada no escudo/).waitFor();
+    const adaptations = instanceView.getByRole('region', { name: 'Adaptações da ameaça' });
+    await adaptations.getByRole('button', { name: 'Remover Mobilidade adaptativa (+3 m)' }).click();
+    await adaptations.getByText('1/2 adaptações simultâneas', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Ficha da instância', exact: true }).nth(2).click();
     await instanceView.getByText(/4\/16 integrantes ativos.*dano ×3/).waitFor();
     await instanceView.getByLabel('Integrantes capazes de atacar').fill('2');

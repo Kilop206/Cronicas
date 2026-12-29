@@ -23,7 +23,8 @@ public sealed class ExecuteCharacterRule(ICharacterRuleStore store, RpgPluginReg
             command.Action == "language-native" && EstudosLanguages.HasNative(current.State) ||
             command.Action == "training-initial" && current.CampaignId is not null &&
                 ParanormalOriginCatalogue.RequiresMaster(current.CampaignRules, command.Training?.OriginId) ||
-            ParanormalRituals.NeedsMaster(current.CampaignRules, command)))
+            ParanormalRituals.NeedsMaster(current.CampaignRules, command) ||
+            command.Action == "weapon-catalogue-add" && ParanormalWeaponCatalogue.RequiresMaster(current.CampaignRules, command.Option)))
             return new(Failure: RuleFailure.Forbidden, Message: "Esta ação de progressão precisa ser confirmada pelo mestre.");
         var custom = command.Action == "declarative-effect";
         var effect = custom ? current.System.CustomEffects?.FirstOrDefault(item => item.Id == command.Option) : null;

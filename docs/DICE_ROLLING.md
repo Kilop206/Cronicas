@@ -2,6 +2,8 @@
 
 Use **Rolar ataque**, **Rolar dano** ou **Rolar dano crítico** na ficha de Ordem. A rolagem de ataque inclui a perícia ou o atributo do ataque e os ajustes circunstanciais. A margem de crítico fica disponível para a mesa. Dano crítico multiplica os dados-base, preserva o modificador fixo e rola os dados extras uma vez. Cada golpe de uma sequência de ameaça gera sua própria entrada.
 
+Em **Combate → Catálogo de armas**, pesquise a arma, consulte a fonte e escolha o modo quando houver alternativa de empunhadura ou arremesso. **Adicionar ataque à ficha** copia a fórmula, a perícia, a margem e o multiplicador para a tabela editável. Use **Inventário** para controlar os itens e as munições.
+
 A ameaça rola a própria parte de uma manobra. O outro participante pode rolar a oposição pela própria ficha. Presença Perturbadora apresenta a rolagem de dano mental e sua DT de Vontade. O mestre registra mudanças de PV, PE, SAN e condições com os controles da ficha.
 
 Em **Rituais**, pesquise o catálogo e selecione a forma normal, discente ou verdadeira. Em um ritual conhecido, consulte o custo e a DT e role o Custo do Paranormal. Rituais de Medo exibem a perda direta de SAN. A fórmula do catálogo, quando disponível, rola um efeito individual por uso do controle. A fórmula livre e os testes de Concentração continuam disponíveis. Informe modificadores circunstanciais de Ocultismo e o custo final de PE quando a mesa confirmar um ajuste.

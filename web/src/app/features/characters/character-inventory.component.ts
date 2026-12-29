@@ -155,7 +155,7 @@ export class CharacterInventoryComponent implements OnInit {
     const entry = this.paranormal?.catalogue.find(item => item.id === id);
     if (!entry) { this.profileDraft.reference = null; return; }
     this.draft.name = entry.label;
-    this.draft.category = 'equipment';
+    this.draft.category = entry.weapon ? 'weapon' : entry.ammoUse ? 'consumable' : 'equipment';
     this.profileDraft = { spaces: entry.spaces, tier: entry.tier, carried: entry.carried, requisitioned: false, reference: entry.id };
   }
   private input(item: InventoryItem): InventoryInput {

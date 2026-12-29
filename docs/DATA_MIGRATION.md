@@ -16,6 +16,8 @@ O registro de treinamento e a escolha de Intelecto de Estudos usam o estado vers
 
 O catálogo de rituais é entregue com a API. Registros de aprendizado usam o estado versionado e entradas escritas no campo livre de rituais continuam na ficha. Hordas novas acrescentam um perfil opcional ao JSON da instância. O perfil é gravado somente ao adicionar uma horda. Esses dois recursos dispensam alteração de esquema SQL.
 
+Armas do catálogo gravam novas linhas na tabela de ataques existente. A capacidade adaptativa é opcional na ficha da criatura. Fase confirmada, nota e adaptações ativas são gravadas no JSON da instância do encontro. Instâncias anteriores passam a exibir a sugestão de fase quando a campanha usa o Guia. Esses campos usam o esquema SQL existente.
+
 O [SQL idempotente de Ordem](architecture/releases/ordem-paranormal-up.sql) parte da migração `20261221203348_CommunityAndPrivacy`. A suíte de persistência gera e executa esse intervalo em PostgreSQL local. A inicialização em produção exige as migrações aplicadas antes de colocar a versão em serviço.
 
 A migração de inventário parte de `20261227194500_NpcSystemTemplateLinks`. O PostgreSQL só permite reverter a coluna quando ela estiver vazia. [SQL idempotente de inventário](architecture/releases/paranormal-inventory-up.sql)

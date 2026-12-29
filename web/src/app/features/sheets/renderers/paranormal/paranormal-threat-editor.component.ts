@@ -11,6 +11,9 @@ export class ParanormalThreatEditorComponent {
   @Input({required:true})sheet!:ParanormalThreatSheet;@Output()changed=new EventEmitter<void>();
   attributes=THREAT_ATTRIBUTES;types=THREAT_DAMAGE_TYPES;elements=THREAT_ELEMENTS;sizes=THREAT_SIZES;actions=THREAT_ACTIONS;conditions=THREAT_CONDITIONS;
   standalone={standalone:true};nex=[...Array.from({length:20},(_,i)=>i*5),99];
+  disableNonParanormalAdaptations(kind: ParanormalThreatSheet['kind']) {
+    if (kind !== 'paranormal') delete this.sheet.adaptiveCapacity;
+  }
   sources=[{value:'base',label:'Estatística base'},{value:'ability',label:'Habilidade'},{value:'item',label:'Item'},{value:'ritual',label:'Ritual'},{value:'ally',label:'Aliado'}];
   immunityGroups=THREAT_IMMUNITY_GROUPS;immunityNotice='';
   maneuver(){return this.sheet.maneuverProfile||blankManeuverProfile();}
