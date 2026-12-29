@@ -54,9 +54,10 @@ public static partial class D20Checks
         }
         var burden = D20Conditions.Has(s, "sobrecarregado") && (key is "per_acrobacia" or "per_furtividade" or "per_crime");
         burden |= D20Conditions.Has(s, "sobrecarregado") && key == "per_atletismo" && s.Get("atletismo_natacao") == 1;
-        if (severity == 0 && !burden && additionalModifier == 0 && additionalDice == 0) return WeaponActions.Resolve(field!.RollExpression!, s, true);
+        var resolvedCheck = WeaponActions.Resolve(field!.RollExpression!, s, true, key);
+        if (severity == 0 && !burden && additionalModifier == 0 && additionalDice == 0) return resolvedCheck;
         RuleState.Require(OpAttribute().IsMatch(field!.RollExpression!), "A penalidade em dados exige um atributo explícito na rolagem do schema.");
-        RuleState.Require(DiceExpression.TryParse(WeaponActions.Resolve(field.RollExpression!, s, true), out var opDice) && opDice is not null, "Expressão inválida.");
+        RuleState.Require(DiceExpression.TryParse(resolvedCheck, out var opDice) && opDice is not null, "Expressão inválida.");
         var penaltyInDice = severity - additionalDice;
         RuleState.Require(penaltyInDice >= 0 || s.N(attribute) > 0,
             "Para atributo zero com dado adicional, confirme a quantidade e role pela mesa.");
@@ -95,7 +96,8 @@ public static partial class D20Checks
         var key = command.Option!;
         if (key == "per_reflexos" && D20Conditions.Has(s, "indefeso")) return "Reflexos: falha automática por indefeso; nenhum dado foi rolado.";
         if (key == "per_percepcao" && (s.Get("sentido_percepcao") == 1 && D20Conditions.Has(s, "cego") || s.Get("sentido_percepcao") == 2 && D20Conditions.Has(s, "surdo"))) return "Percepção: sentido indisponível; nenhum dado foi rolado.";
-        var expression = Expression(system, s, key); var total = s.Roll(expression);
+        var expression = Expression(system, s, key, additionalModifier: system.TemplateId == "ordem_paranormal" ? command.Circumstance : 0);
+        var total = s.Roll(expression);
         return $"{system.Fields.Single(f => f.Key == key).Label}: {expression} [{string.Join(", ", s.Rolls[^1].Rolls)}] = {total}" + (command.Amount == 0 ? "." : $" / {command.Amount}: {(Passed(s, total, command.Amount, system.TemplateId == "ordem_paranormal") ? "sucesso" : "falha")}.");
     }
 }

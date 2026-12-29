@@ -1,11 +1,13 @@
 namespace Chronicles.Domain;
 
 public sealed record ParanormalResources(int Pv, int Pe, int San);
+public sealed record ParanormalDefensiveReactions(int? BlockReduction, int? DodgeBonus, bool Counterattack);
 public sealed record ParanormalProgressionView(int Level, int Nex, bool IndependentNex, ParanormalResources? BaseResources,
     ParanormalAttributeUses? ExtraAttributes = null, int ExposureEffort = 0, ParanormalAttributeProgression? AttributeProgression = null,
     EstudosLanguagesView? Languages = null, ParanormalTrainingView? Training = null, EstudosMasteryView? Mastery = null,
     bool NarrativeCombat = false, ParanormalInventoryView? Inventory = null, ParanormalRitualView? Rituals = null,
-    PursuitView? Pursuit = null, EngineeringTier[]? Engineering = null);
+    PursuitView? Pursuit = null, EngineeringTier[]? Engineering = null, bool DamageSteps = false,
+    ParanormalDefensiveReactions? DefensiveReactions = null);
 
 public static class ParanormalProgression
 {

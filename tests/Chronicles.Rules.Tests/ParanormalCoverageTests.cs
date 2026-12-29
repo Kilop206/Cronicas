@@ -18,6 +18,7 @@ public static class ParanormalCoverageTests
     public static void Run()
     {
         VerifyTraining();
+        VerifyEstudosOrigins();
         VerifyMastery();
         VerifyNarrativeCombat();
         VerifyControlBudget();
@@ -29,8 +30,46 @@ public static class ParanormalCoverageTests
         VerifyWeaponModifications();
         VerifyPursuits();
         VerifyEngineering();
+        VerifyDamageStepsAndSessionRolls();
         VerifyThreatDevelopment();
         Console.WriteLine("Ordem: treinamento, atributos de Estudos, Combate Narrativo, inventário, rituais, chefes e hordas validados.");
+    }
+
+    private static void VerifyDamageStepsAndSessionRolls()
+    {
+        var sheet = Input("combatente");
+        sheet.Fields![WeaponActions.FieldKey] = JsonSerializer.SerializeToElement(new[]
+        {
+            new { nome = "Arma", dano = "1d8+3", dano_extra = "2d4", multiplicador = 3 }
+        });
+        var rules = new ParanormalCampaignRules { Options = [EstudosDamageSteps.Option] };
+        var critical = new RuleCommand("attack-critical", Option: "0", DamageSteps: 1);
+        Reject(() => SheetRuleActions.Apply(System, sheet, critical, _ => 2));
+        var applied = SheetRuleActions.Apply(System, sheet, critical, _ => 2, rules);
+        Check(applied.Character == sheet && applied.Rolls.Single().Expression == "3d10+2d4+3" &&
+            applied.Rolls.Single().Total == 13, "Passos afetam o dado base antes do crítico e preservam bônus fixos e dados extras.");
+        var state = new RuleState(sheet);
+        Check(EstudosDamageSteps.Shift("2d6", state, 0) == "2d6" &&
+            EstudosDamageSteps.Shift("2d6", state, -1) == "1d10" &&
+            EstudosDamageSteps.Shift("2d3", state, 1) == "1d8" &&
+            EstudosDamageSteps.Shift("1d8", state, -80) == "1" &&
+            EstudosDamageSteps.Shift("1", state, 1) == "1d2" &&
+            EstudosDamageSteps.Shift("4d12", state, 2) == "5d12", "A escala usa a média mais próxima, piso 1 e alternância acima de 4d12.");
+        var custom = new RuleCommand("custom-roll", Expression: "2d20kl1+1d6-2", Visibility: "private");
+        var readOnly = SheetRuleActions.Apply(System, sheet, custom, _ => 4);
+        Check(readOnly.Character == sheet && readOnly.Rolls.Single().KeptIndexes.SequenceEqual([0, 2]) &&
+            readOnly.Rolls.Single().Total == 6, "Rolagem personalizada usa vários grupos, conserva descartes e preserva a ficha.");
+        Reject(() => SheetRuleActions.Apply(System, sheet, custom with { Expression = "40d20+1d6" }, _ => 4));
+        var adjusted = SheetRuleActions.Apply(System, sheet, new("test", Option: "per_atletismo", Circumstance: -3), _ => 6);
+        Check(adjusted.Character == sheet && adjusted.Rolls.Single().Total == 3, "Ajuste circunstancial afeta apenas o teste solicitado.");
+        sheet.Fields["per_fortitude"] = JsonSerializer.SerializeToElement(2);
+        sheet.Fields["pericias_detalhes"] = JsonSerializer.SerializeToElement(new[]
+        {
+            new { chave = "per_fortitude", treino = 5 }, new { chave = "per_luta", treino = 5 }
+        });
+        var defenses = SheetRuleActions.Describe(System, sheet).Progression?.DefensiveReactions;
+        Check(defenses is { BlockReduction: 7, DodgeBonus: null, Counterattack: true },
+            "As referências de reações usam treinamento e bônus de perícia sem alterar a Defesa base.");
     }
 
     private static void VerifyPursuits()
@@ -284,6 +323,51 @@ public static class ParanormalCoverageTests
         Check(ParanormalOriginCatalogue.Available(horror).Length == 19 && ParanormalOriginCatalogue.Available(null).Length == 45 &&
             ParanormalOriginCatalogue.RequiresMaster(horror, "astronauta"),
             "As 26 concessões do Livro e as 19 de Horror respeitam a seleção de materiais.");
+    }
+
+    private static void VerifyEstudosOrigins()
+    {
+        var rules = new ParanormalCampaignRules { Options = ["estudos-origens"], AllowedMaterials = ["estudos-outro-lado"] };
+        var origins = ParanormalOriginCatalogue.Available(rules);
+        Check(origins.Length == 61 && EstudosOrigins.Entries.Select(item => item.Code).Distinct().Count() == 61 &&
+            ParanormalOriginCatalogue.Available(rules with { AllowedMaterials = [], Options = ["estudos-todas"] })
+                .Select(item => item.Id).Distinct().Count() == 106, "Origens homônimas mantêm seus identificadores por fonte.");
+        Check(ParanormalOriginCatalogue.RequiresMaster(rules, "amalgamado") &&
+            ParanormalOriginCatalogue.Available(rules with { Options = [] }).Length == 0, "A campanha habilita Estudos e o mestre confirma a origem dupla.");
+        var skills = origins.SelectMany(entry => new[] { entry.First!, entry.Second! }).Concat(Skills).Distinct().ToArray();
+        var schema = System with { Fields = [.. System.Fields, .. skills.Except(Skills)
+            .Select(skill => Field("per_" + skill, "number", $"{{agilidade}}d20kh1+{{per_{skill}}}"))] };
+        foreach (var item in origins)
+        {
+            var state = new RuleState(Input("combatente"), campaignRules: rules);
+            ParanormalAttributes.Assign(state, new(2, 1, 3, 1, 2));
+            var origin = ParanormalTraining.Read(schema, state, 1)!.Origins.Single(entry => entry.Value == item.Id);
+            var granted = origin.Slots.Select(slot => slot.First().Value).ToArray();
+            string[] classSkills = ["per_luta", "per_reflexos"];
+            var assigned = granted.Union(classSkills).ToArray();
+            var free = skills.Select(skill => "per_" + skill).Except(assigned).Take(8 - assigned.Length).ToArray();
+            ParanormalTraining.Apply(schema, state, 1, new("training-initial", Training: new(granted, classSkills, free, item.Id)));
+            var view = ParanormalTraining.Read(schema, state, 1)!;
+            if (item.Id == "paramedico")
+            {
+                state.Fields.Remove("per_medicina");
+                Check(D20Checks.Expression(schema, state, "per_medicina", additionalModifier: 5) == "2d20kh1+10" &&
+                    !state.Fields.ContainsKey("per_medicina"), "Treino e Triagem Rápida sem bônus manual preenchido.");
+                Reject(() => WeaponActions.Resolve("{agilidade}d20kh1+{per_inexistente}", state, true, "per_medicina"));
+            }
+            Check(view.Origin?.Id == item.Id && view.Ranks.Length == 8 && granted.All(key => state.ParanormalSkill(key) == 5) &&
+                ParanormalTraining.Validate(schema, state) is null, $"Treinamento de {item.Label}.");
+            var used = new RuleCommand("origin-use", Amount: 1);
+            if (view.Origin!.Limit is null) Reject(() => EstudosOrigins.RegisterUse(state, used));
+            else
+            {
+                var mana = state.Mana;
+                EstudosOrigins.RegisterUse(state, used);
+                Check(ParanormalTraining.Read(schema, state, 1)!.OriginUsed && state.Mana == mana, "Registro manual sem gasto de PE.");
+                Reject(() => EstudosOrigins.RegisterUse(state, used));
+                EstudosOrigins.RegisterUse(state, used with { Amount = 0 });
+            }
+        }
     }
 
     private static void VerifyMastery()

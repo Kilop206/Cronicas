@@ -1,0 +1,153 @@
+namespace Chronicles.Domain;
+
+// Estudos do Outro Lado, Origens, edição de 27/12/2026. Codes are permanent save identifiers.
+public sealed record EstudosOrigin(int Code, string Id, string Name, string First, string Second, string Power,
+    int Effort, string? Limit, string Context, int Bonus, string[] Skills, string? Formula = null);
+
+public static class EstudosOrigins
+{
+    public const string Key = "op_origem_estudos";
+    public const string Used = "op_origem_usada";
+    public static readonly EstudosOrigin[] Entries =
+    [
+        new(1, "adotado-por-cultistas", "Adotado por Cultistas", "ocultismo", "intuicao", "Costumes Proibidos", 1, "cena",
+            "Reconhecer a função de costumes de culto, sem revelar efeitos de rituais.", 5, []),
+        new(2, "agente-funerario", "Agente Funerário", "medicina", "religiao", "Últimos Vestígios", 0, "cadáver",
+            "Examinar o corpo por 1 minuto para esclarecer a morte.", 5, ["per_medicina"]),
+        new(3, "agrimensor", "Agrimensor", "ciencias", "sobrevivencia", "Levantamento de Campo", 1, null,
+            "Examinar a área por 10 minutos para traçar uma rota entre pontos conhecidos. Bônus ao percorrê-la.", 2, []),
+        new(4, "amalgamado", "Amalgamado", "intuicao", "vontade", "Duas Consciências", 2, "cena",
+            "Duas fichas aprovadas pelo mestre. A troca requer ação padrão ou 1 minuto fora de combate. O vínculo e os limites compartilhados exigem controle manual.", 0, []),
+        new(5, "estudos-amnesico", "Amnésico", "vontade", "investigacao", "Fragmentos", 0, "missão",
+            "Com uma pista do passado, pedir uma lembrança ao mestre. Se disponível, bônus para investigar a pista.", 5, []),
+        new(6, "antigo-cobaia", "Antigo Cobaia", "fortitude", "ciencias", "Resposta Adquirida", 2, "cena",
+            "Escolher doença ou veneno na criação. Repetir uma falha contra o tipo escolhido e usar o novo resultado.", 0, ["per_fortitude"]),
+        new(7, "apicultor", "Apicultor", "profissao", "sobrevivencia", "Colônia Inquieta", 0, null,
+            "Ler sinais ambientais em animais pequenos. Pode repetir o teste por 1 PE uma vez na cena.", 5, ["per_sobrevivencia"]),
+        new(8, "apostador", "Apostador", "enganacao", "intuicao", "Dobrar a Aposta", 1, "cena",
+            "Declarar antes do teste de perícia. Exclui ataques e resistências. Uma falha impede o uso na cena seguinte.", 5, []),
+        new(9, "arquivista", "Arquivista", "atualidades", "investigacao", "Referência Cruzada", 1, "cena",
+            "Após uma pista documental, investigar outra fonte ligada a ela.", 5, ["per_investigacao"]),
+        new(10, "artista-de-rua", "Artista de Rua", "artes", "acrobacia", "Olhem para Mim", 1, "cena",
+            "Ação padrão contra Intuição de humano fora de combate. Vitória dá +5 à próxima Furtividade de um aliado contra ele antes de seu próximo turno.", 0, ["per_artes"]),
+        new(11, "astronomo", "Astrônomo", "ciencias", "sobrevivencia", "Orientação Celeste", 0, null,
+            "Orientar-se pelo céu noturno visível para estimar hora, posição ou direção.", 5, []),
+        new(12, "bombeiro", "Bombeiro", "atletismo", "fortitude", "Retirada de Emergência", 1, "rodada",
+            "Ignorar a lentidão por carregar um aliado que consinta ou esteja inconsciente, dentro do peso suportado.", 0, []),
+        new(13, "cartografo", "Cartógrafo", "investigacao", "sobrevivencia", "Mapa de Memória", 0, null,
+            "Usar o mapa refeito de memória para se orientar no trajeto. Aliados que consultarem também recebem o bônus.", 2, []),
+        new(14, "cicatrizado-pelo-outro-lado", "Cicatrizado pelo Outro Lado", "fortitude", "ocultismo", "Marca Residual", 2, "cena",
+            "Definir um elemento na criação. Reagir ao dano desse elemento para reduzir 5 depois das resistências, até zero.", 0, []),
+        new(15, "chaveiro", "Chaveiro", "crime", "profissao", "Segredo Mecânico", 1, "cena",
+            "Abrir fechadura mecânica comum com as ferramentas necessárias.", 5, ["per_crime"]),
+        new(16, "controlador-de-trafego", "Controlador de Tráfego", "percepcao", "tatica", "Janela Segura", 1, "perseguição",
+            "Orientar um aliado que ouça você para evitar obstáculo ou colisão. O aliado ajusta o próprio teste em +5.", 0, []),
+        new(17, "cuidador", "Cuidador", "medicina", "intuicao", "Rotina de Cuidado", 1, null,
+            "No interlúdio, tratamento de aliado concede +2 ao teste e mais 2 PV se houver recuperação.", 0, []),
+        new(18, "desertor", "Desertor", "tatica", "furtividade", "Quebra de Protocolo", 1, "cena",
+            "Evitar inspeção da organização abandonada.", 5, ["per_furtividade", "per_enganacao"]),
+        new(19, "duble", "Dublê", "acrobacia", "reflexos", "Queda Ensaiada", 1, "cena",
+            "Redução por queda, com mínimo zero. A mesa ajusta os PV.", 0, [], "1d6+{agilidade}"),
+        new(20, "eletricista", "Eletricista", "profissao", "tecnologia", "Isolamento", 0, null,
+            "Detectar defeitos elétricos. Por 1 PE uma vez por cena, RD 5 contra uma descarga mundana.", 5, []),
+        new(21, "eco-temporal", "Eco Temporal", "intuicao", "reflexos", "Déjà-vu", 2, "cena",
+            "Repetir Reflexos após falha e aceitar a nova rolagem.", 0, ["per_reflexos"]),
+        new(22, "endividado", "Endividado", "diplomacia", "enganacao", "Prazo Extra", 1, "cena",
+            "Renegociar uma dívida repetindo o teste e mantendo o novo resultado.", 0, ["per_diplomacia"]),
+        new(23, "entomologo", "Entomólogo", "ciencias", "medicina", "Relógio Biológico", 0, null,
+            "Estimar tempo de exposição de material orgânico com indícios de insetos.", 5, ["per_ciencias"]),
+        new(24, "espeleologo", "Espeleólogo", "atletismo", "sobrevivencia", "Passagem Estreita", 1, "cena",
+            "Ignorar a lentidão em um movimento por uma passagem apertada que comporte seu corpo.", 0, []),
+        new(25, "estivador", "Estivador", "atletismo", "profissao", "Distribuição de Peso", 0, null,
+            "Dois espaços adicionais de carga sem alterar a Força.", 0, []),
+        new(26, "exilado", "Exilado", "sobrevivencia", "vontade", "Recomeço", 1, "missão",
+            "Buscar abrigo temporário ao chegar a uma comunidade nova.", 5, ["per_diplomacia", "per_sobrevivencia"]),
+        new(27, "fa-obsessivo", "Fã Obsessivo", "atualidades", "investigacao", "Arquivo Pessoal", 1, "cena",
+            "Investigar o tema específico definido com o mestre na criação.", 5, ["per_atualidades", "per_investigacao"]),
+        new(28, "falso-medium", "Falso Médium", "enganacao", "ocultismo", "Truque Conhecido", 1, "cena",
+            "Procurar explicação mecânica para fenômeno aparentemente paranormal.", 5, ["per_investigacao"]),
+        new(29, "fonoaudiologo", "Fonoaudiólogo", "medicina", "intuicao", "Leitura da Voz", 1, "cena",
+            "Avaliar variações emocionais na voz de quem você ouve.", 5, ["per_intuicao"]),
+        new(30, "fugitivo-da-justica", "Fugitivo da Justiça", "furtividade", "crime", "Saída Alternativa", 1, "perseguição a pé",
+            "Usar uma rota alternativa acessível para escapar.", 5, []),
+        new(31, "guarda-parque", "Guarda-Parque", "sobrevivencia", "percepcao", "Trilha Interrompida", 1, "cena",
+            "Localizar rastros recentes na natureza.", 5, ["per_sobrevivencia"]),
+        new(32, "herdeiro-de-uma-reliquia", "Herdeiro de uma Relíquia", "ocultismo", "atualidades", "História de Família", 1, "missão",
+            "Investigar indícios ligados à relíquia da família.", 5, []),
+        new(33, "inquilino-de-lugar-assombrado", "Inquilino de Lugar Assombrado", "percepcao", "vontade", "Ruídos Familiares", 1, "cena",
+            "Medo causado por fenômeno ambiental paranormal. Exclui Presença Perturbadora.", 5, ["per_vontade"]),
+        new(34, "interprete", "Intérprete", "diplomacia", "atualidades", "Mediação Linguística", 0, null,
+            "Ajuda social bem-sucedida em idioma comum ao interlocutor concede mais +2.", 0, []),
+        new(35, "legista", "Legista", "medicina", "investigacao", "Padrão de Lesão", 1, "cena",
+            "Identificar a causa física de lesão com indícios suficientes.", 5, ["per_medicina"]),
+        new(36, "lider-comunitario", "Líder Comunitário", "diplomacia", "intuicao", "Esforço Coletivo", 1, "cena",
+            "Liderar teste coletivo fora de combate. Um participante que ouça você recebe +2.", 0, []),
+        new(37, "mensageiro-clandestino", "Mensageiro Clandestino", "crime", "enganacao", "Mensagem Disfarçada", 0, null,
+            "Preparar texto cifrado por 10 minutos. A descoberta por quem desconhece a convenção exige Investigação oposta.", 0, ["per_enganacao"]),
+        new(38, "estudos-mergulhador", "Mergulhador", "atletismo", "fortitude", "Controle Respiratório", 0, null,
+            "Dobrar a duração ao prender o fôlego. Sem imunidade a gases.", 0, []),
+        new(39, "meteorologista", "Meteorologista", "ciencias", "atualidades", "Frente de Risco", 0, null,
+            "Após 10 minutos de observação, prever o clima natural das próximas horas.", 5, ["per_ciencias"]),
+        new(40, "museologo", "Museólogo", "artes", "investigacao", "Proveniência", 1, "cena",
+            "Avaliar origem ou adulteração de peça histórica.", 5, ["per_artes", "per_investigacao"]),
+        new(41, "nascido-em-isolamento", "Nascido em Isolamento", "sobrevivencia", "fortitude", "Recursos Escassos", 1, "missão",
+            "Repetir a busca por água, comida ou abrigo na natureza, mantendo o segundo resultado.", 0, ["per_sobrevivencia"]),
+        new(42, "nascido-na-membrana", "Nascido na Membrana", "ocultismo", "percepcao", "Sensibilidade", 1, "cena",
+            "Ação padrão. Consultar o mestre sobre sinais de Membrana fraca a alcance curto.", 0, []),
+        new(43, "operador-de-radio", "Operador de Rádio", "tecnologia", "percepcao", "Sinal Fraco", 1, "cena",
+            "Repetir a tentativa de contato por rádio e aceitar o novo resultado.", 0, ["per_tecnologia"]),
+        new(44, "orfao-de-desastre", "Órfão de Desastre", "vontade", "medicina", "Ainda Há Tempo", 1, "cena",
+            "Quando um aliado próximo entra em Morrendo, reagir movendo até metade do deslocamento em direção a ele.", 0, []),
+        new(45, "paciente-de-longa-permanencia", "Paciente de Longa Permanência", "medicina", "vontade", "Recuperação Disciplinada", 1, "interlúdio",
+            "Se o descanso recuperar PV, rolar a recuperação adicional e ajustar manualmente.", 0, [], "1d6"),
+        new(46, "paramedico", "Paramédico", "medicina", "reflexos", "Triagem Rápida", 1, "cena",
+            "Estabilizar alguém em Morrendo.", 5, ["per_medicina"]),
+        new(47, "perito-contabil", "Perito Contábil", "investigacao", "atualidades", "Rastro Financeiro", 1, "cena",
+            "Cruzar dados financeiros disponíveis.", 5, ["per_investigacao"]),
+        new(48, "portador-de-um-segredo", "Portador de um Segredo", "enganacao", "vontade", "Sangue Frio", 1, "cena",
+            "Omitir dados sob interrogatório.", 5, ["per_enganacao"]),
+        new(49, "portador-de-um-vestigio", "Portador de um Vestígio", "investigacao", "intuicao", "Memória Alheia", 2, "missão",
+            "Examinar uma pista da manifestação e solicitar impressão ao mestre. Bônus na investigação seguinte da pista.", 5, []),
+        new(50, "refugiado", "Refugiado", "sobrevivencia", "diplomacia", "Bagagem Essencial", 0, "missão",
+            "Organizar a bagagem por 10 minutos para até três aliados, podendo incluir você. +2 na próxima Sobrevivência ao cruzar região desconhecida.", 0, []),
+        new(51, "restaurador", "Restaurador", "artes", "profissao", "Preservar Evidência", 1, "cena",
+            "Recuperar informação ainda presente em objeto danificado.", 5, []),
+        new(52, "retornado", "Retornado", "ocultismo", "vontade", "Lacuna Familiar", 2, "missão",
+            "Repetir uma falha contra alteração paranormal da memória, mantendo a nova rolagem.", 0, ["per_vontade"]),
+        new(53, "rival-de-familia", "Rival de Família", "intuicao", "diplomacia", "Conheço Esse Jogo", 1, "cena",
+            "Identificar conflitos de interesse durante negociação.", 5, ["per_intuicao"]),
+        new(54, "sem-identidade", "Sem Identidade", "crime", "enganacao", "Nome Emprestado", 0, "missão",
+            "Usar trajes e dados adequados por 10 minutos para assumir identidade informal. Bônus para sustentá-la na missão.", 2, ["per_enganacao"]),
+        new(55, "socorrista-de-montanha", "Socorrista de Montanha", "atletismo", "medicina", "Ancoragem", 0, null,
+            "Uma ajuda bem-sucedida ao escalar com equipamento e cordas concede +2 adicionais.", 0, []),
+        new(56, "tecnico-de-laboratorio", "Técnico de Laboratório", "ciencias", "profissao", "Amostra de Controle", 1, "cena",
+            "Repetir análise de amostra com equipamento apropriado, aceitando a nova rolagem.", 0, ["per_ciencias"]),
+        new(57, "testemunha-protegida", "Testemunha Protegida", "percepcao", "furtividade", "Rotina Comprometida", 1, "cena",
+            "Verificar se um humano segue você.", 5, ["per_percepcao"]),
+        new(58, "viajante-itinerante", "Viajante Itinerante", "atualidades", "diplomacia", "Conhecimento de Passagem", 1, "missão",
+            "Ao entrar em uma cidade, localizar serviço comum ou informação pública.", 5, ["per_atualidades", "per_diplomacia"]),
+        new(59, "vidreiro", "Vidreiro", "artes", "profissao", "Fratura Reveladora", 1, "cena",
+            "Investigar fragmentos de vidro para reconstruir o impacto.", 5, ["per_investigacao"]),
+        new(60, "vigilante-noturno", "Vigilante Noturno", "percepcao", "vontade", "Ronda Habitual", 0, null,
+            "Após 10 minutos de ronda, detectar mudanças físicas na área até o fim da missão.", 2, ["per_percepcao"]),
+        new(61, "vinculado", "Vinculado", "ocultismo", "vontade", "Âncora", 2, "cena",
+            "Antes do teste contra efeito paranormal, portar o objeto de categoria 0 escolhido com o mestre. Refazer o vínculo perdido em interlúdio autorizado.", 5, ["per_vontade"]),
+    ];
+
+    public static EstudosOrigin? Current(RuleState state)
+    {
+        var code = state.Get(Key);
+        if (code == 0 && state.Get(ParanormalOriginCatalogue.EstivadorKey) == 1) code = 25;
+        return code > 0 && state.CampaignRules?.Has("estudos-origens") == true
+            ? Entries.FirstOrDefault(entry => entry.Code == code) : null;
+    }
+
+    public static string RegisterUse(RuleState state, RuleCommand command)
+    {
+        var origin = Current(state);
+        RuleState.Require(origin?.Limit is not null && command.Amount is 0 or 1 && command.Amount != state.Get(Used),
+            "Confira o limite da habilidade de origem e o uso registrado.");
+        state.Set(Used, command.Amount);
+        return command.Amount == 1 ? $"{origin!.Power} marcado como usado." : $"Novo uso de {origin!.Power} disponível.";
+    }
+}

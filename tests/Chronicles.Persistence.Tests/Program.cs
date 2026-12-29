@@ -170,7 +170,7 @@ try
     var firstStore = new EfCharacterRuleStore(first); var secondStore = new EfCharacterRuleStore(second);
     var left = (await firstStore.Load(character.Id, user.Id, default))!;
     var right = (await secondStore.Load(character.Id, user.Id, default))!;
-    var result = SheetRuleActions.Apply(left.System!, left.State, new("damage", 3), _ => 10);
+    var result = SheetRuleActions.Apply(left.System!, left.State, new("health-set", 17), _ => 10);
     Check(await firstStore.Commit(new(left, result, user.Id, "private"), default) is not null, "First version commits.");
     Check(await secondStore.Commit(new(right, result, user.Id, "private"), default) is null, "Second stale version conflicts.");
     db.ChangeTracker.Clear();

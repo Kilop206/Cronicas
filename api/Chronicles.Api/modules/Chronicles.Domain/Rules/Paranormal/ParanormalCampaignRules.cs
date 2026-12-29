@@ -24,7 +24,7 @@ public sealed record ParanormalCampaignRules
         "guia-ameacas", "estudos-todas", "estudos-atributos", "estudos-origens", "estudos-idiomas", "estudos-ferimentos",
         "estudos-toxicologia", "estudos-implantes", "estudos-psicologia", "estudos-engenharia",
         "estudos-robotica", "estudos-drones", "estudos-vigilancia", "estudos-invasao",
-        "estudos-investigacao", "estudos-interludio", "estudos-combate", "estudos-interacao-social",
+        "estudos-investigacao", "estudos-interludio", "estudos-combate", EstudosDamageSteps.Option, "estudos-interacao-social",
         "estudos-anomalias", "estudos-mutacoes", "estudos-enxertos", "estudos-parasitas",
         "estudos-simbiose", "estudos-cerimonias", "estudos-pactos", "estudos-membrana", "estudos-relogios",
         ParanormalThreatDevelopment.AdaptationOption

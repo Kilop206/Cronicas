@@ -116,8 +116,8 @@ public static class CharacterSystemPersistenceTests
             await db.SaveChangesAsync();
             Check((await new PinCharacterSystem(new EfCharacterSystemStore(db)).Execute(agent.Id, master.Id, 1, opSystem.Id, 1)).Failure is null, "OP version pinned");
             opCampaign.SystemId = otherSystem.Id; await db.SaveChangesAsync();
-            var damage = await new ExecuteCharacterRule(new EfCharacterRuleStore(db), RpgPluginRegistry.Default, new FixedRandom()).Execute(agent.Id, player.Id, 2, new("damage", 3));
-            Check(damage.Failure is null && damage.Character!.State.Health == 7, "authoritative rules use pinned edition: " + JsonSerializer.Serialize(damage));
+            var health = await new ExecuteCharacterRule(new EfCharacterRuleStore(db), RpgPluginRegistry.Default, new FixedRandom()).Execute(agent.Id, player.Id, 2, new("health-set", 7));
+            Check(health.Failure is null && health.Character!.State.Health == 7, "authoritative rules use pinned edition: " + JsonSerializer.Serialize(health));
             Check((await CharacterEncounterConditions.Definition(db, opCampaign.Id, agent.Id))?.TemplateId == "ordem_paranormal", "encounter resolves character edition");
         }
         await using (var pending = context())

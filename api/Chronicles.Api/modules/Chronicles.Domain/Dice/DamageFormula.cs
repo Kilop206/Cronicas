@@ -6,7 +6,7 @@ namespace Chronicles.Domain;
 public static partial class DamageFormula
 {
     [GeneratedRegex(@"\{([a-z][a-z0-9_]{0,39})\}", RegexOptions.CultureInvariant)] private static partial Regex Reference();
-    [GeneratedRegex(@"([+-]?)(?:(\d{1,2})d(100|20|12|10|8|6|4|3)|(\d{1,4}))", RegexOptions.CultureInvariant)] private static partial Regex Term();
+    [GeneratedRegex(@"([+-]?)(?:(\d{1,2})d(100|20|12|10|8|6|4|3|2)|(\d{1,4}))", RegexOptions.CultureInvariant)] private static partial Regex Term();
     public static (int Sign, int Count, int Sides, int Constant)[] Parse(string source, RuleState s)
     {
         RuleState.Require(source.Length is > 0 and <= 160, "Informe dano com até 160 caracteres.");

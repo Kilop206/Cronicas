@@ -40,7 +40,8 @@ public sealed class ExecuteCharacterRule(ICharacterRuleStore store, RpgPluginReg
                 CharacterSheetValidation.ValidateFields(current.System, result.Character.Fields, current.State.Fields,
                     master, ruleExecution: true, ruleValidator: engine);
             if (errors is not null) return new(Failure: RuleFailure.Invalid, Errors: errors);
-            var source = command.Action + (command.Option is { Length: > 0 and <= 80 } option ? $" / {option}" : "");
+            var source = (command.Action == "custom-roll" ? "Rolagem personalizada" : command.Action) +
+                (command.Option is { Length: > 0 and <= 80 } option ? $" / {option}" : "");
             if (command.Ritual?.Variant is "discente" or "verdadeiro" && ParanormalRituals.Handles(command.Action))
                 source += $" / {command.Ritual.Variant}";
             var saved = await store.Commit(new(current, result, actorId, command.Visibility, source[..Math.Min(source.Length, 160)]), ct);

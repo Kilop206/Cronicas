@@ -3,10 +3,11 @@ namespace Chronicles.Domain;
 public sealed record ParanormalTrainingSelection(string[]? Origin, string[]? Class, string[]? Choices, string? OriginId = null);
 public sealed record ParanormalTrainingStage(int Level, int Budget, int Used, RuleChoice[] Eligible);
 public sealed record ParanormalTrainingRank(string Key, string Label, int Bonus);
-public sealed record ParanormalOriginChoice(string Value, string Label, string Material, RuleChoice[][] Slots, bool MasterOnly);
+public sealed record ParanormalOriginChoice(string Value, string Label, string Material, RuleChoice[][] Slots, bool MasterOnly,
+    EstudosOrigin? Details = null);
 public sealed record ParanormalTrainingView(bool Registered, int InitialChoices, RuleChoice[][] ClassSkills,
     RuleChoice[] Skills, ParanormalTrainingStage[] Stages, ParanormalTrainingRank[] Ranks,
-    ParanormalOriginChoice[] Origins, bool ManualOrigin);
+    ParanormalOriginChoice[] Origins, bool ManualOrigin, EstudosOrigin? Origin = null, bool OriginUsed = false);
 
 public static class ParanormalTraining
 {
@@ -72,11 +73,12 @@ public static class ParanormalTraining
             ? ParanormalOriginCatalogue.Available(state.CampaignRules).Select(origin =>
                 new ParanormalOriginChoice(origin.Id, origin.Label, origin.Material,
                     [ParanormalOriginCatalogue.Slot(skills, origin.First), ParanormalOriginCatalogue.Slot(skills, origin.Second)],
-                    ParanormalOriginCatalogue.RequiresMaster(state.CampaignRules, origin.Id)))
+                    ParanormalOriginCatalogue.RequiresMaster(state.CampaignRules, origin.Id),
+                    EstudosOrigins.Entries.FirstOrDefault(entry => entry.Id == origin.Id)))
                 .Where(origin => origin.Slots.All(slot => slot.Length > 0)).ToArray()
             : [];
         return new(registered, training.Initial + initial.Intelecto, groups, skills, stages, ranks, origins,
-            state.CampaignRules?.AllowedOrigins is not { Length: > 0 });
+            state.CampaignRules?.AllowedOrigins is not { Length: > 0 }, EstudosOrigins.Current(state), state.Get(EstudosOrigins.Used) == 1);
     }
 
     private static bool Eligible(RuleState state, int level, string skill)
@@ -102,6 +104,7 @@ public static class ParanormalTraining
                     catalogue.Slots.Select((slot, index) => slot.Any(skill => skill.Value == origin[index])).All(allowed => allowed),
                     "Escolha uma origem permitida e confirme as perícias que ela concede.");
                 state.Fields["origem"] = System.Text.Json.JsonSerializer.SerializeToElement(catalogue!.Label);
+                if (catalogue.Details is { } details) state.Set(EstudosOrigins.Key, details.Code);
                 if (catalogue.Value == "estivador") state.Set(ParanormalOriginCatalogue.EstivadorKey, 1);
             }
             else RuleState.Require(view.ManualOrigin, "Selecione uma das origens permitidas pela campanha.");
@@ -135,6 +138,11 @@ public static class ParanormalTraining
     public static string? Validate(SystemDefinition system, RuleState state)
     {
         var estivador = state.Get(ParanormalOriginCatalogue.EstivadorKey);
+        var code = state.Get(EstudosOrigins.Key);
+        var origin = EstudosOrigins.Entries.FirstOrDefault(entry => entry.Code == code);
+        if (code != 0 && (origin is null || state.Get(Initial) == 0 || (origin.Id == "estivador") != (estivador == 1)) ||
+            state.Get(EstudosOrigins.Used) is < 0 or > 1 || state.Get(EstudosOrigins.Used) == 1 && origin?.Limit is null)
+            return "Origem de Estudos ou registro de uso inválido.";
         if (estivador is < 0 or > 1 || estivador == 1 && state.Get(Initial) == 0)
             return "A origem Estivador registrada está inválida.";
         if (!state.State.Keys.Any(Reserved)) return null;

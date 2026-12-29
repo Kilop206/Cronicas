@@ -57,7 +57,7 @@ public static class ParanormalOriginCatalogue
         new("psicologo", "Psicólogo", Horror, "intuicao", "profissao"),
         new("profetizado", "Profetizado", Horror, "vontade", null),
         new("reporter-investigativo", "Repórter Investigativo", Horror, "atualidades", "investigacao"),
-        new("estivador", "Estivador", Estudos, "atletismo", "profissao")
+        .. EstudosOrigins.Entries.Select(item => new ParanormalOriginTraining(item.Id, item.Name, Estudos, item.First, item.Second))
     ];
 
     public static ParanormalOriginTraining[] Available(ParanormalCampaignRules? rules) => Origins.Where(origin =>
@@ -74,5 +74,5 @@ public static class ParanormalOriginCatalogue
 
     public static bool RequiresMaster(ParanormalCampaignRules? rules, string? originId) =>
         originId is not null && Origins.FirstOrDefault(origin => origin.Id == originId) is { } origin &&
-        (origin.Id == "amnesico" || rules?.ApprovalRequired.Any(value => value == origin.Id || value == origin.Material) == true);
+        (origin.Id is "amnesico" or "amalgamado" || rules?.ApprovalRequired.Any(value => value == origin.Id || value == origin.Material) == true);
 }

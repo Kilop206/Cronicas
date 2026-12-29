@@ -89,6 +89,8 @@ public static partial class WeaponActions
 
     private static string RollParanormal(SystemDefinition system, RuleState state, RuleCommand command, JsonElement row, string name, ParanormalCampaignRules? campaignRules)
     {
+        RuleState.Require(command.DamageSteps == 0 || command.Action != "attack" && campaignRules?.Has(EstudosDamageSteps.Option) == true,
+            "Habilite Passos de Dano na campanha e use uma rolagem de dano ou crítico.");
         if (command.Action == "attack")
         {
             var key = Text(row, "base", "per_luta");
@@ -101,15 +103,18 @@ public static partial class WeaponActions
 
         var multiplier = command.Action == "attack-critical" ? Number(row, "multiplicador", 2) : 1;
         RuleState.Require(multiplier is >= 1 and <= 5, "Multiplicador de crítico inválido.");
+        var original = Text(row, "dano", "1");
+        var adjusted = EstudosDamageSteps.Shift(original, state, command.DamageSteps);
+        var steps = command.DamageSteps == 0 ? "" : $" Base {original} → {adjusted}.";
         if (command.Narrative)
         {
             RuleState.Require(campaignRules?.Has(ParanormalNarrativeCombat.Option) == true, "Habilite Combate Narrativo na campanha.");
-            var fixedDamage = ParanormalNarrativeCombat.Damage(Text(row, "dano", "1"), state, multiplier,
+            var fixedDamage = ParanormalNarrativeCombat.Damage(adjusted, state, multiplier,
                 Text(row, "dano_extra", "0"), command.Circumstance);
-            return $"{name}: {(command.Action == "attack-critical" ? "dano crítico narrativo" : "dano narrativo")} {fixedDamage}.";
+            return $"{name}: {(command.Action == "attack-critical" ? "dano crítico narrativo" : "dano narrativo")} {fixedDamage}.{steps}";
         }
-        var damage = DamageFormula.Roll(Text(row, "dano", "1"), state, multiplier, Text(row, "dano_extra", "0"), command.Circumstance);
-        return $"{name}: {(command.Action == "attack-critical" ? "dano crítico" : "dano")} {damage}.";
+        var damage = DamageFormula.Roll(adjusted, state, multiplier, Text(row, "dano_extra", "0"), command.Circumstance);
+        return $"{name}: {(command.Action == "attack-critical" ? "dano crítico" : "dano")} {damage}.{steps}";
     }
     private static string Cthulhu(RuleState s, JsonElement row, RuleCommand command, string name, string damage, string extra)
     {
@@ -129,14 +134,23 @@ public static partial class WeaponActions
             : DamageFormula.Evaluate(damage, s) + DamageFormula.Evaluate(extra, s);
         return $"{name}: {roll} / {threshold}{(extreme ? Flag(row, "empala") ? " · empalamento" : " · dano máximo" : "")}; dano {Math.Max(0, total)}. Confirme a oposição em combate corpo a corpo antes de aplicar ao alvo.";
     }
-    public static string Resolve(string source, RuleState state, bool paranormal)
+    public static string Resolve(string source, RuleState state, bool paranormal, string? checkKey = null)
     {
         if (paranormal)
         {
             var count = Regex.Match(source, @"^\{([a-z][a-z0-9_]*)\}d20kh1");
             if (count.Success && state.N(count.Groups[1].Value) == 0) source = source.Replace(count.Value, "2d20kl1", StringComparison.Ordinal);
         }
-        var result = Reference().Replace(source, m => { var key = m.Groups[1].Value; RuleState.Require(state.Fields.TryGetValue(key, out var value) && value.ValueKind == JsonValueKind.Number, "Referência numérica de teste desconhecida."); return (paranormal && key.StartsWith("per_", StringComparison.Ordinal) ? state.ParanormalSkill(key) : state.N(key)).ToString(); }).Replace("+-", "-");
+        var result = Reference().Replace(source, match =>
+        {
+            var key = match.Groups[1].Value;
+            var skill = paranormal && key.StartsWith("per_", StringComparison.Ordinal);
+            // A schema-validated skill can have training without an explicit manual modifier.
+            var present = state.Fields.TryGetValue(key, out var value);
+            RuleState.Require(present ? value.ValueKind == JsonValueKind.Number : skill && key == checkKey,
+                "Referência numérica de teste desconhecida.");
+            return (skill ? state.ParanormalSkill(key) : state.N(key)).ToString();
+        }).Replace("+-", "-");
         result = Regex.Replace(result, @"^1d20(?:kh1|kl1)", "1d20");
         RuleState.Require(DiceExpression.TryParse(result, out _), "Expressão de ataque inválida.");
         return result;

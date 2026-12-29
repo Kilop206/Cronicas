@@ -5,11 +5,20 @@ public static class ParanormalRules
     public static RuleView Describe(RuleState s, ParanormalCampaignRules? rules = null, SystemDefinition? system = null)
     {
         var progression = ParanormalProgression.Read(s, rules);
+        progression = progression with
+        {
+            DamageSteps = rules?.Has(EstudosDamageSteps.Option) == true,
+            DefensiveReactions = new(
+                ParanormalTraining.Bonus(s, "per_fortitude") >= 5 ? Math.Max(0, s.ParanormalSkill("per_fortitude")) : null,
+                ParanormalTraining.Bonus(s, "per_reflexos") >= 5 ? s.ParanormalSkill("per_reflexos") : null,
+                ParanormalTraining.Bonus(s, "per_luta") >= 5)
+        };
         var level = progression.Level;
         var capacity = ParanormalInventory.Capacity(s, s.Inventory);
         RuleAction[] actions =
         [
             new("spend", "Registrar gasto de PE", "Custo", [new("normal", "Custo normal"), new("minimum", "Custo mínimo de uma habilidade")]),
+            new("custom-roll", "Rolar fórmula personalizada", Hidden: true),
             new("ritual-roll", "Rolar efeito de ritual", Hidden: true),
             new("ritual-concentration", "Rolar Vontade para concentração", "DT informada pela mesa"),
             new("ritual-cost", "Rolar Ocultismo para custo paranormal", "Custo total em PE"),
@@ -75,6 +84,8 @@ public static class ParanormalRules
             if (ParanormalTraining.Read(system, s, level) is { } training)
             {
                 progression = progression with { Training = training };
+                if (training.Origin?.Limit is not null)
+                    actions = [.. actions, new("origin-use", "Registrar uso da origem", Hidden: true)];
                 actions = [.. actions, new(training.Registered ? "training-advance" : "training-initial", "Registrar treinamento", Hidden: true)];
             }
         }
@@ -133,6 +144,12 @@ public static class ParanormalRules
         var progression = ParanormalProgression.Read(s, rules);
         switch (command.Action)
         {
+            case "origin-use":
+                return EstudosOrigins.RegisterUse(s, command);
+            case "custom-roll":
+                RuleState.Require(command.Expression is { Length: > 0 and <= 80 }, "Informe uma fórmula de dados com até 80 caracteres.");
+                var label = command.Option is { Length: > 0 and <= 80 } ? command.Option : "Rolagem personalizada";
+                return $"{label}: {s.Roll(command.Expression!, multiplePools: true)}.";
             case "health-set":
                 RuleState.Require(command.Amount <= s.MaxHealth, "O valor excede os PV máximos.");
                 s.Health = command.Amount;

@@ -47,18 +47,18 @@ var initial = new CharacterSheetSnapshot(Guid.NewGuid(), Guid.NewGuid(), actor, 
 var store = new MemoryRuleStore(initial);
 var random = new FixedRandom();
 var command = new ExecuteCharacterRule(store, registry, random);
-var accepted = await command.Execute(initial.Id, actor, 4, new("damage", 3));
+var accepted = await command.Execute(initial.Id, actor, 4, new("health-set", 17));
 Check(accepted.Failure is null && accepted.Character?.State.Health == 17 && store.Commits == 1, "Real OP command invokes plugin and persistence port: " + JsonSerializer.Serialize(accepted));
-var stale = await command.Execute(initial.Id, actor, 4, new("heal", 1));
+var stale = await command.Execute(initial.Id, actor, 4, new("health-set", 18));
 Check(stale.Failure == RuleFailure.Conflict && store.Commits == 1, "Stale versions do not mutate state.");
 Check((await command.Execute(initial.Id, actor, 5, new("configure", 1, "sorte_opcional"))).Failure == RuleFailure.Forbidden, "GM-only option enforced in application.");
-Check((await command.Execute(initial.Id, actor, 5, new("damage", 1, Visibility: "gm"))).Failure == RuleFailure.Forbidden, "Private GM visibility enforced in application.");
-Check((await command.Execute(initial.Id, Guid.NewGuid(), 5, new("damage", 1))).Failure == RuleFailure.NotFound, "Store port hides inaccessible identifiers.");
+Check((await command.Execute(initial.Id, actor, 5, new("health-set", 16, Visibility: "gm"))).Failure == RuleFailure.Forbidden, "Private GM visibility enforced in application.");
+Check((await command.Execute(initial.Id, Guid.NewGuid(), 5, new("health-set", 16))).Failure == RuleFailure.NotFound, "Store port hides inaccessible identifiers.");
 store.Current = store.Current with { Role = "spectator" };
-Check((await command.Execute(initial.Id, actor, 5, new("damage", 1))).Failure == RuleFailure.Forbidden, "Spectator cannot modify own sheet.");
+Check((await command.Execute(initial.Id, actor, 5, new("health-set", 16))).Failure == RuleFailure.Forbidden, "Spectator cannot modify own sheet.");
 store.Current = store.Current with { Role = "gm" };
 store.Conflict = true;
-Check((await command.Execute(initial.Id, actor, 5, new("damage", 1))).Failure == RuleFailure.Conflict, "Commit-time race produces conflict.");
+Check((await command.Execute(initial.Id, actor, 5, new("health-set", 16))).Failure == RuleFailure.Conflict, "Commit-time race produces conflict.");
 
 // Prove a genuinely new compiled system does not require the legacy rule switch or a fixed data structure.
 var custom = new RPGSystemPlugin(new("custom_dice", "Fixture", "v1", "2"), "custom-dice-v1", "custom_presentation", [2], [2], [], []);
