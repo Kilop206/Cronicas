@@ -69,14 +69,21 @@ const cases=[
   {name:'navigation-open',url:'/dashboard',after:async p=>{const menu=p.locator('.mobile-site-menu');if(await menu.isVisible())await menu.locator('summary').click();else await p.locator('.collapse').click();}},
   {name:'sheet-tools',url:'/characters/char-dnd_5e',after:async p=>{await p.locator('.sheet-utilities > summary').click();await p.locator('.sheet-utilities .obs-actions > summary').first().click();assert.equal(await p.locator('input[type=file][hidden]').isVisible(),false,'native import field stays hidden');}},
   ...['Inventário','Habilidades','Mestre'].map((label,index)=>({name:'free-tab-'+index,url:'/characters/char-free',after:async p=>{await p.locator('.sheet-tabs').getByRole('button',{name:label,exact:true}).click();}})),
-  ...['Combate','Inventário','Habilidades','Rituais','Anotações'].map((label,index)=>({name:'paranormal-tab-'+index,url:'/characters/char-ordem_paranormal',after:async p=>{await p.locator('.paranormal-controls').getByRole('button',{name:label,exact:true}).click();}})),
+  ...['Combate','Inventário','Habilidades','Rituais','Anotações'].map((label,index)=>({name:'paranormal-tab-'+index,url:'/characters/char-ordem_paranormal',after:async p=>{
+    const sheet=p.locator('app-paranormal-sheet:visible');
+    await sheet.getByRole('tab',{name:label,exact:true}).click();
+    await sheet.getByRole('tabpanel',{name:label,exact:true}).waitFor();
+  }})),
   ...[
     ['feiticeiros_maldicoes','.fm-tabs',['Combate','Perfil Amaldiçoado','Progressão','Equipamento','Regras e índice','Crônica']],
     ['dnd_5e','.dnd-tabs',['SPELLS','INVENTORY','FEATURES']],
     ['tormenta20','.t20-navigation',['Combate','Poderes e magias','Equipamento','Crônica']],
     ['call_of_cthulhu_7e','.coc-toolbar',['Combate','Investigação','Pertences','Desenvolvimento']]
   ].flatMap(([id,selector,labels])=>labels.map((label,index)=>({name:id+'-tab-'+index,url:'/characters/char-'+id,after:async p=>{await p.locator(selector).getByRole('button',{name:label,exact:true}).click();}}))),
-  ...templates.flatMap(t=>[{name:'sheet-'+t.id,url:'/characters/char-'+t.id},{name:'sheet-'+t.id+'-edit',url:'/characters/char-'+t.id,after:async p=>{await p.getByRole('button',{name:'Editar ficha',exact:true}).click();}}]),...extraCases
+  ...templates.flatMap(t=>[{name:'sheet-'+t.id,url:'/characters/char-'+t.id},{name:'sheet-'+t.id+'-edit',url:'/characters/char-'+t.id,after:async p=>{
+    if(t.id==='ordem_paranormal')await p.locator('.ordem-tools-menu:visible > summary').click();
+    await p.getByRole('button',{name:'Editar ficha',exact:true}).click();
+  }}]),...extraCases
 ].filter(c=>!process.env.AUDIT_FILTER||c.name.includes(process.env.AUDIT_FILTER));
 const sizes=(process.env.AUDIT_WIDTHS||'320,390,768,1440').split(',').map(Number);const browser=await chromium.launch({headless:true});const results=[];
 try{
@@ -94,6 +101,7 @@ try{
       else if(p.endsWith('/characters'))body=[...characters,freeCharacter];
       else if(character){
         if(p.endsWith('/system'))body=character.id==='char-free'?null:systems.find(s=>'char-'+s.templateId===character.id);
+        else if(p.endsWith('/ritual-catalogue'))body=[];
         else if(p.endsWith('/favorite'))body={favorite:false};else if(p.endsWith('/secret'))body={notes:longText.trim(),revision:1,updatedAt:now};
         else if(p.endsWith('/inventory'))body=[{id:'item',characterId:character.id,name:title,category:'equipment',quantity:2,weight:1.5,notes:longText,version:1}];
         else if(p.endsWith('/abilities'))body=[{id:'ability',characterId:character.id,name:title,description:longText,cost:'2 pontos de energia',effect:longText,duration:'Até o fim da próxima rodada',limitations:longText,recharge:'Descanso longo',rollExpression:'1d20+7',version:1}];
@@ -133,7 +141,30 @@ try{
         const navigation=[...document.querySelectorAll('.mobile-bar :is(button,summary),.sidebar button,.topbar button')].filter(visible);
         const small=[...actions,...navigation].filter(e=>e.getBoundingClientRect().height<(innerWidth<=700?43.5:28)).slice(0,15).map(e=>({tag:e.tagName,class:e.className,label:label(e),height:Math.round(e.getBoundingClientRect().height)}));
         const clippedRect=e=>{const r=e.getBoundingClientRect();const rect={left:r.left,right:r.right,top:r.top,bottom:r.bottom};for(let p=e.parentElement;p&&p.tagName!=='MAIN';p=p.parentElement){const s=getComputedStyle(p),b=p.getBoundingClientRect();if(['auto','scroll','hidden','clip'].includes(s.overflowX)){rect.left=Math.max(rect.left,b.left);rect.right=Math.min(rect.right,b.right);}if(['auto','scroll','hidden','clip'].includes(s.overflowY)){rect.top=Math.max(rect.top,b.top);rect.bottom=Math.min(rect.bottom,b.bottom);}}return rect;};
-        const collisions=[];const rectangles=actions.map(clippedRect);for(let i=0;i<actions.length;i++)for(let j=i+1;j<actions.length;j++){const a=actions[i],b=actions[j];if(a.contains(b)||b.contains(a))continue;const x=rectangles[i],y=rectangles[j];if(Math.min(x.right,y.right)-Math.max(x.left,y.left)>2&&Math.min(x.bottom,y.bottom)-Math.max(x.top,y.top)>2)collisions.push([label(a),label(b)]);}
+        const overlaps=(x,y)=>Math.min(x.right,y.right)-Math.max(x.left,y.left)>2&&Math.min(x.bottom,y.bottom)-Math.max(x.top,y.top)>2;
+        // A sticky tray can temporarily cover scrolling content. Check that the
+        // actual control can be brought clear of it and receives pointer events.
+        const reachablePastTray=(a,b)=>{
+          const tray=a.closest('.roll-dock')||b.closest('.roll-dock');
+          if(!tray||tray.contains(a)===tray.contains(b)||getComputedStyle(tray).position!=='sticky')return false;
+          const control=tray.contains(a)?b:a;
+          const positions=[];
+          for(let p=control.parentElement;p;p=p.parentElement)positions.push([p,p.scrollLeft,p.scrollTop]);
+          try{
+            control.scrollIntoView({behavior:'instant',block:'center',inline:'nearest'});
+            const r=clippedRect(control);
+            const hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);
+            return !overlaps(r,tray.getBoundingClientRect())&&control.contains(hit);
+          }finally{
+            for(const [p,left,top] of positions)if(p.scrollTop!==top||p.scrollLeft!==left)p.scrollTo({left,top,behavior:'instant'});
+          }
+        };
+        const collisions=[];const rectangles=actions.map(clippedRect);
+        for(let i=0;i<actions.length;i++)for(let j=i+1;j<actions.length;j++){
+          const a=actions[i],b=actions[j];
+          if(a.contains(b)||b.contains(a))continue;
+          if(overlaps(rectangles[i],rectangles[j])&&!reachablePastTray(a,b))collisions.push([label(a),label(b)]);
+        }
         const textOverflow=nodes.filter(e=>e.matches('.campaign-title h1,.panel-heading h2,.narrative-row strong,.inventory-row strong,.ability-head h3,.world-link-row,.notice,.form-error')&&e.clientWidth>0&&getComputedStyle(e).textOverflow!=='ellipsis'&&e.scrollWidth>e.clientWidth+2).map(e=>({label:label(e),class:e.className}));
         const crampedHeadings=[];for(const section of nodes.filter(e=>e.matches('.section-heading'))){const heading=section.querySelector(':scope > div,:scope > h2,:scope > h3');if(!heading||!visible(heading))continue;const h=heading.getBoundingClientRect();for(const action of section.querySelectorAll(':scope > button,:scope > a')){if(!visible(action))continue;const a=action.getBoundingClientRect();if(a.top>=h.bottom-2&&a.top-h.bottom<8)crampedHeadings.push(label(heading));}}
         return {pageOverflow:document.documentElement.scrollWidth>innerWidth+1,overflow,small,collisions,textOverflow,crampedHeadings};
