@@ -1,29 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
-const ts = require('../web/node_modules/typescript');
-const root = path.resolve(import.meta.dirname, '../web/src/app');
-
-function load(file) {
-  if (file.endsWith('.json')) return { default: JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')) };
-  const source = fs.readFileSync(path.join(root, file), 'utf8');
-  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const exports = {};
-  vm.runInNewContext(code, { exports, structuredClone, require: name => {
-    assert.ok(name.startsWith('.'));
-    const target = path.normalize(path.join(path.dirname(file), name));
-    assert.ok(path.resolve(root, target).startsWith(root + path.sep));
-    return load(target.endsWith('.json') ? target : target + '.ts');
-  } }, { filename: file });
-  return exports;
-}
+import { load } from './load-sheet-module.mjs';
 
 const { SHEET_TEMPLATES: templates } = load('system-templates.ts');
-const { calculateSheet, fieldRoll, paranormalFieldRoll, paranormalV13BaseResources, dnd2014NextLevelXp, coc7eDamageProfile, coc7eSuccessDegree, coc7eTestOutcome, resourceMaximum } = load('features/sheets/rules/sheet-rules.ts');
+const { calculateSheet, fieldRoll, paranormalFieldRoll, dnd2014NextLevelXp, coc7eDamageProfile, coc7eSuccessDegree, coc7eTestOutcome, resourceMaximum } = load('features/sheets/rules/sheet-rules.ts');
 const { resolveSheetRenderer, sheetResources, sheetIndicators } = load('features/sheets/rendering/sheet-renderer-registry.ts');
 const { d20Defense, d20Speed } = load('features/sheets/rules/d20-condition-display.ts');
 const conditionValues = { defesa: 15, deslocamento: 9, estado_regras: [{chave: 'cond_desprevenido', valor: -1}, {chave: 'cond_caido', valor: 1}] };
@@ -124,11 +105,6 @@ assert.equal(order.version, 8, 'New Order templates include the versioned langua
 assert.equal(order.fields.find(field => field.key === 'idiomas_regras')?.type, 'table');
 assert.equal(order.rulesetVersion, '1.3');
 assert.equal(order.fields.find(field => field.key === 'classe_regra')?.type, 'select');
-assert.equal(JSON.stringify(paranormalV13BaseResources('especialista', 35, 2, 2)), JSON.stringify({ pv: 48, pe: 35, san: 40 }));
-assert.equal(JSON.stringify(paranormalV13BaseResources('combatente', 5, 2, 3)), JSON.stringify({ pv: 22, pe: 5, san: 12 }));
-assert.equal(JSON.stringify(paranormalV13BaseResources('ocultista', 99, 2, 3)), JSON.stringify({ pv: 90, pe: 140, san: 115 }));
-assert.equal(paranormalV13BaseResources('especialista', 37, 2, 2), null);
-assert.equal(paranormalV13BaseResources('classe digitada', 35, 2, 2), null);
 assert.equal(resolveSheetRenderer({ ...dndSystem, templateId: order.id, templateVersion: 1, fields: order.fields, layout: order.layout })?.id, order.id, 'Existing Order v1 still resolves');
 assert.equal(resolveSheetRenderer({ ...dndSystem, templateId: order.id, templateVersion: 2, fields: order.fields, layout: order.layout })?.id, order.id, 'Existing Order v2 still resolves');
 assert.equal(resolveSheetRenderer({ ...dndSystem, templateId: order.id, templateVersion: 3, fields: order.fields, layout: order.layout })?.id, order.id, 'New Order v3 resolves');

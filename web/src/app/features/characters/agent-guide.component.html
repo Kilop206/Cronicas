@@ -1,0 +1,212 @@
+<section class="editor-panel">
+  <div class="panel-heading"><h2>Agente de Ordem · 1.3</h2>
+    <button type="button" class="text-link" [disabled]="saving()" (click)="back.emit()">Voltar à lista</button>
+  </div>
+  @if (error()) { <p class="notice error" role="alert">{{error()}}</p> }
+  @if (options(); as o) {
+    <small role="status">{{status}}</small>
+    <button type="button" class="text-link" [disabled]="saving()" (click)="discard()">Descartar rascunho</button>
+    <fieldset [disabled]="saving()">
+      <label>Etapa
+        <select [ngModel]="step" (ngModelChange)="go($event)">
+          @for (title of steps; track title) { <option [ngValue]="$index">{{$index+1}} · {{title}}</option> }
+        </select>
+      </label>
+      @if (preview(); as p) {
+        <div class="flow stats">
+          <strong>{{survivor() ? "Estágio 1" : "Nível " + p.progression.level}} · NEX {{p.progression.nex}}%</strong>
+          <span>PV {{p.sheet.maxHealth}}</span><span>PE {{p.sheet.maxMana}}</span><span>SAN {{p.sheet.maxSanity}}</span>
+          @if (p.progression.determination) { <span>PD {{p.progression.determination}}</span> }
+          <span>Carga {{p.load}} / {{p.capacity}}</span>
+        </div>
+      }
+      <h3>{{steps[step]}}</h3>
+      @if (step === 0) {
+        <div class="grid">
+          <label>Nome do agente<input [(ngModel)]="draft.name" maxlength="120" (ngModelChange)="update()"></label>
+          <label>Classe<select [(ngModel)]="draft.classId" (ngModelChange)="changeClass()">
+            @for (c of o.classes; track c.value) { <option [value]="c.value">{{c.label}}</option> }
+          </select></label>
+          <label>NEX (%)<input type="number" min="0" [disabled]="survivor()" [max]="o.limit" [(ngModel)]="draft.nex" (ngModelChange)="update()"></label>
+        </div>
+        @if (survivor()) {
+          <p>Sobrevivente · NEX 0% · Sem patente · Um item de categoria I e itens de categoria 0 compatíveis com a origem.</p>
+        } @else {
+          <p>{{o.rank}} · Limite de criação {{o.limit}}% · {{o.options.includes('nex-experiencia') ? 'Nível independente' : 'Progressão por NEX'}}</p>
+        }
+        <label>Aparência<input [(ngModel)]="draft.appearance" (ngModelChange)="update()" maxlength="120"></label>
+        <label>Retrato (URL HTTPS)<input type="url" [(ngModel)]="draft.portraitUrl" (ngModelChange)="update()"></label>
+        <small>Materiais disponíveis · {{o.materials.join(' · ') || 'Sem restrição de fonte'}}</small>
+      } @else if (step === 1) {
+        <p>{{points()}} / {{initialPoints()}} pontos iniciais · Até 3 por atributo, apenas um em zero.</p>
+        <div class="grid">
+          @for (key of attributes; track key) {
+            <label>{{labels[$index]}}<input type="number" min="0" max="3" [(ngModel)]="draft.attributes[key]" (ngModelChange)="update()"></label>
+          }
+        </div>
+        <div class="grid">
+          @for (level of milestones(); track level; let i=$index) {
+            <label>Aumento · nível {{level}}<select [(ngModel)]="draft.increases[i]" (ngModelChange)="update()">
+              <option value="">Decidir depois</option>
+              @for (key of attributes; track key) { <option [value]="key">{{labels[$index]}}</option> }
+            </select></label>
+          }
+        </div>
+      } @else if (preview(); as p) {
+        @if ([2,4,5,6,7].includes(step)) {
+          <div class="grid">
+            <label>Pesquisar<input type="search" [(ngModel)]="query"></label>
+            <label>Fonte<select [(ngModel)]="source">
+              <option value="">Todas</option><option value="ordem-1.3">Livro de Regras</option>
+              <option value="sobrevivendo-1.3">Sobrevivendo ao Horror</option><option value="estudos-outro-lado">Estudos do Outro Lado</option>
+            </select></label>
+          </div>
+        }
+        @switch (step) {
+          @case (2) {
+            @if (origin(); as current) {
+              <p>Origem · {{current.label}} {{current.details?.power ?? current.baseAbility?.name}}</p>
+              @for (slot of current.slots; track $index; let i=$index) {
+                <label>Perícia {{i+1}}<select [(ngModel)]="draft.training.origin[i]" (ngModelChange)="update()">
+                  @for (skill of slot; track skill.value) { <option [value]="skill.value">{{skill.label}}</option> }
+                </select></label>
+              }
+            }
+            <div class="results">
+              @for (entry of p.training.origins; track entry.value) {
+                @if (matches(entry.label + ' ' + (entry.details?.power ?? entry.baseAbility?.name ?? ''),entry.material)) {
+                  <button type="button" [attr.aria-pressed]="draft.training.originId===entry.value" [disabled]="entry.masterOnly && !o.master" (click)="changeOrigin(entry.value)">
+                    {{entry.label}} <small>{{entry.details?.power ?? entry.baseAbility?.name}} · {{entry.material}} {{entry.masterOnly ? '· Mestre' : ''}}</small>
+                  </button>
+                }
+              }
+            </div>
+          }
+          @case (3) {
+            @for (group of p.training.classSkills; track $index; let i=$index) {
+              <label>Treino de classe {{i+1}}<select [(ngModel)]="draft.training.class[i]" (ngModelChange)="update()">
+                <option value="">Selecione</option>
+                @for (s of group; track s.value) { <option [value]="s.value">{{s.label}}</option> }
+              </select></label>
+            }
+            <p>Escolhas livres · {{draft.training.choices.length}} / {{budget()}}</p>
+            <div class="grid">
+              @for (s of p.training.skills; track s.value) {
+                <button type="button" [attr.aria-pressed]="draft.training.choices.includes(s.value) || fixed().includes(s.value)"
+                  [disabled]="fixed().includes(s.value) && !draft.training.choices.includes(s.value)" (click)="toggleSkill(s.value)">{{s.label}}</button>
+              }
+            </div>
+          }
+          @case (4) {
+            @if (draft.path) { <button type="button" (click)="draft.path='';update()">Remover {{label(draft.path)}}</button> }
+            @if (p.progression.level >= 2 || (p.progression.survivorStage ?? 0) >= 2) {
+              <div class="results">
+                @for (path of paths(); track path.id) {
+                  <button type="button" [attr.aria-pressed]="draft.path===path.id" (click)="draft.path=path.id;update()">{{path.name}} · {{path.material}}
+                    <small>{{path.skills.join(' · ')}}</small>
+                  </button>
+                }
+              </div>
+            } @else { <p>A escolha fica disponível no nível ou estágio 2.</p> }
+          }
+          @case (5) {
+            @for (pick of draft.powers; track $index) {
+              <button type="button" (click)="draft.powers.splice($index,1);update()">{{label(pick.id)}} · {{pick.stage || 'Gratuito'}} ×</button>
+            }
+            <label>Vaga de poder<select [(ngModel)]="stage">
+              <option [ngValue]="0">Paranormal gratuito · {{p.progression.benefits?.freeRemaining}} disponíveis</option>
+              @for (level of p.progression.benefits?.slots; track level) { <option [ngValue]="level">Classe · nível {{level}}</option> }
+            </select></label>
+            @if (stage || p.progression.benefits?.freeRemaining) {
+              <div class="results">
+                @for (power of powers(); track power.id) {
+                  <button type="button" [disabled]="loading()" (click)="pick(draft.powers,power.id)">{{power.name}}
+                    <small>@if (stage && power.paranormal) { Transcender · sem ganho de SAN no marco · } {{power.material}} · {{power.group || 'Geral'}} {{requirement(power)}}</small></button>
+                }
+              </div>
+            } @else { <p>Selecione uma vaga de classe disponível ou avance.</p> }
+          }
+          @case (6) {
+            @for (pick of draft.rituals; track $index) {
+              <button type="button" (click)="draft.rituals.splice($index,1);update()">{{label(pick.id)}} · Nível {{pick.stage}} ×</button>
+            }
+            <label>Vaga de ritual<select [(ngModel)]="stage">
+              <option [ngValue]="0">Selecione uma vaga disponível</option>
+              @for (slot of p.progression.rituals?.classSlots; track slot.level) {
+                <option [ngValue]="slot.level">Nível {{slot.level}} · {{slot.remaining}} até {{slot.maximumCircle}}º círculo</option>
+              }
+            </select></label>
+            <div class="results">
+              @for (ritual of rituals(); track ritual.id) {
+                <button type="button" [disabled]="loading()" (click)="pick(draft.rituals,ritual.id)">{{ritual.name}}
+                  <small>{{ritual.circle}}º · {{ritual.element}} · {{ritual.material}}</small></button>
+              }
+            </div>
+            <small>Outras fontes de aprendizado ficam no grimório da ficha.</small>
+          }
+          @case (7) {
+            @for (id of draft.equipment; track $index) {
+              <button type="button" (click)="draft.equipment.splice($index,1);update()">{{label(id)}} ×</button>
+            }
+            <div class="results">
+              @for (item of o.equipment; track item.id) {
+                @if (matches(item.label,item.material)) {
+                  <button type="button" (click)="draft.equipment.push(item.id);update()">{{item.label}}
+                    <small>{{item.material}} · Categoria {{item.tier}} · {{item.spaces}} espaços {{item.weapon?.damage}}</small></button>
+                }
+              }
+            </div>
+          }
+          @case (8) {
+            <label>Afinidade confirmada pela mesa<select [(ngModel)]="draft.affinity" (ngModelChange)="update()">
+              <option value="">Sem afinidade confirmada</option>
+              @for (element of ['Sangue','Conhecimento','Energia','Morte']; track element) {
+                <option [disabled]="draft.nex < 50">{{element}}</option>
+              }
+            </select></label>
+            <p>Confirme a transcendência antes de registrar afinidade. Os controles de suplementos ficam na ficha.</p>
+            @if (o.choices.studies.length) {
+              <h3>Estudos do Outro Lado</h3>
+              <p>Registre somente as escolhas já confirmadas pela mesa.</p>
+              @if (p.progression.studyLimits; as limits) {
+                @if (limits.load != null) { <p>Carga corporal {{limits.load}} / {{limits.limit}}</p> }
+                @if (limits.instability != null) { <p>Instabilidade {{limits.instability}} / {{limits.limit}}</p> }
+              }
+              @for (id of draft.studies; track id; let i=$index) {
+                <button type="button" (click)="draft.studies.splice(i,1); update()">Remover {{label(id)}}</button>
+              }
+              <label>Pesquisar por nome ou tipo<input type="search" [(ngModel)]="query"></label>
+              <div class="results">
+                @for (entry of studies().slice(0,30); track entry.id) {
+                  <button type="button" [disabled]="loading() || entry.masterOnly && !o.master"
+                    (click)="draft.studies.push(entry.id); update()">{{entry.name}} · {{entry.kind}}
+                    @if (entry.masterOnly && !o.master) { · Requer mestre }
+                  </button>
+                } @empty { <p>Nenhum registro encontrado.</p> }
+              </div>
+              @if (studies().length > 30) { <small>Primeiros 30 resultados. Refine a busca.</small> }
+            }
+          }
+          @case (9) {
+            <p>{{p.sheet.name}} · {{p.sheet.fields['classe']}} · {{p.sheet.fields['origem']}} · {{p.sheet.fields['trilha'] || 'Sem trilha'}} · {{survivor() ? 'Sem patente' : o.rank}}</p>
+            <p>Defesa {{+p.sheet.fields['defesa']! + (p.progression.originDefense ?? 0)}} · Deslocamento base {{p.sheet.fields['deslocamento']}} m · {{draft.equipment.length}} itens</p>
+            @for (ability of p.progression.benefits?.skills; track $index) { <div>{{survivor() ? 'Estágio' : 'Nível'}} {{ability.level}} · {{ability.name}}</div> }
+            @for (pick of draft.powers.concat(draft.rituals); track $index) { <div>{{label(pick.id)}} · {{pick.stage || 'Gratuito'}}</div> }
+            @for (id of draft.equipment.concat(draft.studies); track $index) { <div>{{label(id)}}</div> }
+            <p>Confira benefícios condicionais e ajustes externos. Vagas em aberto continuam disponíveis em Progressão e Rituais.</p>
+          }
+        }
+        @for (problem of p.conflicts; track $index) { <p class="form-error">{{problem}}</p> }
+      }
+      <div class="flow">
+        @if (step > 0) { <button type="button" class="button secondary" (click)="go(step-1)">Anterior</button> }
+        @if (step < steps.length-1) {
+          <button type="button" class="button" (click)="go(step+1)" [disabled]="step===1 && (!preview() || loading())">Próxima etapa</button>
+        } @else {
+          <button type="button" class="button" (click)="finish()" [disabled]="loading() || preview()?.conflicts?.length !== 0">Confirmar criação</button>
+        }
+        @if (loading()) { <span role="status">Calculando…</span> }
+      </div>
+    </fieldset>
+  } @else if (!error()) { <p role="status">Carregando regras…</p> }
+</section>

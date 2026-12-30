@@ -39,7 +39,7 @@ function layoutFromFields(fields: SystemField[]): SheetLayout {
     </section>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div><div *ngIf="loading()" class="loading">Carregando sistemas...</div>
     <div *ngIf="!loading() && !systems().length" class="empty-state"><h2>Nenhum sistema criado</h2><p>Comece com uma ficha livre ou modele uma ficha estruturada do seu jeito.</p><a routerLink="/systems/new" class="button">Criar meu sistema</a></div>
-    <div class="system-grid"><a *ngFor="let system of systems()" [routerLink]="['/systems', system.id]" class="system-card"><span class="overline">{{ system.layout ? 'FICHA DIAGRAMADA' : system.fields.length ? 'FICHA ESTRUTURADA' : 'FICHA LIVRE' }}</span><h2>{{ system.name }}</h2><p>{{ system.description || 'Sistema sem descrição.' }}</p><small>{{ system.fields.length }} campos · abrir →</small></a></div>
+    <div class="system-grid"><a *ngFor="let system of systems()" [routerLink]="['/systems', system.id]" class="system-card"><span class="overline">{{ system.layout ? 'FICHA DIAGRAMADA' : system.fields.length ? 'FICHA ESTRUTURADA' : 'FICHA LIVRE' }}</span><h2>{{ system.name }}</h2><p>{{ system.description || 'Sistema sem descrição.' }}</p><small>{{ system.templateId ? system.rulesetVersion + " · modelo v" + system.templateVersion + " · " : "" }}Personalizado · rev. {{system.revision}} · {{system.id.slice(0,8)}} · {{ system.fields.length }} campos · abrir →</small></a></div>
   </main>`, styles: [`.template-catalog { margin: 30px 0 42px; } .template-catalog .section-heading { margin-bottom: 18px; }`] })
 export class SystemsPage implements OnInit {
   private api = inject(ApiService); systems = signal<RpgSystem[]>([]); loading = signal(true); error = signal('');

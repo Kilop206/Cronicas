@@ -325,8 +325,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         });
         model.Entity<HomebrewRelease>(entity =>
         {
-            entity.ToTable("homebrew_releases", table => table.HasCheckConstraint("CK_homebrew_visibility", "\"Visibility\" IN ('public', 'link', 'withdrawn')"));
+            entity.ToTable("homebrew_releases", table => table.HasCheckConstraint("CK_homebrew_visibility", "\"Visibility\" IN ('public', 'link', 'private', 'withdrawn')"));
             entity.HasKey(x => x.Id);
+            entity.Property(x => x.ContentKind).HasMaxLength(32);
             entity.HasIndex(x => new { x.ProjectId, x.Version }).IsUnique();
             entity.HasIndex(x => new { x.Visibility, x.PublishedAt });
             entity.Property(x => x.Name).HasMaxLength(120);

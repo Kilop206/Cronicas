@@ -53,6 +53,8 @@ public sealed class EfCharacterInventoryStore(AppDbContext db) : ICharacterInven
                 if (profile is { Modifications: null } && prior?.Modifications is { Length: > 0 } oldModifications &&
                     profile.Reference == prior.Reference)
                     profile = profile with { Modifications = oldModifications };
+                if (profile is not null && profile.Reference == prior?.Reference)
+                    profile = profile with { Curses = profile.Curses ?? prior?.Curses, Equipped = profile.Equipped ?? (profile.Carried && prior?.Equipped == true) };
                 var updated = values with { Paranormal = profile };
                 if (profile?.Validate() is { } invalidProfile) return LoadError(invalidProfile);
                 if (await ValidateLoad(access.CharacterId, actor, updated, before, ct) is { } invalid) return invalid;
@@ -69,12 +71,8 @@ public sealed class EfCharacterInventoryStore(AppDbContext db) : ICharacterInven
         if (sheet is null) return new(Failure: CharacterAssetFailure.NotFound);
         if (!ParanormalThreatSchema.CampaignSupports(sheet.System))
             return profile == before?.Paranormal ? null : LoadError("A ficha precisa estar vinculada a Ordem Paranormal.");
-        if (profile.Reference is { } reference && reference != before?.Paranormal?.Reference &&
-            !ParanormalEquipmentCatalogue.Available(sheet.CampaignRules).Any(entry => entry.Id == reference))
-            return LoadError("A referência pertence a um material indisponível nesta campanha.");
-        if (profile.Modifications is { Length: > 0 } modifications && !ParanormalWeaponModifications.MaterialAllowed(sheet.CampaignRules) &&
-            (profile.Reference != before?.Paranormal?.Reference || !modifications.SequenceEqual(before?.Paranormal?.Modifications ?? [])))
-            return LoadError("As modificações exigem o Livro de Regras na campanha.");
+        if (profile.ValidateSelection(before?.Paranormal, sheet.CampaignRules, CharacterAccessPolicy.IsMaster(sheet.Role)) is { } issue)
+            return LoadError(issue);
         var previousSpaces = before?.Paranormal is { Carried: true } previous ? before.Quantity * previous.Spaces : 0;
         var nextSpaces = profile.Carried ? values.Quantity * profile.Spaces : 0;
         if (nextSpaces <= previousSpaces) return null;

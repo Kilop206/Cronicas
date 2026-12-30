@@ -20,6 +20,10 @@ import { ParanormalRitualView, RitualCommand, RitualDefinition } from '../../../
           <option value="">Todas</option>
           <option *ngFor="let source of sources()" [value]="source">{{ material(source) }}</option>
         </select></label>
+        <label>Círculo do ritual<select [ngModel]="circleFilter()" (ngModelChange)="circleFilter.set($event)" [ngModelOptions]="standalone">
+          <option [ngValue]="0">Todos</option>
+          <option *ngFor="let circle of circles()" [ngValue]="circle">{{ circle }}º círculo</option>
+        </select></label>
         <label>Elemento<select [ngModel]="elementFilter()" (ngModelChange)="elementFilter.set($event)" [ngModelOptions]="standalone">
           <option value="">Todos</option>
           <option *ngFor="let element of elements()" [value]="element">{{ element }}</option>
@@ -155,6 +159,8 @@ export class ParanormalRitualPanelComponent implements OnChanges, OnDestroy {
   readonly selected = signal('');
   readonly entry = computed(() => this.entries().find(entry => entry.id === this.selected()));
   readonly materialFilter = signal('');
+  readonly circleFilter = signal(0);
+  readonly circles = computed(() => [...new Set(this.entries().map(r => r.circle))].sort((a,b) => a-b));
   readonly elementFilter = signal('');
   readonly order = signal('name');
   readonly sources = computed(() => [...new Set(this.entries().map(entry => entry.material))]);
@@ -162,6 +168,7 @@ export class ParanormalRitualPanelComponent implements OnChanges, OnDestroy {
   readonly filtered = computed(() => {
     const term = this.search().trim().normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
     return this.entries().filter(entry =>
+      (!this.circleFilter() || entry.circle === this.circleFilter()) &&
       (!this.materialFilter() || entry.material === this.materialFilter()) &&
       (!this.elementFilter() || entry.element === this.elementFilter()) &&
       (entry.id.includes(term) || entry.name.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().includes(term)))
@@ -171,6 +178,7 @@ export class ParanormalRitualPanelComponent implements OnChanges, OnDestroy {
   chooseKnown(id: string) {
     this.search.set('');
     this.materialFilter.set('');
+    this.circleFilter.set(0);
     this.elementFilter.set('');
     this.choose(id);
   }

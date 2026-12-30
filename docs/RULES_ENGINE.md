@@ -1,5 +1,11 @@
 # Motor de regras
 
+## Ordem 1.3 e criação guiada
+
+O adaptador HTTP delega a prévia e a criação a `GuideAgent`. O caso de uso confere ator, sistema, revisão da definição e revisão da campanha. `ParanormalCreation` monta um estado novo e chama as regras de distribuição, progressão, treinamento, escolhas, ritual e equipamento. `EfCharacterWriteStore` persiste ficha e itens na mesma transação. O Angular solicita prévias, sem uma segunda tabela de PV, PE e SAN.
+
+`ParanormalIdentity` concentra a leitura da classe. `ParanormalChoices` mantém marcos e concessões adicionais em separado. `EstudosCatalogue` permite consultar as referências habilitadas e registrar saldos. `ParanormalItemProfile` valida combinação e aprovação de modificações e maldições. As rolagens de perícia admitem um atributo circunstancial sem alterar o cadastro. Controles de recursos e consequências seguem independentes da rolagem. Consulte a [matriz](RULES_TRACEABILITY.md) para saber quais efeitos ainda dependem da mesa.
+
 ## Ordem Paranormal 1.3
 
 As regras de Ordem passam pelo registro de plugins existente e pelo domínio em `Rules/Paranormal`. O módulo recebe a definição versionada da ficha e, nas campanhas configuradas, a revisão das regras da campanha. O domínio calcula referências a partir dos campos da ficha e devolve o estado proposto. O caso de uso valida permissões e o repositório verifica a mesma revisão antes de gravar.

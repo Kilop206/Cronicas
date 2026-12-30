@@ -87,6 +87,20 @@ public static partial class WeaponActions
         return message;
     }
 
+    internal static string SetAmmunition(RuleState state, RuleCommand command)
+    {
+        var rows = Rows(state);
+        RuleState.Require(int.TryParse(command.Option, out var index) && index >= 0 && index < rows.Length &&
+            Text(rows[index], "base") == "per_pontaria" && Text(rows[index], "nome").Length > 0,
+            "Selecione um ataque de Pontaria.");
+        RuleState.Require(command.Amount is >= 0 and <= 9999, "Informe o saldo de munição.");
+        var previous = Number(rows[index], "municao", -1);
+        var values = rows.Select(r => r.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.Clone())).ToArray();
+        values[index]["municao"] = JsonSerializer.SerializeToElement(command.Amount);
+        state.Fields[FieldKey] = JsonSerializer.SerializeToElement(values);
+        return $"{Text(rows[index], "nome")} · munição de {(previous < 0 ? "sem contagem" : previous.ToString())} para {command.Amount}.";
+    }
+
     private static string RollParanormal(SystemDefinition system, RuleState state, RuleCommand command, JsonElement row, string name, ParanormalCampaignRules? campaignRules)
     {
         RuleState.Require(command.DamageSteps == 0 || command.Action != "attack" && campaignRules?.Has(EstudosDamageSteps.Option) == true,
@@ -142,7 +156,8 @@ public static partial class WeaponActions
         if (paranormal)
         {
             var count = Regex.Match(source, @"^\{([a-z][a-z0-9_]*)\}d20kh1");
-            if (count.Success && state.N(count.Groups[1].Value) == 0) source = source.Replace(count.Value, "2d20kl1", StringComparison.Ordinal);
+            if (count.Success && state.N(count.Groups[1].Value) is <= 0 and var value)
+                source = source.Replace(count.Value, $"{D20Checks.PoolSize(state, value)}d20kl1", StringComparison.Ordinal);
         }
         var result = Reference().Replace(source, match =>
         {

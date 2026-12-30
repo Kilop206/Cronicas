@@ -34,14 +34,24 @@
             </div>
           </details>
         </th>
-        <td>{{ attributeShort(skill) }}</td>
+        <td>
+          @if (mode !== 'print' && character.canEdit && canOverride()) {
+            <select [attr.aria-label]="'Atributo de ' + skill.label" [ngModel]="testAttributes[skill.key] || ''"
+              (ngModelChange)="testAttributes[skill.key]=$event" [ngModelOptions]="standalone">
+              <option value="">{{attributeShort(skill)}}</option>
+              @for (att of attributeOptions; track att[0]) {
+                @if (att[0] !== attributeKey(skill)) { <option [value]="att[0]">{{att[1]}}</option> }
+              }
+            </select>
+          } @else { {{ attributeShort(skill) }} }
+        </td>
         <td [attr.aria-label]="rank(skill.key)"><abbr [title]="rank(skill.key)">{{ rankShort(skill.key) }}</abbr></td>
         <td><strong>{{ signed(bonus(skill)) }}</strong></td>
         <td *ngIf="mode !== 'print' && character.canEdit"><input type="number" [attr.aria-label]="'Ajuste circunstancial de ' + skill.label"
           [(ngModel)]="circumstances[skill.key]" [ngModelOptions]="standalone" min="-999" max="999" placeholder="0"></td>
         <td *ngIf="mode !== 'print' && character.canEdit"><app-paranormal-roll [campaignId]="character.campaignId" [expression]="skill.rollExpression || ''"
           [values]="rollValues(skill)" [label]="skill.label" [visibility]="visibility"
-          [circumstance]="circumstances[skill.key] ?? 0" (rolled)="rolled.emit($event)" /></td>
+          [testAttribute]="testAttributes[skill.key]" [circumstance]="circumstances[skill.key] ?? 0" (rolled)="testAttributes[skill.key]=''; rolled.emit($event)" /></td>
       </tr>
     </tbody>
   </table>

@@ -1,8 +1,37 @@
 namespace Chronicles.Domain;
 
 public sealed record ParanormalItemProfile(decimal Spaces, int? Tier, bool Carried = true, bool Requisitioned = false,
-    string? Reference = null, string[]? Modifications = null)
+    string? Reference = null, string[]? Modifications = null, string[]? Curses = null, bool? Equipped = null)
 {
+    public string? ValidateSelection(ParanormalItemProfile? previous, ParanormalCampaignRules? rules, bool master)
+    {
+        if (Reference is { } reference && reference != previous?.Reference &&
+            !ParanormalEquipmentCatalogue.Available(rules).Any(entry => entry.Id == reference))
+            return "A referência pertence a um material indisponível nesta campanha.";
+        if (!master && rules?.ApprovalRequired is { Length: > 0 } approvals)
+        {
+            var changed = Reference != previous?.Reference;
+            if (changed && ParanormalEquipmentCatalogue.Find(Reference) is { } item &&
+                (approvals.Contains(item.Material) || approvals.Contains(item.Id)))
+                return "O mestre precisa confirmar este equipamento.";
+            if (Modifications?.Any(id => (changed || previous?.Modifications?.Contains(id) != true) &&
+                (approvals.Contains(id) || approvals.Contains(ParanormalOriginCatalogue.Core))) == true)
+                return "O mestre precisa confirmar esta modificação.";
+        }
+        if (Modifications is { Length: > 0 } modifications && !ParanormalWeaponModifications.MaterialAllowed(rules) &&
+            (Reference != previous?.Reference || !modifications.SequenceEqual(previous?.Modifications ?? [])))
+            return "As modificações exigem o Livro de Regras na campanha.";
+        if (Curses is { Length: > 0 } curses &&
+            (Reference != previous?.Reference || !curses.SequenceEqual(previous?.Curses ?? [])))
+        {
+            if (!EstudosCatalogue.Enabled(rules, EstudosEquipment.CursesOption))
+                return "A campanha não permite maldições de Estudos.";
+            if (!master && rules!.ApprovalRequired.Any(key =>
+                key == ParanormalOriginCatalogue.Estudos || curses.Contains(key))) return "O mestre precisa confirmar esta maldição.";
+        }
+        return null;
+    }
+
     public string? Validate()
     {
         if (Spaces is < 0 or > 9999.99m || decimal.Round(Spaces, 2) != Spaces)
@@ -11,13 +40,17 @@ public sealed record ParanormalItemProfile(decimal Spaces, int? Tier, bool Carri
             return "Informe uma categoria efetiva de 0 a IV para itens requisitados.";
         if (Reference is not null && !ParanormalEquipmentCatalogue.Exists(Reference))
             return "A referência do equipamento é inválida.";
-        if (Modifications is { Length: > 0 })
+        if (Equipped == true && (!Carried || Reference is not ("protecao-leve" or "protecao-pesada" or "escudo") &&
+            ParanormalEquipmentCatalogue.Find(Reference)?.Weapon is null))
+            return "Equipe apenas armas, proteções e escudos carregados.";
+        if (Modifications is { Length: > 0 } || Curses is { Length: > 0 })
         {
             var entry = ParanormalEquipmentCatalogue.Find(Reference);
             try
             {
                 var selection = ParanormalWeaponModifications.Select(entry, Modifications);
-                if (Tier != entry!.Tier + selection.Length || Spaces != entry.Spaces - selection.Sum(item => item.SpacesReduction))
+                var increase = EstudosEquipment.CategoryIncrease(entry, Curses);
+                if (Tier != entry!.Tier + selection.Length + increase || Spaces != entry.Spaces - selection.Sum(item => item.SpacesReduction))
                     return "Categoria e espaços do equipamento devem refletir as modificações escolhidas.";
             }
             catch (ArgumentException error) { return error.Message; }
@@ -27,7 +60,7 @@ public sealed record ParanormalItemProfile(decimal Spaces, int? Tier, bool Carri
 }
 
 public sealed record ParanormalInventoryTotals(decimal Spaces = 0, int Unclassified = 0,
-    int TierOne = 0, int TierTwo = 0, int TierThree = 0, int TierFour = 0, int MilitaryBackpacks = 0)
+    int TierOne = 0, int TierTwo = 0, int TierThree = 0, int TierFour = 0, int MilitaryBackpacks = 0, int Armor = 0, int Shield = 0)
 {
     public ParanormalInventoryTotals Add(int quantity, ParanormalItemProfile? profile)
     {
@@ -36,6 +69,14 @@ public sealed record ParanormalInventoryTotals(decimal Spaces = 0, int Unclassif
         var next = profile.Carried
             ? this with { Spaces = Spaces + quantity * profile.Spaces, MilitaryBackpacks = MilitaryBackpacks + (carriedBackpack ? quantity : 0) }
             : this;
+        if (profile is { Equipped: true, Carried: true })
+            next = profile.Reference switch
+            {
+                "protecao-leve" => next with { Armor = Math.Max(next.Armor,5) },
+                "protecao-pesada" => next with { Armor = 10 },
+                "escudo" => next with { Shield = 2 },
+                _ => next
+            };
         if (!profile.Requisitioned) return next;
         return profile.Tier switch
         {
@@ -50,7 +91,7 @@ public sealed record ParanormalInventoryTotals(decimal Spaces = 0, int Unclassif
 
 public sealed record ParanormalRank(string Id, string Name, int Prestige, string Credit, int[] Limits);
 public sealed record ParanormalInventoryView(decimal Spaces, int Unclassified, decimal Capacity, decimal Maximum, bool Overloaded,
-    bool OverMaximum, ParanormalRank Rank, int[] Requisitioned, ParanormalEquipmentEntry[] Catalogue);
+    bool OverMaximum, ParanormalRank Rank, int[] Requisitioned, ParanormalEquipmentEntry[] Catalogue, int DefenseBonus = 0);
 
 public static class ParanormalInventory
 {
@@ -86,8 +127,8 @@ public static class ParanormalInventory
     {
         var capacity = Capacity(state, totals);
         return new(totals.Spaces, totals.Unclassified, capacity, capacity * 2, totals.Spaces > capacity,
-            totals.Spaces > capacity * 2, Rank(state), [totals.TierOne, totals.TierTwo, totals.TierThree, totals.TierFour],
-            ParanormalEquipmentCatalogue.Available(state.CampaignRules));
+            totals.Spaces > capacity * 2, ParanormalSurvivor.Stage(state) > 0 ? new ParanormalRank("sobrevivente", "Sem patente", 0, "—", [1,0,0,0]) : Rank(state), [totals.TierOne, totals.TierTwo, totals.TierThree, totals.TierFour],
+            ParanormalEquipmentCatalogue.Available(state.CampaignRules), totals.Armor + totals.Shield);
     }
 
     public static string ChooseRank(RuleState state, string? rank)

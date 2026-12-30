@@ -11,6 +11,7 @@ public sealed class HomebrewRelease
     public required string Version { get; set; }
     public required string Compatibility { get; set; }
     public required string Notes { get; set; }
+    public string? ContentKind { get; set; }
     public required string SchemaJson { get; set; }
     public required string Visibility { get; set; }
     public bool AllowCopy { get; set; }

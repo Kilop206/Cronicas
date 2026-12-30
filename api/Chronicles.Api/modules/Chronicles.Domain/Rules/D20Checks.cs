@@ -26,7 +26,7 @@ public static partial class D20Checks
         var attributes = Identifiers().Matches(field.Formula ?? "").Select(m => m.Value).Where(T20Attributes.Contains).Distinct().ToArray();
         return attributes.Length == 1 ? attributes[0] : "";
     }
-    public static string Expression(SystemDefinition system, RuleState s, string key, bool attack = false, bool ranged = false, int additionalModifier = 0, int additionalDice = 0)
+    public static string Expression(SystemDefinition system, RuleState s, string key, bool attack = false, bool ranged = false, int additionalModifier = 0, int additionalDice = 0, string? testAttribute = null)
     {
         var paranormal = system.TemplateId == "ordem_paranormal";
         var field = system.Fields.SingleOrDefault(f => f.Key == key && f.Type == "number");
@@ -34,6 +34,16 @@ public static partial class D20Checks
         RuleState.Require(!paranormal || ParanormalTraining.CanTest(s, key),
             "Esta perícia exige treinamento. Confirme usos excepcionais com a mesa.");
         var attribute = Attribute(system, key, paranormal);
+        var source = field!.RollExpression;
+        if (!string.IsNullOrEmpty(testAttribute))
+        {
+            RuleState.Require(paranormal && !attack && key.StartsWith("per_", StringComparison.Ordinal) &&
+                OpAttributes.Contains(attribute) && OpAttributes.Contains(testAttribute) &&
+                system.Fields.Any(f => f.Key == testAttribute && f.Type == "number") && s.Fields.ContainsKey(testAttribute),
+                "Escolha um atributo válido para esta perícia.");
+            source = "{" + testAttribute + "}" + source![(attribute.Length + 2)..];
+            attribute = testAttribute;
+        }
         var severity = D20Conditions.Severity(s, attribute, key, attack, ranged, paranormal);
         if (!paranormal)
         {
@@ -54,7 +64,7 @@ public static partial class D20Checks
         }
         var burden = D20Conditions.Has(s, "sobrecarregado") && (key is "per_acrobacia" or "per_furtividade" or "per_crime");
         burden |= D20Conditions.Has(s, "sobrecarregado") && key == "per_atletismo" && s.Get("atletismo_natacao") == 1;
-        var resolvedCheck = WeaponActions.Resolve(field!.RollExpression!, s, true, key);
+        var resolvedCheck = WeaponActions.Resolve(source!, s, true, key);
         if (severity == 0 && !burden && additionalModifier == 0 && additionalDice == 0) return resolvedCheck;
         RuleState.Require(OpAttribute().IsMatch(field!.RollExpression!), "A penalidade em dados exige um atributo explícito na rolagem do schema.");
         RuleState.Require(DiceExpression.TryParse(resolvedCheck, out var opDice) && opDice is not null, "Expressão inválida.");
@@ -64,12 +74,20 @@ public static partial class D20Checks
         return ParanormalExpression(s, attribute, opDice!.Modifier + additionalModifier - (burden ? 5 : 0),
             Math.Max(0, penaltyInDice), extraDice: Math.Max(0, -penaltyInDice));
     }
+    // SH p. 81. Each point below zero adds one die to the keep-lowest pool.
+    internal static bool SupportsNegative(ParanormalCampaignRules? rules) =>
+        rules?.AllowedMaterials.Contains(ParanormalOriginCatalogue.Horror) == true || rules?.Has("atributos-negativos") == true;
+    internal static int PoolSize(RuleState state, int value)
+    {
+        RuleState.Require(value is >= -20 and <= 20 && (value >= 0 || SupportsNegative(state.CampaignRules)), "Atributo fora do intervalo suportado nesta edição.");
+        return value <= 0 ? 2 - value : value;
+    }
     public static string ParanormalExpression(RuleState s, string attribute, int bonus, int? severity = null, string key = "", int extraDice = 0)
     {
         var penalty = severity ?? D20Conditions.Severity(s, attribute, key, false, false, true);
         var value = s.N(attribute);
-        RuleState.Require(value is >= 0 and <= 20, "Atributo fora do intervalo suportado nesta edição.");
-        var count = value == 0 ? 2 : value; var worst = value == 0;
+        var count = PoolSize(s, value);
+        var worst = value <= 0;
         if (penalty > 0)
         {
             if (value == 0)
@@ -80,6 +98,7 @@ public static partial class D20Checks
                 RuleState.Require(count is >= 1 and <= 40, "Atributo zero com penalidade: configure a quantidade de dados decidida pela mesa; o menor será conservado.");
                 worst = true;
             }
+            else if (value < 0) throw new ArgumentException("Confirme com a mesa a combinação de atributo negativo e penalidade em dados.");
             else if (value - penalty >= 1) count = value - penalty;
             else { count = value + penalty; worst = true; }
         }
@@ -96,7 +115,7 @@ public static partial class D20Checks
         var key = command.Option!;
         if (key == "per_reflexos" && D20Conditions.Has(s, "indefeso")) return "Reflexos: falha automática por indefeso; nenhum dado foi rolado.";
         if (key == "per_percepcao" && (s.Get("sentido_percepcao") == 1 && D20Conditions.Has(s, "cego") || s.Get("sentido_percepcao") == 2 && D20Conditions.Has(s, "surdo"))) return "Percepção: sentido indisponível; nenhum dado foi rolado.";
-        var expression = Expression(system, s, key, additionalModifier: system.TemplateId == "ordem_paranormal" ? command.Circumstance : 0);
+        var expression = Expression(system, s, key, additionalModifier: system.TemplateId == "ordem_paranormal" ? command.Circumstance : 0, testAttribute: command.TestAttribute);
         var total = s.Roll(expression);
         return $"{system.Fields.Single(f => f.Key == key).Label}: {expression} [{string.Join(", ", s.Rolls[^1].Rolls)}] = {total}" + (command.Amount == 0 ? "." : $" / {command.Amount}: {(Passed(s, total, command.Amount, system.TemplateId == "ordem_paranormal") ? "sucesso" : "falha")}.");
     }

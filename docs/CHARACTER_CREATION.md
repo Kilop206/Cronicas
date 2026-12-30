@@ -1,5 +1,15 @@
 # Criação de personagens de Ordem Paranormal
 
+## Assistente de Ordem 1.3
+
+Escolha um modelo compatível e abra **Criação guiada de Ordem**. A campanha determina os materiais, o nível inicial, o teto de criação, a patente e a disponibilidade do formulário livre. O assistente reúne identidade e classe, atributos, origem, treinamento, trilha, poderes, rituais, equipamento, afinidade e revisão. Pesquise pelo nome e filtre por fonte. É possível voltar sem perder as escolhas. O navegador guarda o rascunho por conta, sistema e campanha. Em dispositivos compartilhados, descarte o rascunho ao sair.
+
+Em **Paranormal**, use a busca para incluir os registros de Estudos permitidos pela campanha. O limite de carga corporal e o limite de adaptação consideram o Vigor permanente. Durante a sessão, registre a rejeição de cada enxerto, o estágio de infestação de cada parasita e o conflito do simbionte. Confirme o resultado de qualquer teste antes de alterar um marcador.
+
+A prévia usa a mesma validação da gravação. Informe o nome, distribua os atributos e complete as perícias de origem e classe. Ao escolher uma trilha, confira a classe e o nível. É possível deixar vagas para a sessão. Confira os máximos calculados e a carga na revisão. A ficha nasce com os recursos cheios, as proficiências da classe, deslocamento básico de 9 m, os itens selecionados e uma linha de ataque por arma distinta compatível. A edição futura da arma e da linha é independente.
+
+## Fichas existentes e criação livre
+
 Em **Progressão → Treinamento de perícias**, pesquise pelo nome da origem ou da habilidade. A lista respeita os módulos, materiais e restrições da campanha. Para as [origens de Estudos](ESTUDOS_ORIGINS.md), confira as perícias e as condições antes do registro. Em **Habilidades**, abra a linha da origem para rolar os testes disponíveis. Marque o uso e ajuste os PE separadamente. Quando a mesa confirmar a renovação, use **Liberar novo uso**.
 
 Para preparar a sessão, fixe ataques em **Combate**, rituais conhecidos em **Rituais** e poderes na linha expandida de **Habilidades**. A aba **Geral** também permite destacar campos numéricos. Os atalhos usam os dados atuais da ficha e os ajustes selecionados na aba correspondente. As preferências ficam neste navegador, separadas por conta e ficha.

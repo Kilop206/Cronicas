@@ -1,3 +1,4 @@
+import { AgentOptions, describeStudy } from '../../../../core/models/agent-guide';
 import { DicePanelComponent } from '../../../dice/dice-panel.component';
 import { D20RuleRollContext } from '../../rules/d20-rule-roll-context';
 import { d20ConditionState, d20Defense, d20Speed, hasD20Conditions } from '../../rules/d20-condition-display';
@@ -15,7 +16,7 @@ import { CharacterHistoryPanelComponent } from '../../../characters/character-hi
 import { CharacterInventoryComponent } from '../../../characters/character-inventory.component';
 import { SheetCollectionFieldComponent } from '../../components/sheet-collection-field.component';
 import { SystemFieldComponent } from '../../editor/specialized-sheet.component';
-import { resourceMaximum, paranormalFieldRoll, paranormalV13BaseResources } from '../../rules/sheet-rules';
+import { resourceMaximum, paranormalFieldRoll } from '../../rules/sheet-rules';
 import { ParanormalProgressionComponent } from './paranormal-progression.component';
 import { ParanormalConsciousnessComponent } from './paranormal-consciousness.component';
 import { ParanormalToxicologyComponent } from './paranormal-toxicology.component';
@@ -45,12 +46,13 @@ export class ParanormalRollComponent {
   @Input() label = 'teste';
   @Input() visibility: Visibility = 'campaign';
   @Input() circumstance = 0;
+  @Input() testAttribute?: string;
   @Output() rolled = new EventEmitter<string>();
   private api = inject(ApiService);
   private context = inject(D20RuleRollContext, { optional: true });
   busy = signal(false);
   roll() {
-    if (this.context?.roll(this.expression, this.visibility, this.label, message => this.rolled.emit(message), busy => this.busy.set(busy), this.circumstance)) return;
+    if (this.context?.roll(this.expression, this.visibility, this.label, message => this.rolled.emit(message), busy => this.busy.set(busy), this.circumstance, this.testAttribute)) return;
     const base = paranormalFieldRoll(this.expression, this.values);
     const expression = base && this.circumstance ? base + (this.circumstance > 0 ? '+' : '') + this.circumstance : base;
     if (!expression) { this.rolled.emit(`${this.label}: confira os atributos e a expressão da rolagem.`); return; }
@@ -70,6 +72,8 @@ export class ParanormalRollComponent {
   styleUrl: './paranormal-session-controls.css'
 })
 export class ParanormalAttributeWheelComponent {
+  private readonly context = inject(D20RuleRollContext, {optional:true});
+  minimum() { return this.context?.progression()?.negativeAttributes ? -20 : 0; }
   @Input({ required: true }) system!: RpgSystem;
   @Input({ required: true }) draft!: CharacterInput;
   @Input({ required: true }) character!: Character;
@@ -93,7 +97,7 @@ export class ParanormalAttributeWheelComponent {
     return this.mode === 'edit' && this.character.canEdit && !!field && !field.formula && (field.editRole !== 'gm' || this.isMaster);
   }
   set(key: string, value: number) {
-    if (!this.canEdit(key) || !Number.isInteger(value) || value < 0 || value > 20 || value === this.value(key)) return;
+    if (!this.canEdit(key) || !Number.isInteger(value) || value < this.minimum() || value > 20 || value === this.value(key)) return;
     this.draft.fields[key] = value;
     this.changed.emit();
   }
@@ -190,6 +194,7 @@ export class ParanormalSkillTableComponent {
   readonly standalone = { standalone: true };
   readonly attributeOptions = [['agilidade', 'AGI'], ['forca', 'FOR'], ['intelecto', 'INT'], ['presenca', 'PRE'], ['vigor', 'VIG']];
   readonly ranks = ['Destreinada', 'Treinada', 'Veterana', 'Expert'];
+  readonly testAttributes: Record<string,string> = {};
   readonly circumstances: Record<string, number | null> = {};
   query = '';
   attributeFilter = '';
@@ -209,6 +214,7 @@ export class ParanormalSkillTableComponent {
   number(key: string) { const value = this.draft.fields[key]; return typeof value === 'number' ? value : 0; }
   signed(value: number) { return value > 0 ? `+${value}` : `${value}`; }
   attributeKey(skill: SystemField) { return /^\{([a-z][a-z0-9_]*)\}d20/.exec(skill.rollExpression || '')?.[1] || ''; }
+  canOverride() { return this.context?.supported(); }
   attributeShort(skill: SystemField) { return ({ agilidade:'AGI', forca:'FOR', intelecto:'INT', presenca:'PRE', vigor:'VIG' } as Record<string,string>)[this.attributeKey(skill)] || '—'; }
   attributeValue(skill: SystemField) { return this.number(this.attributeKey(skill)); }
   skillPreview(skill: SystemField) { const preview = this.context?.checks()[skill.key]; return preview?.error || preview?.expression || ''; }
@@ -257,10 +263,38 @@ export class ParanormalSheetComponent implements OnChanges {
   readonly ritualPanel = viewChild(ParanormalRitualPanelComponent);
   readonly inventoryPanel = viewChild(CharacterInventoryComponent);
   readonly progressionPanel = viewChild(ParanormalProgressionComponent);
+  readonly choices = signal<AgentOptions | undefined>(undefined);
+  readonly choiceMessage = signal('');
+  readonly choiceBusy = signal(false);
+  pd?: number;
+  readonly describeStudy = describeStudy;
+  readonly balances: Partial<Record<string,number>> = {};
+  itemDefense() { return this.ruleContext.progression()?.inventory?.defenseBonus ?? 0; }
   loadCompendium() {
+    const id = this.character.id;
+    this.api.agentCatalogue(id).subscribe({
+      next: options => { if (id === this.character.id) this.choices.set(options); },
+      error: error => this.choiceMessage.set(apiError(error))
+    });
     this.visited.update(set => new Set([...set, 'inventario', 'rituais', 'progressao']));
   }
+  register(action: string, amount: number, option: string | null) {
+    if (!this.character.canEdit || !this.rulesReady || this.choiceBusy()) return;
+    this.choiceBusy.set(true);
+    this.working.emit(true);
+    this.api.applyCharacterRule(this.character.id,this.character.version,{action, amount, option, visibility:this.visibility()})
+      .pipe(finalize(() => { this.choiceBusy.set(false); this.working.emit(false); })).subscribe({
+        next: result => {
+          this.choiceMessage.set(result.message);
+          if (option) delete this.balances[option];
+          if (action === 'determination-set') this.pd = undefined;
+          this.restored.emit(result.character);
+        },
+        error: error => this.choiceMessage.set(apiError(error))
+      });
+  }
   chooseEntry(row: CompendiumEntry) {
+    if (row.action) return this.register(row.action,row.stage ?? 0,row.id);
     if (row.kind === 'Ritual') return this.openRitual(row.id);
     if (!this.character.canEdit) return;
     if (row.kind === 'Origem') {
@@ -309,6 +343,8 @@ export class ParanormalSheetComponent implements OnChanges {
     }
     if (previous && previous.id !== this.character.id) {
       this.active.set('principal');
+      this.choices.set(undefined); this.choiceMessage.set('');
+      this.pd = undefined; Object.keys(this.balances).forEach(key => delete this.balances[key]);
       this.manualControls.set(false);
       this.trayOpen.set(false);
       this.lastRoll.set('');
@@ -328,9 +364,10 @@ export class ParanormalSheetComponent implements OnChanges {
       if (this.mode !== 'print' && event.characterId === this.character?.id) this.lastRoll.set(event.message);
     });
   }
-  effortLimit() { return (this.ruleContext.progression()?.level ?? 0) + (this.ruleContext.settings()['limite_pe_bonus'] ?? 0); }
+  effortLimit() { return this.ruleContext.progression()?.effortLimit ?? 0; }
+  originDefense() { return this.ruleContext.progression()?.originDefense ?? 0; }
   effectiveDefense() {
-    const defense = this.number('defesa') + this.masteryDefense();
+    const defense = this.number('defesa') + this.masteryDefense() + this.itemDefense() + this.originDefense();
     return hasD20Conditions(this.system)
       ? d20Defense({ ...this.draft.fields, defesa: defense }, true, false, this.draft.health, undefined, undefined, this.inventoryConditions())
       : defense;
@@ -340,7 +377,7 @@ export class ParanormalSheetComponent implements OnChanges {
     const bonus = this.ruleContext.progression()?.defensiveReactions?.dodgeBonus;
     return bonus == null ? '—' : this.effectiveDefense() + bonus;
   }
-  conditionDefense() { return this.effectiveDefense() - this.number('defesa') - this.masteryDefense(); }
+  conditionDefense() { return this.effectiveDefense() - this.number('defesa') - this.masteryDefense() - this.itemDefense() - this.originDefense(); }
   conditionLabels() {
     const manual = this.draft.fields['condicoes'];
     const labels = Array.isArray(manual) ? manual.filter((item): item is string => typeof item === 'string') : [];
@@ -353,7 +390,7 @@ export class ParanormalSheetComponent implements OnChanges {
   }
   effectiveSpeed() {
     const movement = this.ruleContext.progression()?.extraAttributes;
-    const base = this.number('deslocamento') + (movement ? Math.max(0, this.number('agilidade') - 1) * 1.5 : 0);
+    const base = this.number('deslocamento') + (movement?.additionalMovement ?? 0);
     return hasD20Conditions(this.system) ? d20Speed(this.draft, undefined, base, this.inventoryConditions()) : base;
   }
   private inventoryConditions() { return this.ruleContext.progression()?.inventory?.overloaded ? ['sobrecarregado'] : []; }
@@ -427,10 +464,14 @@ export class ParanormalSheetComponent implements OnChanges {
     if (this.system.rulesetVersion !== '1.3' || !this.field('classe_regra')) return null;
     const progression = this.ruleContext.progression();
     if (progression?.consciousness?.otherName) return progression.consciousness.shared;
-    const nex = progression?.independentNex ? progression.level === 20 ? 99 : progression.level * 5 : this.number('nex');
-    const base = paranormalV13BaseResources(this.textValue('classe_regra'), nex, this.number('vigor'), this.number('presenca'));
-    return base ? { ...base, pe: base.pe + (progression?.exposureEffort ?? 0),
-      san: base.san + (progression?.extraAttributes ? this.number('intelecto') : 0) } : null;
+    return progression?.baseResources ?? null;
+  }
+  selectClass(id: string) {
+    if (!this.canEditField('classe_regra')) return;
+    if (id) this.draft.fields['classe_regra'] = id;
+    else delete this.draft.fields['classe_regra'];
+    if (this.field('classe')) this.draft.fields['classe'] = this.ruleClassLabel();
+    this.changed.emit();
   }
   applyBaseResources() {
     const base = this.baseResources();
@@ -453,7 +494,11 @@ export class ParanormalSheetComponent implements OnChanges {
       });
   }
   signed(value: number) { return value > 0 ? `+${value}` : `${value}`; }
-  canEditField(key: string) { const field = this.field(key); return this.mode === 'edit' && this.character.canEdit && !!field && !field.formula && (field.editRole !== 'gm' || this.isMaster); }
+  canEditField(key: string) {
+    if (key === 'nex' && this.ruleContext.progression()?.survivorStage) return false;
+    if (key === 'trilha' && this.ruleContext.progression()?.benefits?.path ||
+      ['classe','classe_regra','origem'].includes(key) && this.ruleContext.progression()?.training?.registered) return false;
+    const field = this.field(key); return this.mode === 'edit' && this.character.canEdit && !!field && !field.formula && (field.editRole !== 'gm' || this.isMaster); }
   setField(key: string, value: string | number) {
     if (!this.canEditField(key) || value == null) return;
     this.draft.fields[key] = value;

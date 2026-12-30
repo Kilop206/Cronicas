@@ -3,5 +3,6 @@
   <ItemGroup>
     <EmbeddedResource Include="RpgSystems/builtin-rpg-plugins.json" />
     <EmbeddedResource Include="Rules/Paranormal/ritual-catalogue.json" />
+    <EmbeddedResource Include="Rules/Paranormal/estudos-catalogue.json" />
   </ItemGroup>
 </Project>

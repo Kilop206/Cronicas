@@ -4,7 +4,10 @@ public sealed record ParanormalTrainingSelection(string[]? Origin, string[]? Cla
 public sealed record ParanormalTrainingStage(int Level, int Budget, int Used, RuleChoice[] Eligible);
 public sealed record ParanormalTrainingRank(string Key, string Label, int Bonus);
 public sealed record ParanormalOriginChoice(string Value, string Label, string Material, RuleChoice[][] Slots, bool MasterOnly,
-    EstudosOrigin? Details = null);
+    EstudosOrigin? Details = null)
+{
+    public OriginAbility? BaseAbility => ParanormalOriginBenefits.Get(Value);
+}
 public sealed record ParanormalTrainingView(bool Registered, int InitialChoices, RuleChoice[][] ClassSkills,
     RuleChoice[] Skills, ParanormalTrainingStage[] Stages, ParanormalTrainingRank[] Ranks,
     ParanormalOriginChoice[] Origins, bool ManualOrigin, EstudosOrigin? Origin = null, bool OriginUsed = false);
@@ -21,12 +24,13 @@ public static class ParanormalTraining
     [
         new(1, 2, [["per_luta", "per_pontaria"], ["per_fortitude", "per_reflexos"]]),
         new(7, 5, []),
-        new(3, 3, [["per_ocultismo"], ["per_vontade"]])
+        new(3, 3, [["per_ocultismo"], ["per_vontade"]]),
+        new(1, 0, [])
     ];
 
     private static int ClassId(string name) => name switch
     {
-        "combatente" => 1, "especialista" => 2, "ocultista" => 3, _ => 0
+        "combatente" => 1, "especialista" => 2, "ocultista" => 3, ParanormalSurvivor.Id => 4, _ => 0
     };
 
     private static RuleChoice[] Skills(SystemDefinition system) => system.Fields
@@ -34,6 +38,7 @@ public static class ParanormalTraining
             field.RollExpression is not null && field.Key.Length <= 48)
         .Select(field => new RuleChoice(field.Key, field.Label)).ToArray();
 
+    public static bool Registered(RuleState state) => state.Get(Initial) != 0;
     public static bool Reserved(string key) => key.StartsWith(Prefix, StringComparison.Ordinal);
     public static bool CanTest(RuleState state, string skill) => state.Get(Initial) == 0 || !TrainingRequired.Contains(skill) ||
         Bonus(state, skill) >= 5 || skill == "per_ocultismo" &&
@@ -50,7 +55,7 @@ public static class ParanormalTraining
     {
         var id = state.Get(Initial);
         var registered = id != 0;
-        if (!registered) id = ClassId(state.Text("classe_regra"));
+        if (!registered) id = ClassId(ParanormalIdentity.Class(state));
         var initial = ParanormalAttributes.Read(state, level).Initial;
         if (id < 1 || id > Classes.Length || initial is null) return null;
         var training = Classes[id - 1];
@@ -63,23 +68,29 @@ public static class ParanormalTraining
         var intellect = ParanormalAttributes.Permanent(state, "intelecto");
         var stages = registered ? Levels.Where(stage => stage <= level).Select(stage =>
         {
-            var budget = stage == 0 ? intellect - initial.Intelecto : training.Advancement + intellect;
+            var budget = stage == 0 ? intellect - initial.Intelecto + (ParanormalSurvivor.Path(state, "esperto") ? 1 : 0) : training.Advancement + intellect;
             var used = skills.Count(skill => state.Get(Key(stage, skill.Value)) > 0);
             if (stage == 0) used -= state.Get(Prefix + "saldo_inicial");
             return new ParanormalTrainingStage(stage, budget, used,
                 skills.Where(skill => Eligible(state, stage, skill.Value)).ToArray());
         }).ToArray() : [];
-        var origins = !registered && system.Fields.Any(field => field.Key == "origem" && field.Type == "text")
-            ? ParanormalOriginCatalogue.Available(state.CampaignRules).Select(origin =>
-                new ParanormalOriginChoice(origin.Id, origin.Label, origin.Material,
-                    [ParanormalOriginCatalogue.Slot(skills, origin.First), ParanormalOriginCatalogue.Slot(skills, origin.Second)],
-                    ParanormalOriginCatalogue.RequiresMaster(state.CampaignRules, origin.Id),
-                    EstudosOrigins.Entries.FirstOrDefault(entry => entry.Id == origin.Id)))
-                .Where(origin => origin.Slots.All(slot => slot.Length > 0)).ToArray()
-            : [];
+        var origins = Origins(system, state.CampaignRules, skills);
         return new(registered, training.Initial + initial.Intelecto, groups, skills, stages, ranks, origins,
             state.CampaignRules?.AllowedOrigins is not { Length: > 0 }, EstudosOrigins.Current(state), state.Get(EstudosOrigins.Used) == 1);
     }
+
+    public static ParanormalOriginChoice[] Origins(SystemDefinition system, ParanormalCampaignRules? rules) =>
+        Origins(system, rules, Skills(system));
+
+    private static ParanormalOriginChoice[] Origins(SystemDefinition system, ParanormalCampaignRules? rules, RuleChoice[] skills) =>
+        system.Fields.Any(field => field.Key == "origem" && field.Type == "text")
+            ? ParanormalOriginCatalogue.Available(rules).Select(origin =>
+                new ParanormalOriginChoice(origin.Id, origin.Label, origin.Material,
+                    [ParanormalOriginCatalogue.Slot(skills, origin.First), ParanormalOriginCatalogue.Slot(skills, origin.Second)],
+                    ParanormalOriginCatalogue.RequiresMaster(rules, origin.Id),
+                    EstudosOrigins.Entries.FirstOrDefault(entry => entry.Id == origin.Id)))
+                .Where(origin => origin.Slots.All(slot => slot.Length > 0)).ToArray()
+            : [];
 
     private static bool Eligible(RuleState state, int level, string skill)
     {
@@ -104,6 +115,7 @@ public static class ParanormalTraining
                     catalogue.Slots.Select((slot, index) => slot.Any(skill => skill.Value == origin[index])).All(allowed => allowed),
                     "Escolha uma origem permitida e confirme as perícias que ela concede.");
                 state.Fields["origem"] = System.Text.Json.JsonSerializer.SerializeToElement(catalogue!.Label);
+                ParanormalOriginBenefits.Register(state, catalogue.Value);
                 if (catalogue.Details is { } details) state.Set(EstudosOrigins.Key, details.Code);
                 if (catalogue.Value == "estivador") state.Set(ParanormalOriginCatalogue.EstivadorKey, 1);
             }
@@ -115,7 +127,7 @@ public static class ParanormalTraining
             var extra = ReadChoices(view, selection?.Choices, view.InitialChoices + origin.Length + fromClass.Length - fixedSkills.Length);
             RuleState.Require(!extra.Intersect(fixedSkills).Any(), "As escolhas livres devem ser diferentes das perícias já concedidas.");
             foreach (var skill in fixedSkills.Concat(extra)) state.Set(Key(0, skill), 1);
-            state.Set(Initial, ClassId(state.Text("classe_regra")));
+            state.Set(Initial, ClassId(ParanormalIdentity.Class(state)));
             state.Set(Prefix + "saldo_inicial", fixedSkills.Length + extra.Length);
             return "Treinamento inicial registrado.";
         }

@@ -181,7 +181,7 @@ public static partial class EncounterEndpoints
             await db.SaveChangesAsync(); return Results.NoContent();
         });
 
-        api.MapPost("/encounters/{id:guid}/advance", async Task<IResult> (Guid id, int? round, int? turn, HttpContext http, AppDbContext db) =>
+        api.MapPost("/encounters/{id:guid}/advance", async Task<IResult> (Guid id, int? round, int? turn, bool? previous, HttpContext http, AppDbContext db) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
             await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
@@ -193,8 +193,13 @@ public static partial class EncounterEndpoints
             if (encounter.Status != "active" || participants == 0) return Results.Conflict(new { message = "Ative o encontro e adicione participantes." });
             var turnIndex = VisibleTurn(encounter, participants);
             if (round.HasValue && round != encounter.Round || turn.HasValue && turn != turnIndex)
-                return Results.Conflict(new { message = "O turno já mudou. Atualize o encontro antes de avançar." });
-            encounter.TurnIndex = turnIndex + 1;
+                return Results.Conflict(new { message = "O turno já mudou. Atualize o encontro antes de mudar de turno." });
+            if (previous == true && (!round.HasValue || !turn.HasValue))
+                return Results.BadRequest(new { message = "Informe a rodada e o turno atuais." });
+            if (previous == true && encounter.Round <= 1 && turnIndex == 0)
+                return Results.Conflict(new { message = "O encontro já está no primeiro turno." });
+            encounter.TurnIndex = turnIndex + (previous == true ? -1 : 1);
+            if (encounter.TurnIndex < 0) { encounter.TurnIndex = participants - 1; encounter.Round--; }
             if (encounter.TurnIndex >= participants) { encounter.TurnIndex = 0; encounter.Round++; }
             encounter.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(http.RequestAborted); await transaction.CommitAsync(http.RequestAborted);

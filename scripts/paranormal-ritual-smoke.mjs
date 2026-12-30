@@ -130,6 +130,10 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     await panel.getByRole('button', { name: 'Rolar cor · 1d4' }).click();
     await panel.getByText(/Roleta de Cores: cor/).waitFor();
     assert.deepEqual((await request(sheet, 'GET', player)).body, snapshot);
+    await panel.getByLabel('Círculo do ritual').selectOption({label:'2º círculo'});
+    const filtered = await panel.getByLabel('Ritual do catálogo').locator('option').allTextContents();
+    assert.ok(filtered.length > 1 && filtered.slice(1).every(title => title.includes('2º círculo')));
+    await panel.getByLabel('Círculo do ritual').selectOption({label:'Todos'});
     await panel.getByLabel('Buscar ritual').fill('decadencia');
     await panel.getByLabel('Ritual do catálogo').selectOption('decadencia');
     await panel.getByLabel('Mesa confirmou a referência e as etapas da conjuração').check();

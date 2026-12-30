@@ -37,6 +37,21 @@ type SheetRow = Record<string, SheetCellValue>;
         <button type="button" [disabled]="!ready || busy() || !text(row,'nome')" (click)="attack(index)">Rolar ataque</button>
         <button type="button" [disabled]="!ready || busy() || !text(row,'nome')" (click)="attack(index,'attack-damage')">{{ narrativeActive() ? 'Calcular dano narrativo' : 'Rolar dano' }}</button>
         <button type="button" [disabled]="!ready || busy() || !text(row,'nome')" (click)="attack(index,'attack-critical')">{{ narrativeActive() ? 'Calcular crítico narrativo' : 'Rolar dano crítico' }}</button>
+        @if (countAmmo && text(row,'base') === 'per_pontaria' && (field()?.editRole !== 'gm' || isMaster)) {
+          <details class="weapon-manager">
+            <summary>Contagem de munição · {{ammo(row) < 0 ? 'sem saldo definido' : ammo(row)}}</summary>
+            <div class="weapon-config">
+              <label>Saldo de {{text(row,'nome')}}<input #balance type="number" min="0" max="9999" step="1" [value]="ammo(row) < 0 ? '' : ammo(row)"></label>
+              <button type="button" [disabled]="!ready || busy()" (click)="setAmmo(index,balance.valueAsNumber)">Registrar saldo</button>
+              @if (ammo(row) >= 0) {
+                <button type="button" [disabled]="!ready || busy() || ammo(row)<1" (click)="setAmmo(index,ammo(row)-1)">Gastar 1</button>
+                <button type="button" [disabled]="!ready || busy() || ammo(row)<10" (click)="setAmmo(index,ammo(row)-10)">Gastar 10</button>
+                <button type="button" [disabled]="!ready || busy() || ammo(row)>=9999" (click)="setAmmo(index,ammo(row)+1)">Repor 1</button>
+              }
+            </div>
+            <small>Rolagens preservam o saldo. Para desfazer um gasto ou recarregar, registre o novo total. Rajada, quando disponível, gasta 10 balas e acrescenta dois dados de dano. Livro de Regras, p. 174.</small>
+          </details>
+        }
       </div>
     </div>
     <p *ngIf="!rows().length">Nenhum ataque registrado neste modelo.</p>
@@ -57,6 +72,7 @@ type SheetRow = Record<string, SheetCellValue>;
             <p>Base {{ weapon.damage }}<span *ngIf="weapon.style === 'melee' || weapon.style === 'thrown' || weapon.addsStrength"> + FOR</span> · {{ damageType(weapon.damageType) }} · crítico {{ weapon.margin }}/×{{ weapon.multiplier }}
               · {{ proficiency[weapon.proficiency] }} · {{ grips[weapon.grip] }}<span *ngIf="weapon.range"> · alcance {{ weapon.range }}</span></p>
             <p *ngIf="weapon.ammunition">Munição de referência: {{ ammunitionLabel(weapon.ammunition) }}</p>
+            <p *ngIf="entry.magazine">Capacidade antes de recarregar · {{entry.magazine}}</p>
             @if (canAddWeapon()) {
               @if (bookAvailable() && entry.modificationOptions?.length) {
                 <fieldset class="weapon-upgrades"><legend>Modificações na arma</legend>
@@ -111,6 +127,7 @@ export class SheetWeaponListComponent {
   @Input() ready = false;
   @Input() isMaster = false;
   @Input() narrativeAvailable = false;
+  @Input() countAmmo = false;
   @Input() damageStepsAvailable = false;
   @Input() paranormalVisibility?: 'campaign' | 'private';
   readonly catalogue = input<ParanormalEquipmentEntry[]>([]);
@@ -191,6 +208,20 @@ export class SheetWeaponListComponent {
     this.api.applyCharacterRule(this.character.id, this.character.version, {
       action: 'weapon-catalogue-add', amount: 0, option: id, expression: this.weaponMode, visibility: 'private',
       weaponModifications: this.bookAvailable() ? { weapon: this.weaponMods(), ammunition: this.ammoMods() } : undefined
+    }).pipe(finalize(() => { this.busy.set(false); this.working.emit(false); })).subscribe({
+      next: result => { this.message.set(result.message); this.applied.emit(result.character); },
+      error: error => this.error.set(apiError(error))
+    });
+  }
+  setAmmo(index: number, amount: number) {
+    if (!this.character.canEdit || !this.countAmmo || !this.ready || this.busy()) return;
+    if (!Number.isInteger(amount) || amount < 0 || amount > 9999) {
+      this.error.set('Informe um saldo inteiro entre 0 e 9999.');
+      return;
+    }
+    this.busy.set(true); this.working.emit(true); this.error.set(''); this.message.set(''); this.rolls.set([]);
+    this.api.applyCharacterRule(this.character.id, this.character.version, {
+      action: 'ammo-set', amount, option: String(index), visibility: 'private'
     }).pipe(finalize(() => { this.busy.set(false); this.working.emit(false); })).subscribe({
       next: result => { this.message.set(result.message); this.applied.emit(result.character); },
       error: error => this.error.set(apiError(error))

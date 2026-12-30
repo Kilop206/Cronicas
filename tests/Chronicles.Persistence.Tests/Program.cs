@@ -116,9 +116,30 @@ try
         "The downgrade guard preserves configured inventory profiles.");
     await db.CharacterInventoryItems.Where(item => item.Id == existingItem)
         .ExecuteUpdateAsync(set => set.SetProperty(item => item.ParanormalJson, (string?)null));
+    var contentSql = migrator.GenerateScript(paranormalInventoryMigration, "20261230153000_IndividualHomebrew",
+        MigrationsSqlGenerationOptions.Idempotent);
+    await db.Database.ExecuteSqlRawAsync(contentSql);
+    await db.Database.ExecuteSqlRawAsync(contentSql);
     await DatabaseStartup.EnsureReady(db, false);
     Check(!(await db.Database.GetPendingMigrationsAsync()).Any(), "All migrations applied.");
     var latest = (await db.Database.GetAppliedMigrationsAsync()).Last();
+    var contentId = Guid.NewGuid();
+    await db.Database.ExecuteSqlInterpolatedAsync($"""
+        INSERT INTO homebrew_releases ("Id","ProjectId","AuthorId","Name","Description","Version","Compatibility","Notes",
+            "SchemaJson","Visibility","AllowCopy","PublishedAt","Dependencies","ContentKind")
+        VALUES ({contentId},{Guid.NewGuid()},{sentinel},'Conteúdo','Versão privada','1.0.0','ordem_paranormal@1.3','Inicial',
+            jsonb_build_object('Credits','Mesa'),'private',false,now(),ARRAY[]::uuid[],'origem')
+        """);
+    try
+    {
+        await migrator.MigrateAsync(paranormalInventoryMigration);
+        throw new InvalidOperationException("Downgrade discarded a private release.");
+    }
+    catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.RaiseException &&
+        error.MessageText == "Preserve individual and private homebrews before downgrading.") { }
+    Check(await db.HomebrewReleases.AnyAsync(x => x.Id == contentId && x.ContentKind == "origem" && x.Visibility == "private"),
+        "A private release cannot be discarded or exposed by a downgrade.");
+    await db.HomebrewReleases.Where(x => x.Id == contentId).ExecuteDeleteAsync();
     var sql = migrator.GenerateScript(previousMigration, latest, MigrationsSqlGenerationOptions.Idempotent);
     Check(sql.Contains("CREATE TABLE integration_outbox") && sql.Contains("CREATE TABLE rpg_system_versions") &&
         !sql.Contains("DROP TABLE") && !sql.Contains("DELETE FROM") && !sql.Contains("UPDATE characters"), "Release migrations must only add schema without backfilling character data.");

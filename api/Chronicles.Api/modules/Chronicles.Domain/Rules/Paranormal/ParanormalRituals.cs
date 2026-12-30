@@ -25,7 +25,7 @@ public static class ParanormalRituals
     private static string Key(RitualDefinition ritual) => Prefix + ritual.Id;
     private static int ClassCircle(int level) => level switch { >= 17 => 4, >= 11 => 3, >= 5 => 2, >= 1 => 1, _ => 0 };
     private static int PowerCircle(int nex) => nex switch { >= 75 => 3, >= 45 => 2, _ => 1 };
-    private static bool IsOccultist(RuleState state) => state.Text("classe_regra") == "ocultista";
+    private static bool IsOccultist(RuleState state) => ParanormalIdentity.Class(state) == "ocultista";
 
     public static ParanormalRitualView Read(RuleState state, ParanormalProgressionView progression)
     {
@@ -41,7 +41,9 @@ public static class ParanormalRituals
         var slots = Enumerable.Range(1, latest).Where(level => level == 1 || !fieldStudy && (!slow || level % 2 == 1))
             .Select(level => new RitualLearningSlot(level, (level == 1 ? 3 : 1) - known.Count(item => item.Acquisition == level), ClassCircle(level)))
             .Where(slot => slot.Remaining > 0).ToArray();
-        var maximum = Math.Max(occultist ? ClassCircle(latest) : 0, known.Select(item => item.Circle).DefaultIfEmpty(0).Max());
+        var initiated = progression.SurvivorStage >= 4 && ParanormalSurvivor.Path(state, "esoterico");
+        if (initiated && known.All(item => item.Acquisition != 4)) slots = [new RitualLearningSlot(4,1,1)];
+        var maximum = Math.Max(initiated ? 1 : occultist ? ClassCircle(latest) : 0, known.Select(item => item.Circle).DefaultIfEmpty(0).Max());
         return new(known, slots, maximum, Math.Max(0, state.N("intelecto") - known.Count(item => item.Acquisition == Power)),
             PowerCircle(progression.Nex), fieldStudy, state.CampaignRules?.Has(UnknownRitual) == true);
     }
@@ -182,7 +184,7 @@ public static class ParanormalRituals
 
     private static string EffortSummary(RuleState state, int level, int effort)
     {
-        var remaining = Math.Max(0, level + state.Get("limite_pe_bonus") - state.Get("pe_turno"));
+        var remaining = Math.Max(0, ParanormalOriginBenefits.EffortLimit(state, level) - state.Get("pe_turno"));
         return $"Disponível na ficha: {state.Mana} PE. Margem no limite do turno: {remaining} PE. " +
             (effort > remaining ? "Confira com a mesa a exceção de custo mínimo e os ajustes de limite. " : "");
     }

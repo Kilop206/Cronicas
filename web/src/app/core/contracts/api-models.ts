@@ -22,7 +22,7 @@ export interface SystemMigrationOptions { targets: SystemMigrationTarget[]; hist
 export interface SystemMigrationPreview { target: SystemMigrationTarget; previewHash: string | null; canApply: boolean; plan: { fields: Record<string, SheetFieldValue>; changes: { key: string; kind: string; before: SystemField | null; after: SystemField | null; previousValue: SheetFieldValue | null; nextValue: SheetFieldValue | null }[]; preservedKeys: string[]; errors: Record<string, string[]> }; }
 export interface Npc { id: string; campaignId: string; name: string; portraitUrl: string | null; appearance: string; personality: string; motivation: string; relationships: string; location: string; secrets?: string; status: 'active' | 'missing' | 'deceased' | 'unknown'; visibility: 'gm' | 'campaign'; health: number; maxHealth: number; version: number; createdAt: string; updatedAt: string; sheet?:import('../models/paranormal-threat').ParanormalThreatSheet|null; templateId?: string | null; templateSystemId?: string | null; horde?: import('../models/paranormal-threat').ThreatHordeView; threatDevelopment?: import('../models/paranormal-threat').ThreatDevelopmentView; }
 export type NpcInput = Omit<Npc, 'id' | 'campaignId' | 'createdAt' | 'updatedAt' | 'secrets'> & { secrets: string; templateRevision?: number };
-export interface ParanormalItemProfile { spaces: number; tier: number | null; carried: boolean; requisitioned: boolean; reference?: string | null; modifications?: string[] | null; }
+export interface ParanormalItemProfile { spaces: number; tier: number | null; carried: boolean; requisitioned: boolean; reference?: string | null; modifications?: string[] | null; curses?: string[] | null; equipped?: boolean | null; }
 export interface InventoryItem { id: string; characterId: string; name: string; category: 'item' | 'equipment' | 'weapon' | 'consumable' | 'other'; quantity: number; weight: number; notes: string; version: number; createdAt: string; updatedAt: string; paranormal?: ParanormalItemProfile; }
 export type InventoryInput = Pick<InventoryItem, 'name' | 'category' | 'quantity' | 'weight' | 'notes' | 'version' | 'paranormal'>;
 export interface CharacterAbility { id: string; characterId: string; name: string; description: string; cost: string; effect: string; duration: string; limitations: string; recharge: string; rollExpression: string | null; version: number; createdAt: string; updatedAt: string; }
@@ -66,13 +66,16 @@ export interface AccountClosure {
   available: boolean; pending: { id: string; requestedAt: string; policyVersion: string } | null;
   policy: { version: string; controller: string; contact: string; retention: string; campaigns: 'archive' | 'block'; community: 'withdraw' | 'keep' } | null;
 }
-export interface HomebrewRelease { id: string; name: string; description: string; version: string; compatibility: string; visibility: string; publishedAt: string; author: string; }
+export interface CommunityEntry { kind: string; name: string; effect: string; requirements: string; cost: string; action: string; }
+export interface CommunityContent { credits: string; entries: CommunityEntry[]; importedFrom?: string | null; }
+export interface HomebrewRelease { contentKind?: string | null; id: string; name: string; description: string; version: string; compatibility: string; visibility: string; publishedAt: string; author: string; }
 export interface HomebrewDetails extends HomebrewRelease {
+  content?: CommunityContent | null;
   notes: string; owner: boolean; canCopy: boolean; moderated: boolean; unavailableDependencies: number;
   dependencies: { id: string; name: string; version: string }[];
 }
 export interface HomebrewReport { id: string; releaseId: string; name: string; version: string; reason: string; createdAt: string; }
-export interface HomebrewInput { version: string; notes: string; visibility: 'public' | 'link'; allowCopy: boolean; declaredRights: boolean; compatibility: string; dependencies: string[]; }
+export interface HomebrewInput { version: string; notes: string; visibility: 'public' | 'link' | 'private'; allowCopy: boolean; declaredRights: boolean; compatibility: string; dependencies: string[]; }
 export interface PublicSheet { name: string; biography: string; portraitUrl: string | null; hasPortrait: boolean; hasToken: boolean; health: number; maxHealth: number; sanity: number; maxSanity: number; mana: number; maxMana: number; }
 export interface NarrativeReference { id: string; kind: NarrativeKind; title: string; }
 export interface NarrativeEntry { id: string; campaignId: string; authorId: string; kind: NarrativeKind; title: string; body: string; category: string; visibility: 'campaign' | 'private' | 'gm'; eventAt: string | null; revealedAt: string | null; createdAt: string; updatedAt: string; revision: number; }

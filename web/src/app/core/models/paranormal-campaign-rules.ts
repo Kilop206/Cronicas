@@ -8,10 +8,14 @@ export interface ParanormalCampaignRules {
   creationNexLimit: number;
   initialRank: string;
   extraParanormalPowers: number;
+  allowFreeCreation: boolean;
+  allowedClasses: string[];
+  allowedEquipment: string[];
   allowedOrigins: string[];
   allowedPaths: string[];
   allowedMaterials: string[];
   approvalRequired: string[];
+  approvedReleases: string[];
   customRules: string;
 }
 
@@ -65,12 +69,16 @@ export interface ParanormalEquipmentEntry {
   spaces: number;
   carried: boolean;
   weapon?: ParanormalWeaponProfile | null;
+  magazine?: number | null;
   ammoUse?: string | null;
+  module?: string | null;
+  element?: string | null;
+  curseOptions?: {id:string; name:string; element:string; required:string}[] | null;
   modificationOptions?: WeaponModification[];
 }
 export interface WeaponModification { id: string; label: string; spacesReduction: number; }
 export interface ParanormalInventoryView {
-  spaces: number; unclassified: number; capacity: number; maximum: number; overloaded: boolean; overMaximum: boolean;
+  defenseBonus: number; spaces: number; unclassified: number; capacity: number; maximum: number; overloaded: boolean; overMaximum: boolean;
   rank: { id: string; name: string; prestige: number; credit: string; limits: number[] };
   requisitioned: number[]; catalogue: ParanormalEquipmentEntry[];
 }

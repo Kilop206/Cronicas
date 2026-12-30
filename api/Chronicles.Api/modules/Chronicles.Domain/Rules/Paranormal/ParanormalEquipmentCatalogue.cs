@@ -1,7 +1,7 @@
 namespace Chronicles.Domain;
 
-public sealed record ParanormalEquipmentEntry(string Id, string Label, string Material, int Page, int Tier,
-    decimal Spaces, bool Carried = true, ParanormalWeaponProfile? Weapon = null, string? AmmoUse = null)
+public sealed record ParanormalEquipmentEntry(string Id, string Label, string Material, int? Page, int Tier,
+    decimal Spaces, bool Carried = true, ParanormalWeaponProfile? Weapon = null, string? AmmoUse = null, string? Module = null, string? Element = null, EquipmentCurse[]? CurseOptions = null, int? Magazine = null)
 {
     public WeaponModification[] ModificationOptions => ParanormalWeaponModifications.Options(this);
 }
@@ -60,10 +60,30 @@ public static class ParanormalEquipmentCatalogue
         Supplement("valete", "Valete da Salvação", 1, 0.5m)
     ];
 
-    private static readonly ParanormalEquipmentEntry[] Entries = [.. Core, .. Horror, .. ParanormalWeaponCatalogue.Equipment];
+    private static readonly ParanormalEquipmentEntry[] Entries = [.. Core, .. Horror, .. ParanormalWeaponCatalogue.Equipment, .. EstudosEquipment.Items];
 
     public static ParanormalEquipmentEntry[] Available(ParanormalCampaignRules? rules) => Entries
-        .Where(entry => rules?.AllowedMaterials is not { Length: > 0 } materials || materials.Contains(entry.Material)).ToArray();
+        .Where(entry => entry.Module is null || EstudosCatalogue.Enabled(rules, entry.Module))
+        .Where(entry => rules?.AllowedEquipment is not { Length: > 0 } equipment || equipment.Contains(entry.Id))
+        .Where(entry => rules?.AllowedMaterials is not { Length: > 0 } materials || materials.Contains(entry.Material))
+        .Select(entry => rules?.Has("municao") == true ? Counted(entry) : entry)
+        .Select(entry => EstudosCatalogue.Enabled(rules, EstudosEquipment.CursesOption)
+            ? entry with { CurseOptions = EstudosEquipment.Curses.Where(c => EstudosEquipment.Compatible(c,entry)).ToArray() }
+            : entry).ToArray();
+
+    // OP 1.3 p. 174, SH 1.3 p. 38. Reference capacities do not grant ammunition.
+    private static ParanormalEquipmentEntry Counted(ParanormalEquipmentEntry item) => item.Id switch
+    {
+        "balas-curtas" or "balas-longas" or "cartuchos" or "combustivel" or "flechas" => item with { AmmoUse = "20 ataques por pacote" },
+        "foguete" => item with { AmmoUse = "1 ataque por pacote" },
+        _ => item with { Magazine = item.Id switch
+        {
+            "pistola" => 12, "revolver" or "espingarda" => 6, "fuzil-de-caca" => 4,
+            "submetralhadora" => 20, "fuzil-de-assalto" => 30, "fuzil-de-precisao" => 1, "metralhadora" => 50,
+            "sh-espingarda-cano-duplo" => 2, "sh-pistola-pesada" => 10, "sh-revolver-compacto" => 5,
+            _ => null
+        }}
+    };
 
     public static bool Exists(string id) => Entries.Any(entry => entry.Id == id);
     internal static ParanormalEquipmentEntry? Find(string? id) => Entries.FirstOrDefault(entry => entry.Id == id);

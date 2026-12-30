@@ -20,7 +20,7 @@ public static class EstudosConsciousness
     private static bool Mental(string key, int value) =>
         key is "op_atributo_base_intelecto" or "op_atributo_base_presenca" ||
         key.StartsWith("op_atributo_aumento_", StringComparison.Ordinal) && value is 3 or 4;
-    private static bool Individual(string key, int value) => Mental(key, value) || ParanormalTraining.Reserved(key) ||
+    private static bool Individual(string key, int value) => Mental(key, value) || ParanormalChoices.Reserved(key) || ParanormalTraining.Reserved(key) ||
         EstudosMastery.Reserved(key) || EstudosLanguages.Reserved(key) || ParanormalRituals.Reserved(key) ||
         key is "limite_pe_bonus" or "dt_bonus";
 
