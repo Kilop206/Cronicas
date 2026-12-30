@@ -27,3 +27,5 @@ Ative **Perseguições** para mostrar o registro em **Combate**. A mesa indica p
 A criação livre começa habilitada. As listas de classes e equipamentos restringem o assistente por identificador. A API também verifica o material e a aprovação de novas referências, modificações e maldições no inventário. Campos personalizados e descrições livres continuam sujeitos à revisão da mesa. **Atributos negativos** também fica disponível ao permitir Sobrevivendo ao Horror. A opção **Determinação** habilita o saldo de PD.
 
 Ative **Toxicologia** de Estudos para registrar substâncias e acompanhar tolerância e dependência. O contador de doses muda com o registro explícito de uso e o encerramento de cena. Os testes de intoxicação, identificação e tratamento registram rolagens. O participante registra os resultados e as consequências.
+
+O painel busca permissões e aprovações em páginas de 20 registros. A lista approvedReleases referencia versões públicas de conteúdo de Ordem 1.3 pelo ID. O mestre pode remover ou substituir a referência explicitamente. A distribuição é de consulta. As decisões de precedência ficam no texto do mestre.

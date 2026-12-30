@@ -27,3 +27,5 @@ As referências estão na [matriz](RULES_TRACEABILITY.md).
 ## Duas consciências
 
 A troca confirmada em **Duas consciências** preserva a iniciativa, os recursos e a identidade da ficha. INT, PRE, classe, trilha, perícias, idiomas e rituais acompanham a consciência. A mesa confirma o tempo da troca e o gasto indicado de PE. **Encerrar cena** libera novo uso. O mestre pode iniciar uma missão com o outro perfil. Em Progressão, confira os máximos básicos após evoluir e some os bônus externos manualmente. Os registros personalizados de habilidades são comuns ao corpo.
+
+O Sobrevivente de SH 1.3 avança por estágios de 1 a 5, com NEX e nível zero. O mestre confirma o próximo estágio. Para agentes, o marco de Transcender ocupa uma vaga de classe quando habilitado, sem ganho de SAN da classe naquele marco. O benefício gratuito não ocupa a vaga. As escolhas já registradas permanecem na ficha.

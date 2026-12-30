@@ -177,3 +177,12 @@ O [registro individual dos 163 rituais](RITUAL_TRACEABILITY.md) discrimina as fo
 | Humanos, animais e máquinas | G p. 11 | Implementada | Ajustes, RD e supressão da Presença no assistente. As três categorias são aceitas por `ParanormalThreatSchema` e pelo editor. | `ParanormalGuideProgressionTests`, `paranormal-rules-smoke.mjs` |
 | Orçamento de encontro por nível do grupo, dificuldade e fator de capacidade | G p. 2 | Implementada | `ParanormalThreatGuide.Encounter` e calculadora do assistente | `ParanormalGuideProgressionTests`, `paranormal-progression-smoke.mjs` |
 | Revisão completa e protocolo de testes em mesa | G pp. 11–12 | Não implementada | Registro das observações e ajustes de VD | — |
+
+## Complementos de criação e sessão de 30/12/2026
+
+| Material e seção | Implementação | Evidência |
+|---|---|---|
+| OP 1.3, origens, tabela 1.1 e pp. 18–21. SH 1.3, NEX e Experiência, p. 98 | ParanormalOriginBenefits, referência e quatro benefícios passivos | ParanormalGuideProgressionTests, paranormal-guide-smoke |
+| OP 1.3, Transcender, p. 114 e poderes pp. 115–116 | ParanormalChoices e ParanormalProgression, SAN por marco e concessão separada | ParanormalGuideProgressionTests e paranormal-guide-smoke |
+| SH 1.3, Sobrevivente, pp. 30–32, tabela 1.2 e determinação p. 104 | ParanormalSurvivor, ParanormalTraining, ParanormalRituals e ParanormalProgression | ParanormalGuideProgressionTests, paranormal-guide-smoke |
+| OP 1.3, regras opcionais, pp. 174–175. SH 1.3, Sobrevivência e Munição p. 38 | ParanormalOptionalRolls, ParanormalEquipmentCatalogue, WeaponActions, saldo manual | ParanormalGuideProgressionTests, paranormal-guide-smoke |
