@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, OnChanges, Output, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, Output, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { ApiService, Character, apiError } from '../../../../api';
@@ -289,6 +289,15 @@ export class ParanormalProgressionComponent implements OnChanges {
     return (this.model?.training?.classSkills ?? []).map((group, index) => group.length === 1 ? group[0].value : this.classSkills[index] || '');
   }
   originQuery = '';
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  selectOrigin(id: string) {
+    const origin = this.model?.training?.origins.find(item => item.value === id);
+    if (!origin || this.model?.training?.registered || (origin.masterOnly && !this.isMaster && this.character.campaignId)) return;
+    if (this.originId !== id) this.originSkills = ['', ''];
+    this.originId = id;
+    this.trainingExpanded = true;
+    this.changeDetector.markForCheck();
+  }
   matchesOrigin(origin: { value: string; label: string; details?: { power: string } | null }) {
     const normalize = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
     return origin.value === this.originId || normalize(origin.label + ' ' + (origin.details?.power ?? '')).includes(normalize(this.originQuery.trim()));

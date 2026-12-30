@@ -142,6 +142,10 @@ export class ApiService {
   threatAccuracy(id: string, input: { dice: number; bonus: number; defense: number }) {
     return this.http.get<ThreatAccuracy>(`/api/campaigns/${id}/paranormal-rules/threat-guide/accuracy`, { params: input, withCredentials: true });
   }
+  threatDurability(id: string, params: { health: number; healing: number; percent: number; damagePerRound: number; category: string }) {
+    return this.http.get<import('../models/paranormal-campaign-rules').ThreatDurability>(
+      `/api/campaigns/${id}/paranormal-rules/threat-guide/durability`, { params, withCredentials: true });
+  }
   threatControl(id: string, params: { damagePerRound: number; severity: string; area: boolean; lasting: boolean; noSave: boolean }) {
     return this.http.get<ThreatControlBudget>(`/api/campaigns/${id}/paranormal-rules/threat-guide/control`, { params, withCredentials: true });
   }
@@ -161,8 +165,10 @@ export class ApiService {
   characterRules(id: string) { return this.http.get<{ supported: boolean; rules?: unknown }>(`/api/characters/${id}/rules`, { withCredentials: true }); }
   ritualCatalogue(id: string) { return this.http.get<RitualDefinition[]>(`/api/characters/${id}/ritual-catalogue`, { withCredentials: true }); }
   applyCharacterRule(id: string, expectedVersion: number, command: { action: string; amount: number; option: string | null; visibility: DiceRoll['visibility']; expression?: string; damage?: DamageEvent; weapon?: WeaponContext; circumstance?: number; jujutsu?:import('../contracts/api-models').FmActionContext;
-    initialAttributes?: Record<string, number>; exposureGain?: number; language?: { name: string; family: string; reference: boolean; related: boolean; tutor: boolean; paranormal: boolean };
+    companionName?: string; initialAttributes?: Record<string, number>; exposureGain?: number; language?: { name: string; family: string; reference: boolean; related: boolean; tutor: boolean; paranormal: boolean };
     training?: { origin: string[]; class: string[]; choices: string[]; originId?: string }; narrative?: boolean; ritual?: RitualCommand;
+    pursuitContext?: { obstacle: boolean; sacrifice: boolean; hindered: boolean };
+    substance?: import('../models/paranormal-scene-rules').SubstanceInput;
     weaponModifications?: { weapon: string[]; ammunition: string[] }; pursuit?: PursuitSetup; engineering?: EngineeringCheck; damageSteps?: number }) {
     return this.http.post<{ character: Character; message: string; rolls: { expression: string; rolls: number[]; keptIndexes: number[]; modifier: number; total: number }[]; damage?: DamageResolution | null }>(`/api/characters/${id}/rules`, { expectedVersion, command }, { withCredentials: true }).pipe(
       tap(result => { if (result.rolls.length) this.characterRollEvents.next({ characterId: id, message: result.message }); })

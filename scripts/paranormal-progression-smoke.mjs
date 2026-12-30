@@ -154,8 +154,45 @@ await register(player, approved.character.version, usage, 409);
 await register(player, markedOrigin.character.version, usage, 400);
 const changedUsage = markedOrigin.character.fields.estado_regras.filter(row => row.chave !== 'op_origem_usada');
 await request(sharedPath, 'PUT', player, { ...markedOrigin.character, fields: { ...markedOrigin.character.fields, estado_regras: changedUsage } }, 400);
-await register(player, markedOrigin.character.version, { action: 'origin-use', amount: 0 });
+const released = await register(player, markedOrigin.character.version, { action: 'origin-use', amount: 0 });
 assert.equal((await request(sharedPath + '/rules', 'GET', player)).body.rules.progression.training.originUsed, false);
+const bind = { action:'consciousness-create', option:'ocultista', amount:1, companionName:'Luz',
+  training:{ origin:[], class:['per_ocultismo','per_vontade'],
+    choices:['per_medicina','per_ciencias','per_enganacao','per_tecnologia','per_pilotagem'] } };
+await register(player, released.character.version, bind, 403);
+const linked = (await register(master, released.character.version, bind)).character;
+await register(master, linked.version, bind, 400);
+const change = { action:'consciousness-switch', option:'combat' };
+await register(player, linked.version, {action:'consciousness-mission'}, 403);
+await register(player, linked.version, {action:'origin-use',amount:1}, 400);
+const forgedLink = structuredClone(linked);
+delete forgedLink.fields.__ordem_dupla_v1;
+await request(sharedPath, 'PUT', player, forgedLink, 400);
+const second = (await register(player, linked.version, change)).character;
+await register(player, linked.version, change, 409);
+await register(player, second.version, change, 400);
+assert.equal(second.name,'Luz');
+assert.equal(second.mana,2);
+assert.equal(second.fields.intelecto,1);
+assert.equal(second.fields.presenca,3);
+assert.equal(second.fields.classe_regra,'ocultista');
+for(const key of ['health','sanity','maxHealth','maxMana','maxSanity','id','campaignId'])assert.equal(second[key],linked[key]);
+for(const key of ['agilidade','forca','vigor','nex'])assert.equal(second.fields[key],linked.fields[key]);
+const beforeRoll = (await request(sharedPath,'GET',player)).body;
+const tested = await register(player, second.version, { action:'test',option:'per_medicina' });
+assert.deepEqual((await request(sharedPath,'GET',player)).body,beforeRoll);
+assert.equal(tested.rolls.length,1);
+const scene = (await register(player, second.version, { action:'scene' })).character;
+const back = (await register(player, scene.version, { ...change,option:'outside' })).character;
+assert.equal(back.name,shared.name);
+assert.equal(back.mana,0);
+assert.equal(back.fields.intelecto,2);
+assert.equal(back.fields.classe_regra,'combatente');
+const mission = (await register(master, back.version, {action:'consciousness-mission'})).character;
+assert.equal(mission.name,'Luz');
+assert.equal(mission.mana,0);
+await register(player, mission.version, change, 400);
+await register(player, mission.version, { action:'effort-set',amount:4 });
 
 const web = process.env.ORDEM_SMOKE_WEB_URL;
 if (web) {
@@ -164,10 +201,46 @@ if (web) {
   const { chromium } = await import('../web/node_modules/playwright/index.mjs');
   const browser = await chromium.launch({ headless: true, executablePath: process.env.ORDEM_CHROMIUM });
   try {
+    const additional = (await request(`${path}/characters`, 'POST', player, {
+      name: 'Outro agente', health: 9, maxHealth: 9, mana: 4, maxMana: 4, sanity: 8, maxSanity: 8,
+      fields: { nex: 34, classe_regra: 'combatente' }
+    }, 201)).body;
+    const anotherPath = `/api/characters/${additional.id}/rules`;
+    const initial = (await request(anotherPath, 'POST', player, { expectedVersion: additional.version, command: {
+      action: 'attributes-assign', initialAttributes: { agilidade: 2, forca: 1, intelecto: 2, presenca: 2, vigor: 2 }
+    } })).body;
+    await request(anotherPath, 'POST', master, { expectedVersion: initial.character.version, command: doubleOrigin });
+    const gm = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+    const split = master.indexOf('=');
+    await gm.addCookies([{ url: url.href, name: master.slice(0, split), value: master.slice(split+1) }]);
+    const editor = await gm.newPage();
+    await editor.goto(new URL('/characters/' + additional.id, url).href);
+    const creation = editor.locator('app-paranormal-consciousness:visible');
+    await creation.locator('summary').click();
+    await creation.getByLabel('Nome da outra consciência').fill('Aurora');
+    await creation.getByLabel('Classe e atributos mentais iniciais').selectOption({ label: 'ocultista · INT 1 · PRE 3' });
+    for (const key of bind.training.choices) await creation.getByRole('checkbox', {name: key, exact:true}).check();
+    const saved = editor.waitForResponse(r => r.url().endsWith(anotherPath) && r.request().method() === 'POST');
+    await creation.getByRole('button', { name: 'Confirmar vínculo e máximos' }).click();
+    const response = await saved;
+    assert.equal(response.status(), 200, await response.text());
+    await creation.getByRole('button', { name: /Trocar para Aurora/ }).waitFor();
+    assert.equal((await request(anotherPath, 'GET', player)).body.rules.progression.consciousness.otherName, 'Aurora');
+    await gm.close();
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const equal = player.indexOf('=');
     await context.addCookies([{ url: url.href, name: player.slice(0, equal), value: player.slice(equal + 1) }]);
     const page = await context.newPage();
+    await page.goto(new URL('/characters/'+shared.id,url).href);
+    const dual = page.locator('app-paranormal-consciousness:visible');
+    await dual.locator('summary').click();
+    await dual.getByRole('button',{ name:/Trocar para Agente de duas consciências/ }).click();
+    await dual.getByText(/Troca usada nesta cena/).waitFor();
+    assert.equal((await request(sharedPath,'GET',player)).body.mana,2);
+    await page.reload();
+    await dual.locator('summary').click();
+    await dual.getByText(/Troca usada nesta cena/).waitFor();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1));
     await page.goto(new URL(`/characters/${character.id}`, url).href);
     await page.getByRole('tab', { name: 'Progressão', exact: true }).click();
     await page.getByText('Distribuição e aumentos de atributo', { exact: true }).click();
@@ -195,11 +268,15 @@ if (web) {
       action: 'attributes-assign', initialAttributes: { agilidade: 2, forca: 1, intelecto: 2, presenca: 2, vigor: 2 }
     } });
     await page.goto(new URL(`/characters/${recruit.id}`, url).href);
-    await page.getByRole('tab', { name: 'Progressão', exact: true }).click();
-    await page.getByText('Treinamento de perícias', { exact: true }).click();
-    await page.getByLabel('Buscar origem').fill('triagem');
-    await page.getByLabel('Origem para o treinamento').selectOption('paramedico');
+    const book = page.locator('app-paranormal-compendium:visible');
+    await book.getByText('Compêndio da ficha').click();
+    await book.getByLabel('Categoria').selectOption('Origem');
+    await book.getByLabel('Buscar no compêndio').fill('triagem');
+    await book.locator('.results summary').filter({ hasText: 'Paramédico' }).click();
+    await book.getByRole('button', { name: 'Escolher para treinamento' }).click();
+    await page.getByRole('tab', { name: 'Progressão', selected: true }).waitFor();
     await page.getByText('Triagem Rápida', {exact:true}).waitFor();
+    assert.equal(await page.getByLabel('Origem para o treinamento').inputValue(), 'paramedico');
     await page.getByLabel('Grupo 1').selectOption('per_luta');
     await page.getByLabel('Grupo 2').selectOption('per_fortitude');
     for (const key of ['per_iniciativa', 'per_tecnologia', 'per_ciencias']) {
@@ -236,6 +313,13 @@ if (web) {
     await gmPage.goto(new URL(`/campaigns/${campaign.id}/npcs`, url).href);
     await gmPage.getByRole('button', { name: 'Novo inimigo', exact: true }).click();
     await gmPage.getByText('Assistente do Guia de Criação de Ameaças', { exact: true }).click();
+    await gmPage.getByText('PV efetivos e duração do encontro', { exact:true }).click();
+    await gmPage.getByLabel('PV de referência',{exact:true}).fill('400');
+    await gmPage.getByLabel('Dano que atravessa as proteções (%)').fill('70');
+    await gmPage.getByLabel('Dano bruto do grupo por rodada').fill('100');
+    await gmPage.getByLabel('Porte do encontro').selectOption('boss');
+    await gmPage.getByRole('button',{name:'Estimar duração'}).click();
+    await gmPage.getByText(/571.*PV efetivos.*dentro da referência/).waitFor();
     await gmPage.getByText('Orçamento de VD e probabilidade de acerto', { exact: true }).click();
     await gmPage.getByLabel('Níveis dos personagens').fill('14, 14, 14, 14, 14');
     await gmPage.getByRole('button', { name: 'Calcular orçamento de VD', exact: true }).click();

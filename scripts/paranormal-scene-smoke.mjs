@@ -31,6 +31,8 @@ const system = (await request('/api/systems', 'POST', gm, {
   fields: [
     ...['agilidade', 'forca', 'intelecto', 'presenca', 'vigor', 'nex', 'defesa'].map(key => numeric(key)),
     numeric('per_atletismo', '{forca}d20kh1+{per_atletismo}'), numeric('per_furtividade', '{agilidade}d20kh1+{per_furtividade}'),
+    numeric('per_luta', '{forca}d20kh1+{per_luta}'), numeric('per_medicina', '{intelecto}d20kh1+{per_medicina}'),
+    numeric('per_fortitude', '{vigor}d20kh1+{per_fortitude}'), numeric('per_vontade', '{presenca}d20kh1+{per_vontade}'),
     numeric('per_tecnologia', '{intelecto}d20kh1+{per_tecnologia}'), numeric('per_pilotagem', '{agilidade}d20kh1+{per_pilotagem}'),
     { key: 'classe_regra', label: 'Classe', type: 'select', section: 'Ficha', options: ['especialista'] },
     table('estado_regras', [['chave', 'text'], ['valor', 'number']]),
@@ -41,11 +43,11 @@ await request(`${path}/system`, 'PATCH', gm, { systemId: system.id }, 204);
 const rulesPath = `${path}/paranormal-rules`;
 const { settings } = (await request(rulesPath, 'GET', gm)).body;
 await request(rulesPath, 'PUT', gm, { expectedRevision: 0, settings: {
-  ...settings, options: ['perseguicoes', 'estudos-engenharia', 'estudos-passos-dano'], allowedMaterials: ['ordem-1.3', 'sobrevivendo-1.3', 'estudos-outro-lado']
+  ...settings, options: ['perseguicoes', 'estudos-engenharia', 'estudos-passos-dano','estudos-toxicologia'], allowedMaterials: ['ordem-1.3', 'sobrevivendo-1.3', 'estudos-outro-lado']
 } });
 let sheet = (await request(`${path}/characters`, 'POST', player, {
   name: 'Operadora de testes', health: 7, maxHealth: 10, sanity: 8, maxSanity: 12, mana: 4, maxMana: 5,
-  fields: { nex: 5, forca: 3, agilidade: 2, intelecto: 2, classe_regra: 'especialista',
+  fields: { nex: 5, forca: 3, agilidade: 2, intelecto: 2, vigor: 2, presenca: 1, classe_regra: 'especialista',
     per_atletismo: 0, per_furtividade: 0, per_tecnologia: 0, per_pilotagem: 0,
     pericias_detalhes: [{ chave: 'per_tecnologia', treino: 5, outros: 0 }] }
 }, 201)).body;
@@ -60,11 +62,44 @@ async function command(input, status = 200, version = sheet.version) {
 }
 
 for (const action of ['damage', 'heal', 'mental-damage', 'sanity-heal']) await command({ action, amount: 3 }, 400);
+const toxView = async () => (await readView()).toxicology;
+await command({ action:'tox-add',substance:{name:'Teste de dose',toxicity:5,tolerance:true,dependency:'physical',potential:1} });
+await command({ action:'tox-processor' },400);
+for (let i=0;i<3;i++){
+  await command({ action:'tox-dose' });
+  if(i < 2) await command({action:'scene'});
+}
+const toxicity = await toxView();
+assert.deepEqual([toxicity.total,toxicity.limit,toxicity.critical,toxicity.entries[0].record.grade],[15,5,true,1]);
+const poisoned = (await request(sheetPath,'GET',player)).body;
+assert.match((await command({action:'tox-check',option:'critical'})).message,/DT 25/);
+assert.match((await command({action:'tox-identify',option:'per_medicina',amount:21})).message,/III/);
+assert.deepEqual((await request(sheetPath,'GET',player)).body,poisoned);
+const clone = structuredClone(poisoned);
+delete clone.fields.__ordem_toxicologia_v1;
+await request(sheetPath,'PUT',player,clone,400);
+await command({action:'tox-dependent'});
+await command({action:'tox-success'});
+await command({action:'tox-check',option:'withdrawal'});
+assert.equal((await toxView()).entries[0].record.successes,1);
+await command({action:'tox-success'});
+assert.equal((await toxView()).entries[0].record.dependent,false);
+await command({action:'tox-hour',amount:5});
+assert.equal((await toxView()).total,5);
+await command({action:'tox-sleep'});
+assert.equal((await toxView()).total,0);
 const start = { action: 'pursuit-start', pursuit: { role: 'prey', transport: 'foot', length: 'standard', difficulty: 15 } };
 const previousVersion = sheet.version;
 await command(start);
 await command(start, 409, previousVersion);
 const registered = (await request(sheetPath, 'GET', player)).body;
+assert.match((await command({ action:'pursuit-support',option:'obstacle',expression:'forca' })).message,/DT 15/);
+assert.equal((await command({action:'pursuit-roll',option:'obstacle'})).rolls[0].rolls.length,2);
+assert.match((await command({action:'pursuit-support',option:'hinder'})).message,/Reflexos/);
+await command({action:'pursuit-confirm',option:'sacrifice',amount:1},400);
+const help = await command({action:'pursuit-roll',option:'regular',pursuitContext:{sacrifice:true,obstacle:true}});
+assert.equal(help.rolls[0].rolls.length,4);
+assert.match(help.message,/DT 10/);
 const shortcut = await command({ action: 'pursuit-roll', option: 'shortcut' });
 assert.equal(shortcut.rolls[0].rolls.length, 1);
 assert.deepEqual((await request(sheetPath, 'GET', player)).body, registered);
@@ -109,9 +144,19 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     const page = await context.newPage();
     await page.goto(new URL(`/characters/${sheet.id}`, origin).href);
     const renderer = page.locator('app-paranormal-sheet:visible');
+    const ledger = renderer.locator('app-paranormal-toxicology:visible');
+    await ledger.locator('summary').first().click();
+    await ledger.getByText(/Teste de dose/).click();
+    await ledger.getByRole('button',{name:/Registrar dose/}).click();
+    await ledger.getByText(/Toxicologia · 5\/5 · Enjoado/).waitFor();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await renderer.getByRole('tab', { name: 'Combate', exact: true }).click();
     const panel = renderer.locator('app-paranormal-scene-tools:visible');
     await panel.getByRole('button', { name: 'Registrar perseguição', exact: true }).click();
+    await panel.getByLabel('Ação de perseguição').selectOption('obstacle');
+    await panel.getByRole('button',{name:/Rolar obstáculo/}).click();
+    await panel.getByText(/Criar obstáculo · .*contra DT 15/).waitFor();
+    await panel.getByLabel('Ação de perseguição').selectOption('regular');
     await panel.getByRole('button', { name: 'Rolar perseguição', exact: true }).click();
     await panel.getByText(/0\/3 sucessos/).waitFor();
     await panel.getByRole('button', { name: 'Confirmar sucesso', exact: true }).click();
@@ -157,6 +202,23 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     await renderer.getByLabel('Valor atual de Sanidade').press('Tab');
     const saved = await (await updated).json();
     assert.deepEqual([saved.health, saved.mana, saved.sanity], [5, 4, 6]);
+    const temporary = renderer.locator('app-paranormal-resource').filter({ has: page.getByRole('button', { name: 'Editar PV temporários' }) });
+    await temporary.getByRole('button', { name: 'Editar PV temporários' }).click();
+    await temporary.getByLabel('PV temporários', { exact:true }).fill('7');
+    const pointRequest = page.waitForResponse(r => r.url().endsWith('/rules') && r.request().method() === 'POST', {timeout: 6000});
+    await temporary.getByRole('button', {name:'Aplicar', exact:true}).click();
+    const pointResult = await pointRequest;
+    assert.equal(pointResult.status(), 200, await pointResult.text());
+    assert.equal(pointResult.request().postDataJSON().command.amount, 7);
+    assert.equal((await pointResult.json()).character.fields.estado_regras.find(x => x.chave === 'op_temp_health')?.valor, 7);
+    await temporary.getByText(/PV temporários.*\+7.*Total 12/).waitFor();
+    await temporary.getByLabel('Quantidade para ajustar Vida').fill('3');
+    await temporary.getByRole('button', { name: 'Diminuir Vida', exact: true }).click();
+    await temporary.getByText(/PV temporários.*\+4.*Total 9/).waitFor();
+    const afterTemporary = (await request(sheetPath, 'GET', player)).body;
+    assert.equal(afterTemporary.health,5);
+    assert.equal(afterTemporary.fields.estado_regras.find(x => x.chave === 'op_temp_health').valor,4);
+    await temporary.getByRole('button', { name: 'Editar PV temporários' }).click();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     if (captures) {
       await renderer.getByRole('tab', { name: 'Perícias' }).click();

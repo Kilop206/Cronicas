@@ -28,14 +28,32 @@ import type { EngineeringCheck, EngineeringTier, PursuitSetup, PursuitView } fro
               <option *ngFor="let item of view.alternatives" [value]="item.value">{{ item.label }}</option>
             </select></label>
             <label>Modificador do teste<input type="number" [(ngModel)]="circumstance" [ngModelOptions]="standalone" min="-999" max="999"></label>
-            <button type="button" [disabled]="disabled() || (move === 'alternate' && !alternate)" (click)="run('pursuit-roll')">Rolar perseguição</button>
+            @if (move === 'obstacle') {
+              <label>Atributo do obstáculo<select [(ngModel)]="obstacleAttribute" [ngModelOptions]="standalone">
+                <option value="forca">Força</option><option value="agilidade">Agilidade</option><option value="intelecto">Intelecto</option>
+                <option value="presenca">Presença</option><option value="vigor">Vigor</option>
+              </select></label>
+              <button type="button" [disabled]="disabled()" (click)="run('pursuit-support')">Rolar obstáculo · DT 15</button>
+              <small>Uma criação por rodada, com aprovação da mesa. −1 dado em Atletismo.</small>
+            }
+            @if (move === 'hinder') {
+              <button type="button" [disabled]="disabled()" (click)="run('pursuit-support')">Rolar Luta para atrapalhar</button>
+              <small>Outra presa com o mesmo total de sucessos, se os caçadores aceitarem uma vítima. −1 dado em Atletismo.</small>
+            }
+            @if (current.transport === 'foot' && move !== 'sacrifice') {
+              <label class="scene-check"><input type="checkbox" [(ngModel)]="round.sacrifice" [ngModelOptions]="standalone">Sacrifício de aliado (+1 dado)</label>
+              <label *ngIf="current.difficulty" class="scene-check"><input type="checkbox" [(ngModel)]="round.obstacle" [ngModelOptions]="standalone">Obstáculo confirmado (−5 DT em Atletismo)</label>
+              <label *ngIf="current.role === 'prey'" class="scene-check"><input type="checkbox" [(ngModel)]="round.hindered" [ngModelOptions]="standalone">Atrapalhado (−2 dados em Atletismo)</label>
+            }
+            <button *ngIf="move !== 'sacrifice'" type="button" [disabled]="disabled() || (move === 'alternate' && !alternate)" (click)="run('pursuit-roll')">Rolar perseguição</button>
+            <p *ngIf="move === 'sacrifice'">Confirme uma falha. Os demais personagens podem marcar o dado de auxílio nesta rodada.</p>
           </div>
           <p *ngIf="view.enabled && !view.closed && move === 'shortcut'">Cortar caminho usa −2 dados e rende dois sucessos se a mesa confirmar.</p>
           <p *ngIf="view.enabled && !view.closed && move === 'hide'">Despistar usa Furtividade e conta dois sucessos ou duas falhas.</p>
           <p *ngIf="view.enabled && !view.closed && move === 'effort'">Esforço extra usa +1 dado. A mesa decide o custo da tentativa.</p>
           <div class="scene-fields">
             <ng-container *ngIf="view.enabled && !view.closed">
-              <button type="button" [disabled]="disabled() || (move === 'alternate' && !alternate)" (click)="run('pursuit-confirm', 1)">Confirmar sucesso</button>
+              <button *ngIf="move !== 'sacrifice'" type="button" [disabled]="disabled() || (move === 'alternate' && !alternate)" (click)="run('pursuit-confirm', 1)">Confirmar sucesso</button>
               <button type="button" [disabled]="disabled() || (move === 'alternate' && !alternate)" (click)="run('pursuit-confirm', 0)">Confirmar falha</button>
             </ng-container>
             <button type="button" [disabled]="busy() || !ready" (click)="run('pursuit-close')">Encerrar registro</button>
@@ -141,6 +159,8 @@ export class ParanormalSceneToolsComponent implements OnChanges, OnDestroy {
   project: EngineeringCheck = { level: 1, facility: 1, stage: 'plan', skill: 'per_tecnologia', successes: 0, failures: 0,
     planConfirmed: false, viable: false, alternateApproved: false, defectConfirmed: false };
   move = 'regular';
+  obstacleAttribute = 'forca';
+  round = { obstacle: false, sacrifice: false, hindered: false };
   alternate = '';
   difficulty: number | null = 15;
   circumstance: number | null = null;
@@ -162,15 +182,20 @@ export class ParanormalSceneToolsComponent implements OnChanges, OnDestroy {
   disabled(modifier = this.circumstance) { return !this.ready || this.busy() || !Number.isInteger(modifier ?? 0) || Math.abs(modifier ?? 0) > 999; }
   run(action: string, amount = 0) {
     const engineering = action.startsWith('engineering-');
-    const modifier = action === 'engineering-roll' ? this.engineeringModifier : action === 'pursuit-roll' ? this.circumstance : 0;
+    const modifier = action === 'engineering-roll' ? this.engineeringModifier : ['pursuit-roll','pursuit-support'].includes(action) ? this.circumstance : 0;
     if (this.disabled(modifier)) return;
     this.busy.set(true); this.working.emit(true); this.error.set(''); this.message.set(''); this.rolls.set([]);
     this.request = this.api.applyCharacterRule(this.character.id, this.character.version, {
-      action, amount, visibility: this.visibility, option: engineering ? this.project.stage : this.move, expression: engineering ? undefined : this.alternate,
+      action, amount, visibility: this.visibility, option: engineering ? this.project.stage : this.move,
+      expression: engineering ? undefined : action === 'pursuit-support' ? this.obstacleAttribute : this.alternate,
+      pursuitContext: action === 'pursuit-roll' && this.pursuit?.setup?.transport === 'foot' ? this.round : undefined,
       circumstance: modifier ?? 0, pursuit: action === 'pursuit-start' ? { ...this.setup, difficulty: this.difficulty ?? 0 } : undefined,
       engineering: engineering ? this.project : undefined
     }).pipe(finalize(() => { this.busy.set(false); this.working.emit(false); })).subscribe({
-      next: result => { this.message.set(result.message); this.rolls.set(result.rolls); this.applied.emit(result.character); },
+      next: result => {
+        if (action === 'pursuit-confirm' || action === 'pursuit-close') this.round = { obstacle:false, sacrifice:false, hindered:false };
+        this.message.set(result.message); this.rolls.set(result.rolls); this.applied.emit(result.character);
+      },
       error: error => this.error.set(apiError(error))
     });
   }

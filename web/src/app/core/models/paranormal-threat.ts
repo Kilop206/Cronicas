@@ -1,7 +1,7 @@
 export interface ThreatAttributes { agilidade:number; forca:number; intelecto:number; presenca:number; vigor:number; }
 export interface ThreatSkill { id:string; name:string; attribute:keyof ThreatAttributes; bonus:number; }
 export interface ThreatAttack { id:string; name:string; attribute:keyof ThreatAttributes; bonus:number; style:'melee'|'ranged'; damage:string; damageType:string; extraDamage:string; extraType:string; count:number; margin:number; multiplier:number; ammunition:number; cost:number; action:string; range:string; effect:string; }
-export interface ThreatAbility { id:string; name:string; action:string; cost:number; roll:string; maximumUses:number; remainingUses:number; recharge:'manual'|'turn'|'scene'; description:string; mentalOnly?:boolean; }
+export interface ThreatAbility { id:string; name:string; action:string; cost:number; roll:string; maximumUses:number; remainingUses:number; recharge:'manual'|'turn'|'scene'; description:string; mentalOnly?:boolean; range?:string; target?:string; resistance?:string; duration?:string; frequency?:string; countermeasure?:string; }
 export interface ThreatDefense { id:string; type:string; effect:'reduction'|'immunity'|'vulnerability'; amount:number; sourceKind:string; sourceId:string; source:string; except:string[]|null; disabledByEnigma:boolean; }
 export interface ThreatSensoryAbilities {scent:boolean;blindsightRange:number;lowLightVision:boolean;darkvision:boolean;}
 export interface ThreatSensoryContext {active:boolean;distance:number|null;concealment:number;cause:'other'|'darkness'|'paranormal-darkness'|'invisibility'|'blindness';opponentUnseen:boolean;unavailable:boolean;}
@@ -31,7 +31,7 @@ export interface ThreatDevelopmentView {
 }
 
 export interface ParanormalThreatSheet {
-  templateId:'ordem_paranormal';version:1;rulesetVersion:'1.3';systemId:string|null;kind:'paranormal'|'human'|'animal';challenge:number;element:string;size:string;descriptors:string;senses:string;movement:string;speed:number;defense:number;criticalImmune:boolean;
+  templateId:'ordem_paranormal';version:1;rulesetVersion:'1.3';systemId:string|null;kind:'paranormal'|'human'|'animal'|'machine';challenge:number;element:string;size:string;descriptors:string;senses:string;movement:string;speed:number;defense:number;criticalImmune:boolean;
   attributes:ThreatAttributes;skills:ThreatSkill[];attacks:ThreatAttack[];abilities:ThreatAbility[];defenses:ThreatDefense[];conditionImmunities:string[];
   incorporeal?:boolean;fortification?:number;conditionImmunityGroups?:string[];
   sensoryAbilities?:ThreatSensoryAbilities;sensoryContext?:ThreatSensoryContext;
@@ -76,6 +76,7 @@ export function isThreatSheet(value:unknown):value is ParanormalThreatSheet {
   const strings=(v:Record<string,unknown>,keys:string[])=>keys.every(k=>typeof v[k]==='string');
   const stringArray=(v:unknown):v is string[]=>Array.isArray(v)&&v.every(i=>typeof i==='string');
   if(!object(value)||value['templateId']!=='ordem_paranormal'||value['version']!==1||value['rulesetVersion']!=='1.3'||!strings(value,['kind','element','size','descriptors','senses','movement','enigma'])||!numbers(value,['challenge','speed','defense','effort','maxEffort'])||typeof value['criticalImmune']!=='boolean'||typeof value['enigmaSolved']!=='boolean')return false;
+  if(!['paranormal','human','animal','machine'].includes(String(value['kind'])))return false;
   const capacity = value['adaptiveCapacity'];
   if (capacity !== undefined && !(typeof capacity === 'number' && Number.isInteger(capacity) && capacity >= 0 && capacity <= 4 &&
       (capacity === 0 || value['kind'] === 'paranormal'))) return false;
@@ -91,5 +92,7 @@ export function isThreatSheet(value:unknown):value is ParanormalThreatSheet {
   if(!object(presence)||typeof presence['enabled']!=='boolean'||!numbers(presence,['difficulty'])||typeof presence['damage']!=='string'||!(presence['immuneNex']===null||typeof presence['immuneNex']==='number'))return false;
   if(!object(healing)||!numbers(healing,['amount'])||!(healing['except']==null||stringArray(healing['except'])))return false;
   const list=(key:string,check:(row:Record<string,unknown>)=>boolean)=>Array.isArray(value[key])&&value[key].every(row=>object(row)&&check(row));
-  return list('skills',r=>strings(r,['id','name','attribute'])&&numbers(r,['bonus']))&&list('attacks',r=>strings(r,['id','name','attribute','style','damage','damageType','extraDamage','extraType','action','range','effect'])&&numbers(r,['bonus','count','margin','multiplier','ammunition','cost']))&&list('abilities',r=>strings(r,['id','name','action','roll','recharge','description'])&&numbers(r,['cost','maximumUses','remainingUses']))&&list('defenses',r=>strings(r,['id','type','effect','sourceKind','sourceId','source'])&&numbers(r,['amount'])&&typeof r['disabledByEnigma']==='boolean'&&(r['except']==null||stringArray(r['except'])));
+  return list('skills',r=>strings(r,['id','name','attribute'])&&numbers(r,['bonus']))&&list('attacks',r=>strings(r,['id','name','attribute','style','damage','damageType','extraDamage','extraType','action','range','effect'])&&numbers(r,['bonus','count','margin','multiplier','ammunition','cost']))&&list('abilities',r=>
+    ['range','target','resistance','duration','frequency','countermeasure'].every(key=>r[key]===undefined||typeof r[key]==='string')&&
+    strings(r,['id','name','action','roll','recharge','description'])&&numbers(r,['cost','maximumUses','remainingUses']))&&list('defenses',r=>strings(r,['id','type','effect','sourceKind','sourceId','source'])&&numbers(r,['amount'])&&typeof r['disabledByEnigma']==='boolean'&&(r['except']==null||stringArray(r['except'])));
 }

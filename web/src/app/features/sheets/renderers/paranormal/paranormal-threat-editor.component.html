@@ -1,7 +1,7 @@
 <section class="threat-sheet threat-editor" aria-label="Editor de ameaça de Ordem Paranormal">
   <header class="threat-heading"><span>CRÔNICAS / ARQUIVO DE AMEAÇAS</span><b>ORDEM PARANORMAL · 1.3</b></header>
   <div class="edit-grid identity-grid">
-    <label>Categoria<select aria-label="Categoria da ameaça" [(ngModel)]="sheet.kind" (ngModelChange)="disableNonParanormalAdaptations($event)" [ngModelOptions]="standalone"><option value="paranormal">Criatura paranormal</option><option value="human">Humano</option><option value="animal">Animal</option></select></label>
+    <label>Categoria<select aria-label="Categoria da ameaça" [(ngModel)]="sheet.kind" (ngModelChange)="disableNonParanormalAdaptations($event)" [ngModelOptions]="standalone"><option value="paranormal">Criatura paranormal</option><option value="human">Humano</option><option value="animal">Animal</option><option value="machine">Máquina</option></select></label>
     <label *ngIf="sheet.kind === 'paranormal'">Capacidade adaptativa
       <select [ngModel]="sheet.adaptiveCapacity ?? 0" (ngModelChange)="sheet.adaptiveCapacity = $event" [ngModelOptions]="standalone">
         <option [ngValue]="0">Sem adaptação</option><option [ngValue]="1">Limitada (1)</option>
@@ -68,6 +68,12 @@
     <label>Usos máximos (0: ilimitados)<input type="number" [ngModel]="ability.maximumUses" (ngModelChange)="maximumUses(ability,$event)" [ngModelOptions]="standalone" min="0" max="9999"></label>
     <label>Usos restantes<input type="number" [(ngModel)]="ability.remainingUses" [ngModelOptions]="standalone" min="0" [max]="ability.maximumUses"></label>
     <label>Recuperação<select [(ngModel)]="ability.recharge" [ngModelOptions]="standalone"><option value="manual">Confirmação do mestre</option><option value="turn">Início do turno</option><option value="scene">Nova cena</option></select></label>
+    <label>Alcance<input [(ngModel)]="ability.range" [ngModelOptions]="standalone" maxlength="160"></label>
+    <label>Alvo ou área<input [(ngModel)]="ability.target" [ngModelOptions]="standalone" maxlength="240"></label>
+    <label>Resistência e DT<input [(ngModel)]="ability.resistance" [ngModelOptions]="standalone" maxlength="240"></label>
+    <label>Duração<input [(ngModel)]="ability.duration" [ngModelOptions]="standalone" maxlength="160"></label>
+    <label>Frequência<input [(ngModel)]="ability.frequency" [ngModelOptions]="standalone" maxlength="160"></label>
+    <label class="wide">Contramedida<textarea [(ngModel)]="ability.countermeasure" [ngModelOptions]="standalone" maxlength="1000" rows="2"></textarea></label>
     <label class="wide">Descrição e requisitos<textarea [(ngModel)]="ability.description" [ngModelOptions]="standalone" rows="3" maxlength="4000"></textarea></label>
     <label class="check"><input type="checkbox" [(ngModel)]="ability.mentalOnly" [ngModelOptions]="standalone"> Ação puramente mental (pode ser usada paralisado)</label>
   </div><button type="button" (click)="remove(sheet.abilities,i)">Remover habilidade</button></details><button type="button" (click)="addAbility()" [disabled]="sheet.abilities.length>=30">Adicionar habilidade</button>

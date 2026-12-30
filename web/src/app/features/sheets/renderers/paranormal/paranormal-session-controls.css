@@ -21,6 +21,15 @@
 .resource-actions { display: flex; align-items: center; gap: .2rem; justify-content: flex-end; }
 .resource-actions button { min-height: 1.5rem; min-width: 1.6rem; cursor: pointer; }
 .resource-actions button:disabled { opacity: .45; cursor: default; }
+.resource button.resource-key { white-space:nowrap; cursor:pointer; padding:0; background:transparent; border:0; text-align:left; color:var(--meter); }
+.resource-row:has(button.resource-key) { grid-template-columns:2.7rem minmax(1rem,1fr) auto; }
+.temporary, .temporary-total { grid-column:1/-1; font-size:.76rem; color:#eadde2; }
+.temporary-total { color:var(--meter); }
+.temporary div, .temporary label { display:flex; align-items:center; flex-wrap:wrap; gap:.35rem; margin:0; }
+.temporary input[type=checkbox] { width:1rem; min-height:1rem; appearance:auto; }
+.temporary button { min-height:2rem; cursor:pointer; }
+.temporary small { display:block; line-height:1.35; margin-block:.3rem; }
+@media(pointer:coarse) { .resource button.resource-key, .temporary button { min-height:2.6rem; } }
 .resource-max { display: flex; gap: .25rem; align-items: center; margin: 0 0 0 .2rem; font-size: .71rem; }
 
 .skill-filters { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: .4rem .7rem; margin-bottom: .55rem; }

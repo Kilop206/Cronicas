@@ -1,7 +1,12 @@
 <div class="resource" [class.health]="key === 'health'" [class.sanity]="key === 'sanity'" [class.effort]="key === 'mana'"
   [class.critical]="draft[maxKey()] > 0 && percent() <= 25">
   <div class="resource-row">
-    <span class="resource-key" [title]="label">{{ abbreviation || label }}</span>
+    @if (mode !== 'print' && canEdit && context?.progression()) {
+      <button type="button" class="resource-key" [attr.aria-expanded]="editingTemporary" [title]="'Editar ' + abbreviation + ' temporários'"
+        [attr.aria-label]="'Editar ' + abbreviation + ' temporários'" (click)="editingTemporary = !editingTemporary">
+        {{ abbreviation }} <span aria-hidden="true">{{ editingTemporary ? '▴' : '▾' }}</span>
+      </button>
+    } @else { <span class="resource-key" [title]="label">{{ abbreviation || label }}</span> }
     <div class="resource-track" role="meter" [attr.aria-label]="label" [attr.aria-valuenow]="draft[key]"
       aria-valuemin="0" [attr.aria-valuemax]="draft[maxKey()]"><i [style.width.%]="percent()"></i></div>
     <span class="resource-value">
@@ -14,7 +19,7 @@
     </span>
   </div>
   <div *ngIf="mode !== 'print' && canEdit" class="resource-actions">
-    <button type="button" [disabled]="draft[key] <= 0 || !validAmount()" [attr.aria-label]="'Diminuir ' + label" (click)="adjust(-1)">−</button>
+    <button type="button" [disabled]="draft[key] + temporary() <= 0 || !validAmount() || pending() || (!!temporary() && !context?.ready())" [attr.aria-label]="'Diminuir ' + label" (click)="adjust(-1)">−</button>
     <input type="number" min="1" max="9999" inputmode="numeric" [attr.aria-label]="'Quantidade para ajustar ' + label" [(ngModel)]="amount" [ngModelOptions]="standalone">
     <button type="button" [disabled]="draft[key] >= draft[maxKey()] || !validAmount()" [attr.aria-label]="'Aumentar ' + label" (click)="adjust(1)">+</button>
     <label class="resource-max" *ngIf="mode === 'edit'">Máx.
@@ -22,4 +27,20 @@
         [ngModelOptions]="standalone" min="0" max="9999">
     </label>
   </div>
+  @if (temporary() || editingTemporary) {
+    <small class="temporary-total">{{ abbreviation }} temporários · +{{ temporary() }} · Total {{ draft[key] + temporary() }}</small>
+  }
+  @if (editingTemporary && mode !== 'print' && canEdit && context?.progression()) {
+    <div class="temporary">
+      <div>
+        <label>Saldo <input #balance [attr.aria-label]="abbreviation + ' temporários'" type="number" min="0" max="9999"
+          inputmode="numeric" [value]="temporary()" (keydown.enter)="$event.preventDefault()"></label>
+        <label><input #keep type="checkbox" [checked]="manual()"> Outra duração</label>
+        <button type="button" [disabled]="pending() || !context?.ready()"
+          (click)="balance.reportValidity() && balance.value !== '' && record(keep.checked ? 'temporary-manual' : 'temporary-scene', balance.valueAsNumber)">Aplicar</button>
+      </div>
+      <small>O botão − usa o saldo temporário primeiro. Ele expira ao encerrar a cena. Para outra duração, zere o saldo manualmente. Livro de Regras, p. 36.</small>
+    </div>
+  }
+  <small *ngIf="error()" role="alert">{{ error() }}</small>
 </div>

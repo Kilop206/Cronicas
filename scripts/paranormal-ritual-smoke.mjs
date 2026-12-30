@@ -82,9 +82,16 @@ const unchangedAlly = (await request(`/api/characters/${ally.id}`, 'GET', player
 assert.deepEqual([unchangedAlly.version, unchangedAlly.health, unchangedAlly.mana, unchangedAlly.sanity],
   [ally.version, ally.health, ally.mana, ally.sanity]);
 await command('ritual-register', 'descarga-de-contato', { source: 'study', confirmed: true }, master);
+await command('ritual-register', 'roleta-de-cores', { source: 'study', confirmed: true }, master);
+const snapshot = (await request(sheet, 'GET', player)).body;
+assert.equal((await command('ritual-known-effect', 'roleta-de-cores', { secondary: true })).rolls[0].expression, '1d4');
+assert.equal((await command('ritual-known-effect', 'roleta-de-cores', { secondary: false })).rolls[0].expression, '2d6');
+await command('ritual-known-effect', 'descarga-de-contato', { secondary: true }, player, 400);
+assert.deepEqual((await request(sheet, 'GET', player)).body, snapshot);
+assert.deepEqual((await request(`/api/characters/${ally.id}`, 'GET', player)).body, unchangedAlly);
 await request(campaignRules, 'PUT', master, { expectedRevision: 1, settings: { ...configured, options: options.filter(option => option !== 'estudos-rituais') } });
 const reduced = (await request(`${sheet}/ritual-catalogue`, 'GET', player)).body;
-assert.equal(reduced.length, 102);
+assert.equal(reduced.length, 103);
 assert.ok(reduced.some(item => item.id === 'descarga-de-contato'));
 assert.equal((await command('ritual-known-effect', 'descarga-de-contato', { variant: 'base' })).rolls[0].rolls.length, 3);
 
@@ -100,8 +107,15 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     const page = await context.newPage();
     await page.goto(new URL(`/characters/${actor.id}`, origin).href);
     const renderer = page.locator('app-paranormal-sheet:visible');
-    await renderer.getByRole('tab', { name: 'Rituais', exact: true }).click();
+    const book = renderer.locator('app-paranormal-compendium');
+    await book.getByText('Compêndio da ficha').click();
+    await book.getByLabel('Categoria').selectOption('Ritual');
+    await book.getByLabel('Buscar no compêndio').fill('cicatrizacao');
+    await book.locator('.results summary').filter({ hasText: 'Cicatrização' }).click();
+    await book.getByRole('button', { name: 'Abrir em Rituais' }).click();
+    await renderer.getByRole('tab', { name: 'Rituais', selected: true }).waitFor();
     const panel = renderer.locator('app-paranormal-ritual-panel');
+    assert.equal(await panel.getByLabel('Ritual do catálogo').inputValue(), 'cicatrizacao');
     await panel.getByRole('button', { name: 'Fixar ritual Cicatrização', exact: true }).click();
     await page.reload();
     const favorites = renderer.getByRole('region', { name: 'Favoritos da sessão' });
@@ -111,6 +125,11 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     await panel.getByLabel('Forma do ritual').selectOption('discente');
     await panel.getByRole('button', { name: 'Rolar efeito do catálogo' }).click();
     await panel.getByText(/Cicatrização: cura/).waitFor();
+    await panel.getByRole('button', { name: 'Roleta de Cores', exact: true }).click();
+    await panel.getByText('Custo da forma · 3 PE').waitFor();
+    await panel.getByRole('button', { name: 'Rolar cor · 1d4' }).click();
+    await panel.getByText(/Roleta de Cores: cor/).waitFor();
+    assert.deepEqual((await request(sheet, 'GET', player)).body, snapshot);
     await panel.getByLabel('Buscar ritual').fill('decadencia');
     await panel.getByLabel('Ritual do catálogo').selectOption('decadencia');
     await panel.getByLabel('Mesa confirmou a referência e as etapas da conjuração').check();

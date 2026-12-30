@@ -61,6 +61,13 @@ const moved = (await request(`${clocksPath}/${clock.id}`,'PATCH',gm,{expectedRev
 assert.equal(moved.filled,2);
 await request(`${clocksPath}/${clock.id}`,'PATCH',gm,{expectedRevision:1,operation:'complete'},409);
 const recommendation = (await request(`${rulesPath}/threat-guide?vd=1000`, 'GET', gm)).body;
+const durabilityPath = rulesPath + '/threat-guide/durability?health=400&healing=0&percent=70&damagePerRound=100&category=boss';
+await request(durabilityPath, 'GET', player, undefined, 403);
+await request(durabilityPath.replace('percent=70','percent=0'), 'GET', gm, undefined, 400);
+const duration = (await request(durabilityPath, 'GET', gm)).body;
+assert.equal(Math.round(duration.effectiveHealth),571);
+assert.equal(duration.comparison,'dentro');
+assert.deepEqual(duration.expected,{minimum:5,maximum:7});
 assert.deepEqual([recommendation.reference.health, recommendation.reference.defense, recommendation.reference.damagePerRound], [7000,70,1000]);
 await request(`${rulesPath}/threat-guide?vd=1001`, 'GET', gm, undefined, 400);
 await request(`${rulesPath}/threat-guide?vd=10`, 'GET', player, undefined, 403);
@@ -129,6 +136,27 @@ const modifiedRoll = (await request(`${characterPath}/rules`, 'POST', gm, {
 assert.equal(modifiedRoll.rolls[0].rolls.length, 14);
 assert.equal(modifiedRoll.character.version, altered.character.version);
 const preparedCharacter = (await request(characterPath, 'GET', gm)).body;
+const strengthRoll = (await request(characterPath+'/rules', 'POST', gm, {
+  expectedVersion: preparedCharacter.version, command: {action:'attack-critical',option:'1',damageSteps:1}
+})).body;
+assert.equal(strengthRoll.rolls[0].expression,'2d12+1d8');
+assert.deepEqual((await request(characterPath,'GET',gm)).body,preparedCharacter);
+const machineInput = {name:'Máquina de teste',portraitUrl:null,appearance:'',personality:'',motivation:'',
+  relationships:'',location:'',secrets:'',status:'active',visibility:'gm',health:20,maxHealth:20,
+  sheet:{kind:'machine',challenge:100,speed:9,
+    attacks:[{id:'garra',name:'Garra',damage:'1d6+{forca}'}],
+    abilities:[{id:'pulso',name:'Pulso',range:'Curto',target:'Área',duration:'Uma rodada',
+      resistance:'Reflexos',frequency:'Uma vez',countermeasure:'Desarmar o emissor'}]}};
+const machine = (await request(path+'/npcs','POST',gm,machineInput,201)).body;
+const machineUrl = '/api/npcs/'+machine.id;
+const storedMachine = (await request(machineUrl,'GET',gm)).body;
+assert.equal(storedMachine.sheet.kind,'machine');
+assert.equal(storedMachine.sheet.abilities[0].countermeasure,'Desarmar o emissor');
+const machineRoll = (await request(machineUrl+'/rules','POST',gm,{
+  expectedVersion:machine.version,command:{action:'attack-damage',option:'garra'}
+})).body;
+assert.equal(machineRoll.rolls[0].expression,'1d6+1d4');
+assert.deepEqual((await request(machineUrl,'GET',gm)).body,storedMachine);
 const npc = (await request(`${path}/npcs`, 'POST', gm, {name:'Ameaça para teste', portraitUrl:null, appearance:'', personality:'',
   motivation:'', relationships:'', location:'', secrets:'Informação privada', status:'active', visibility:'gm', health:25, maxHealth:25,
   sheet:{challenge:250, speed:9, adaptiveCapacity:2, presence:{enabled:true,difficulty:15,damage:'2d6',immuneNex:25},

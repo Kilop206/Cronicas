@@ -1,4 +1,11 @@
+export interface RitualSecondary {
+  formula: string;
+  kind: string;
+  label: string;
+}
+
 export interface RitualVariant {
+  secondary?: RitualSecondary | null;
   extraEffort: number;
   minimumCircle: number;
   affinity: boolean;
@@ -6,6 +13,8 @@ export interface RitualVariant {
 }
 
 export interface RitualDefinition {
+  secondary?: RitualSecondary | null;
+  baseEffort: number;
   id: string;
   name: string;
   material: string;
@@ -37,6 +46,7 @@ export interface ParanormalRitualView {
 }
 
 export interface RitualCommand {
+  secondary?: boolean;
   variant: 'base' | 'discente' | 'verdadeiro';
   source?: 'class' | 'power' | 'study' | 'granted';
   stage?: number;

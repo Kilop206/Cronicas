@@ -45,6 +45,29 @@ import { HordeRecommendation, ThreatAccuracy, ThreatControlBudget, ThreatEncount
         </div>
       </ng-container>
       <details class="room-note">
+        <summary>PV efetivos e duração do encontro</summary>
+        <div class="guide-fields">
+          <label>Porte do encontro<select [(ngModel)]="durability.category" [ngModelOptions]="standalone">
+            <option value="minion">Lacaio</option><option value="common">Comum</option>
+            <option value="elite">Elite</option><option value="boss">Chefe</option><option value="phases">Múltiplas fases</option>
+          </select></label>
+          <label>PV de referência<input type="number" min="0" max="9999" [(ngModel)]="durability.health" [ngModelOptions]="standalone"></label>
+          <label>Cura total esperada<input type="number" min="0" [(ngModel)]="durability.healing" [ngModelOptions]="standalone"></label>
+          <label>Dano que atravessa as proteções (%)<input type="number" min="0.01" max="100" step="0.01" [(ngModel)]="durability.percent" [ngModelOptions]="standalone"></label>
+          <label>Dano bruto do grupo por rodada<input type="number" min="0.01" step="0.01" [(ngModel)]="durability.damagePerRound" [ngModelOptions]="standalone"></label>
+        </div>
+        <small>Guia pp. 5 e 9 · Divida os PV mais a cura pela fração de dano recebido. Use o dano do grupo antes das proteções.</small>
+        <button type="button" (click)="estimateDuration()" [disabled]="durationBusy()">Estimar duração</button>
+        @if (durationResult(); as result) {
+          @if (result.input === durationKey()) {
+            <p role="status">{{result.data.effectiveHealth | number:'1.0-2'}} PV efetivos ·
+              {{result.data.rounds | number:'1.0-2'}} rodadas, {{ result.data.comparison }} da referência
+              ({{range(result.data.expected)}}).</p>
+          }
+        }
+        <p *ngIf="durationError()" class="form-error" role="alert">{{ durationError() }}</p>
+      </details>
+      <details class="room-note">
         <summary>Orçamento de VD e probabilidade de acerto</summary>
         <div class="guide-fields">
           <label>Níveis dos personagens<input [(ngModel)]="levels" [ngModelOptions]="standalone" placeholder="14, 14, 14, 14, 14"></label>
@@ -152,7 +175,26 @@ export class ParanormalThreatGuideComponent implements OnChanges, OnDestroy {
   readonly controlResult = signal<ThreatControlBudget | null>(null);
   readonly controlError = signal('');
   readonly controlBusy = signal(false);
+  private durationQuery?: Subscription;
+  durability = { health: 0, healing: 0, percent: 100, damagePerRound: 0, category: 'common' };
+  readonly durationBusy = signal(false);
+  readonly durationError = signal('');
+  readonly durationResult = signal<{ input: string; data: import('../../core/models/paranormal-campaign-rules').ThreatDurability } | null>(null);
+  durationKey() { return JSON.stringify(this.durability); }
+  estimateDuration() {
+    if (this.durationBusy()) return;
+    const input = this.durationKey();
+    this.durationBusy.set(true); this.durationResult.set(null); this.durationError.set('');
+    this.durationQuery = this.api.threatDurability(this.campaignId, { ...this.durability })
+      .pipe(finalize(() => this.durationBusy.set(false))).subscribe({
+        next: data => this.durationResult.set({ input, data }),
+        error: error => this.durationError.set(apiError(error))
+      });
+  }
   ngOnChanges() {
+    this.durationQuery?.unsubscribe();
+    this.durability = { health: this.draft.maxHealth, healing: 0, percent: 100, damagePerRound: 0, category: 'common' };
+    this.durationResult.set(null); this.durationError.set('');
     this.query?.unsubscribe();
     this.vd = this.draft.sheet?.challenge ?? 0;
     this.kind = this.draft.sheet?.kind ?? 'paranormal';
@@ -162,7 +204,7 @@ export class ParanormalThreatGuideComponent implements OnChanges, OnDestroy {
     this.controlQuery?.unsubscribe();
     this.controlResult.set(null);
   }
-  ngOnDestroy() { this.query?.unsubscribe(); this.hordeQuery?.unsubscribe(); this.budgetQuery?.unsubscribe(); this.accuracyQuery?.unsubscribe(); this.controlQuery?.unsubscribe(); }
+  ngOnDestroy() { this.query?.unsubscribe(); this.hordeQuery?.unsubscribe(); this.budgetQuery?.unsubscribe(); this.accuracyQuery?.unsubscribe(); this.controlQuery?.unsubscribe(); this.durationQuery?.unsubscribe(); }
   validVd() { return this.vd !== null && Number.isInteger(this.vd) && this.vd >= 0 && this.vd <= 1000; }
   private key() { return [this.vd, this.role, this.kind].join('/'); }
   current() { return this.key() === this.consulted; }
@@ -226,11 +268,26 @@ export class ParanormalThreatGuideComponent implements OnChanges, OnDestroy {
     const values = Object.values(attributes);
     const sum = values.reduce((total, value) => total + value, 0);
     const warnings: string[] = [];
+    if (!this.current()) return ['Consulte o Guia novamente após alterar a referência.'];
+    const sheet = this.draft.sheet;
+    if (sheet.kind !== this.kind) warnings.push('A categoria da ficha difere da referência escolhida.');
+    if (this.draft.maxHealth !== result.reference.health)
+      warnings.push('PV máximos · ' + this.draft.maxHealth + ' na ficha, referência ' + result.reference.health + '.');
+    if (sheet.defense !== result.reference.defense)
+      warnings.push('Defesa · ' + sheet.defense + ' na ficha, referência ' + result.reference.defense + '.');
+    if (sheet.speed < result.protections.slowSpeed || sheet.speed > result.protections.fastSpeed)
+      warnings.push('Deslocamento fora da faixa sugerida para o VD.');
+    for (const ability of abilities) {
+      const missing = [['alcance', ability.range], ['alvo ou área', ability.target], ['resistência', ability.resistance],
+        ['efeito', ability.description], ['duração', ability.duration], ['frequência', ability.frequency],
+        ['contramedida', ability.countermeasure]].filter(([,value]) => !value?.trim());
+      if (missing.length) warnings.push((ability.name || 'Habilidade') + ' · conferir ' + missing.map(([label]) => label).join(', ') + '.');
+    }
     if (sum < result.attributes.total.minimum || sum > result.attributes.total.maximum || values.some(value => value > result.attributes.maximum))
       warnings.push('Os atributos da ficha estão fora da faixa de referência.');
     const counts = [
       { label: 'Passivas', count: abilities.filter(item => item.action === 'passive').length, range: result.repertoire.passives },
-      { label: 'Ações cadastradas', count: abilities.filter(item => !['passive','reaction'].includes(item.action)).length + this.draft.sheet.attacks.length, range: result.repertoire.actions },
+      { label: 'Ações cadastradas', count: abilities.filter(item => !['passive','reaction'].includes(item.action)).length + sheet.attacks.filter(item => item.action !== 'reaction').length, range: result.repertoire.actions },
       { label: 'Reações cadastradas', count: abilities.filter(item => item.action === 'reaction').length + this.draft.sheet.attacks.filter(item => item.action === 'reaction').length, range: result.repertoire.reactions }
     ];
     for (const item of counts) if (item.count < item.range.minimum || item.count > item.range.maximum)

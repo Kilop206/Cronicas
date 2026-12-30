@@ -8,12 +8,15 @@ import type { EngineeringTier, PursuitView } from '../../../core/models/paranorm
 type Checks = Record<string, {expression: string | null; error: string | null}>;
 type RuleChoice = { value: string; label: string };
 export interface EstudosOrigin {
+  first: string; second: string;
   id: string; name: string; power: string; effort: number; limit: string | null;
   context: string; bonus: number; skills: string[]; formula: string | null;
 }
 export type ParanormalProgression = {
+  toxicology?: import('../../../core/models/paranormal-scene-rules').ToxicologyView | null;
+  consciousness?: import('../renderers/paranormal/paranormal-consciousness.component').Consciousness | null;
   level: number; nex: number; independentNex: boolean; exposureEffort?: number;
-  extraAttributes?: { additionalMovement: number } | null;
+  extraAttributes?: { additionalMovement: number; strengthDie?: string | null } | null;
   attributeProgression?: { initial: Record<string, number> | null; availableLevels: number[] } | null;
   training?: {
     registered: boolean; initialChoices: number; classSkills: RuleChoice[][]; skills: RuleChoice[];

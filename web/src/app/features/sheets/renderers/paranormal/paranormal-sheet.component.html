@@ -45,6 +45,12 @@
         <app-paranormal-resource [draft]="draft" key="mana" label="Esforço" abbreviation="PE" [canEdit]="character.canEdit" [mode]="mode" (changed)="changed.emit()" />
         <app-paranormal-resource [draft]="draft" key="sanity" label="Sanidade" abbreviation="SAN" [canEdit]="character.canEdit" [mode]="mode" (changed)="changed.emit()" />
       </div>
+      @if (mode !== 'print' && ruleContext.progression()?.consciousness; as dual) {
+        @if (ruleContext.progression()?.training; as training) {
+          <app-paranormal-consciousness [character]="character" [model]="dual" [training]="training"
+            [master]="isMaster" [ready]="rulesReady" (working)="working.emit($event)" (applied)="restored.emit($event)" />
+        }
+      }
       <app-paranormal-attribute-wheel [system]="system" [draft]="draft" [character]="character"
         [mode]="mode" [isMaster]="isMaster" [visibility]="visibility()" (changed)="changed.emit()" (rolled)="lastRoll.set($event)" />
       <section class="defenses" aria-label="Informações de combate">
@@ -90,6 +96,13 @@
             (click)="selectTab(tab.id)" (keydown)="tabKey($event, tab.id)">{{ tab.label }}</button>
         </nav>
       </div>
+      @if (mode !== 'print' && ruleContext.progression(); as model) {
+        <app-paranormal-compendium [model]="model" [canEdit]="character.canEdit" [requiresMaster]="!!character.campaignId && !isMaster"
+          [rituals]="ritualPanel()?.entries() ?? []" [loading]="!!ritualPanel()?.loading()" [error]="ritualPanel()?.catalogueError() ?? ''"
+          [busy]="!inventoryPanel() || !!inventoryPanel()?.busy() || !!inventoryPanel()?.loading()"
+          [message]="inventoryPanel()?.referenceMessage() ?? ''"
+          (opened)="loadCompendium()" (retry)="ritualPanel()?.load()" (choose)="chooseEntry($event)" />
+      }
 
       <section *ngIf="loaded('principal')" [hidden]="!show('principal')" [attr.id]="panelId('principal')"
         [attr.role]="panelRole()" [attr.aria-labelledby]="panelLabel('principal')" class="tab-content">
@@ -154,6 +167,10 @@
           <app-system-field *ngFor="let key of generalFields" [field]="field(key)" [draft]="draft"
             [campaignId]="character.campaignId" [mode]="mode" [isMaster]="isMaster" (changed)="changed.emit()" />
         </div>
+        @if (mode !== 'print' && ruleContext.progression()?.toxicology; as ledger) {
+          <app-paranormal-toxicology [character]="character" [model]="ledger" [visibility]="visibility()" [ready]="rulesReady"
+            (working)="working.emit($event)" (applied)="restored.emit($event)" />
+        }
         <app-sheet-collection-field *ngIf="field('condicoes') as conditions" [field]="conditions" [draft]="draft"
           [campaignId]="character.campaignId" [mode]="mode" (changed)="changed.emit()" />
         <details *ngIf="mode !== 'print' && (ruleContext.supported() || system.customEffects?.length)" class="book-detail"
@@ -176,6 +193,10 @@
       <section *ngIf="loaded('combate')" [hidden]="!show('combate')" [attr.id]="panelId('combate')"
         [attr.role]="panelRole()" [attr.aria-labelledby]="panelLabel('combate')" class="tab-content">
         <h2>Combate</h2>
+        @if (ruleContext.progression()?.extraAttributes?.strengthDie; as die) {
+          <small>Estudos · Usos Extras de Atributos. Em ataques de Luta, <code>{{ '{forca}' }}</code> soma
+            {{ die }} extra no lugar do bônus fixo, inclusive no crítico.</small>
+        }
         <app-sheet-weapon-list [system]="system" [character]="character" [draft]="draft" [ready]="rulesReady"
           [mode]="mode" [isMaster]="isMaster" [paranormalVisibility]="visibility()"
           [damageStepsAvailable]="ruleContext.progression()?.damageSteps === true"
@@ -300,7 +321,7 @@
           <div *ngIf="mode !== 'print'" class="quick-reference">
             <button type="button" (click)="pins.toggle('ability:origin')">{{ pins.has('ability:origin') ? 'Desafixar da Geral' : 'Fixar na Geral' }}</button>
             @if (character.canEdit) {
-              <button *ngIf="origin.limit" type="button" [disabled]="!rulesReady || originBusy()"
+              <button *ngIf="origin.limit && !ruleContext.progression()?.consciousness?.otherName" type="button" [disabled]="!rulesReady || originBusy()"
                 (click)="originAction('origin-use')">{{ training.originUsed ? 'Liberar novo uso' : 'Marcar uso' }}</button>
               <button *ngIf="origin.formula" type="button" [disabled]="!rulesReady || originBusy()"
                 (click)="originAction('custom-roll')">Rolar {{ origin.formula }}</button>

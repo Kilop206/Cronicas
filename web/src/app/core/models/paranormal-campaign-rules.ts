@@ -42,6 +42,7 @@ export interface ThreatGuideRecommendation {
 export interface HordeRecommendation { health: number; vd: number; active: number; damageMultiplier: number; presenceDice: number; }
 export interface ThreatEncounterBudget { groupVd: number; difficultyFactor: number; capacityFactor: number; recommendedVd: number; }
 export interface ThreatAccuracy { hitProbability: number; narrativeInitiative: number; }
+export interface ThreatDurability { effectiveHealth: number; rounds: number; expected: Range; comparison: string; }
 export interface ParanormalWeaponProfile {
   style: 'melee' | 'thrown' | 'projectile' | 'firearm';
   proficiency: 'simple' | 'tactical' | 'heavy';

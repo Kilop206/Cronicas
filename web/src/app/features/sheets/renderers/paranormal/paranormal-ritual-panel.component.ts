@@ -44,6 +44,9 @@ import { ParanormalRitualView, RitualCommand, RitualDefinition } from '../../../
       <article *ngIf="entry() as ritual">
         <h3>{{ ritual.name }}</h3>
         <p>{{ ritual.circle }}º círculo · {{ ritual.element }} · {{ material(ritual.material) }}, p. {{ ritual.page }}</p>
+        @if (ritual.baseEffort) {
+          <p>Custo da forma · {{ ritual.baseEffort + (advanced(ritual)?.extraEffort ?? 0) }} PE</p>
+        }
         <p *ngIf="ritual.requiredPath">Requer habilidade da trilha {{ ritual.requiredPath }}.</p>
         <dl>
           <ng-container *ngIf="ritual.execution"><dt>Execução</dt><dd>{{ ritual.execution }}</dd></ng-container>
@@ -65,11 +68,20 @@ import { ParanormalRitualView, RitualCommand, RitualDefinition } from '../../../
         </div>
         <p *ngIf="advanced(ritual) as form">Forma selecionada: +{{ form.extraEffort }} PE<span *ngIf="form.minimumCircle"> · acesso ao {{ form.minimumCircle }}º círculo</span><span *ngIf="form.affinity"> · afinidade com {{ ritual.element }}</span>.</p>
         <p *ngIf="formula(ritual) as expression">Fórmula de {{ ritual.formulaKind }}: {{ expression }}</p>
+        @if (secondary(ritual); as effect) {
+          <p>{{ effect.label }} · {{ effect.kind }} · {{ effect.formula }}</p>
+        }
         <ng-container *ngIf="character.canEdit && model">
           <div class="ritual-fields" *ngIf="known(ritual.id); else learning">
             <button type="button" [disabled]="disabled()" (click)="run('ritual-assess')">Consultar custo e DT</button>
             <button type="button" [disabled]="disabled()" (click)="run('ritual-known-cost')">{{ ritual.element === 'medo' ? 'Consultar perda de SAN' : 'Rolar Custo do Paranormal' }}</button>
             <button *ngIf="formula(ritual)" type="button" [disabled]="disabled()" (click)="run('ritual-known-effect')">Rolar efeito do catálogo</button>
+            @if (secondary(ritual); as effect) {
+              <button type="button" [disabled]="disabled()" (click)="run('ritual-known-effect', false, true)">Rolar {{ effect.kind }} · {{ effect.formula }}</button>
+              @if (narrative && effect.kind === 'dano') {
+                <button type="button" [disabled]="disabled()" (click)="run('ritual-known-effect', true, true)">Calcular dano narrativo adicional</button>
+              }
+            }
             <button *ngIf="narrative && formula(ritual) && ritual.formulaKind === 'dano'" type="button" [disabled]="disabled()" (click)="run('ritual-known-effect', true)">Calcular dano narrativo</button>
           </div>
           <ng-template #learning>
@@ -219,6 +231,7 @@ export class ParanormalRitualPanelComponent implements OnChanges, OnDestroy {
   eligible(ritual: RitualDefinition) { return this.model?.classSlots.filter(slot => slot.maximumCircle >= ritual.circle) ?? []; }
   advanced(ritual: RitualDefinition) { return this.variant === 'base' ? null : ritual[this.variant]; }
   formula(ritual: RitualDefinition) { return this.variant === 'base' ? ritual.formula : this.advanced(ritual)?.formula; }
+  secondary(ritual: RitualDefinition) { return this.variant === 'base' ? ritual.secondary : this.advanced(ritual)?.secondary; }
   disabled() {
     return !this.ready || this.busy() || (this.circumstance !== null && (!Number.isInteger(this.circumstance) || Math.abs(this.circumstance) > 999)) ||
       (this.actualEffort !== null && (!Number.isInteger(this.actualEffort) || this.actualEffort < 1 || this.actualEffort > 100));
@@ -233,11 +246,11 @@ export class ParanormalRitualPanelComponent implements OnChanges, OnDestroy {
     }
   }
 
-  run(action: string, narrative = false) {
+  run(action: string, narrative = false, secondary = false) {
     if (!this.entry() || this.disabled()) return;
     const confirmed = action === 'ritual-study-check' ? this.studyConfirmed : action === 'ritual-register' ? this.learningConfirmed :
       this.unknownConfirmed && (action !== 'ritual-disaster' || this.disasterConfirmed);
-    const ritual = { variant: this.variant, source: this.source, stage: this.stage, actualEffort: this.actualEffort, confirmed };
+    const ritual = { variant: this.variant, source: this.source, stage: this.stage, actualEffort: this.actualEffort, confirmed, secondary };
     this.error.set('');
     this.message.set('');
     this.rolls.set([]);

@@ -3,7 +3,7 @@ import { Component, EventEmitter, Input, OnInit, Output, inject, signal } from '
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { ApiService, Character, InventoryInput, InventoryItem, ParanormalItemProfile, apiError } from '../../api';
-import type { ParanormalInventoryView } from '../../core/models/paranormal-campaign-rules';
+import type { ParanormalEquipmentEntry, ParanormalInventoryView } from '../../core/models/paranormal-campaign-rules';
 
 const blank = (): InventoryInput => ({ name: '', category: 'item', quantity: 1, weight: 0, notes: '', version: 1 });
 const blankProfile = (): ParanormalItemProfile => ({ spaces: 1, tier: null, carried: true, requisitioned: false });
@@ -242,12 +242,33 @@ export class CharacterInventoryComponent implements OnInit {
     this.profileDraft = item.paranormal ? { ...item.paranormal } : blankProfile();
   }
   cancel() { this.editingId.set(null); this.draft = blank(); this.profileDraft = blankProfile(); }
+  readonly referenceMessage = signal('');
+  private referenceInput(entry: ParanormalEquipmentEntry): InventoryInput {
+    return { ...blank(), name: entry.label, category: entry.weapon ? 'weapon' : entry.ammoUse ? 'consumable' : 'equipment',
+      paranormal: { spaces: entry.spaces, tier: entry.tier, carried: entry.carried, requisitioned: false, reference: entry.id } };
+  }
+  addReference(id: string) {
+    const entry = this.paranormal?.catalogue.find(item => item.id === id);
+    if (!entry || !this.character.canEdit || this.loading() || this.busy()) return;
+    const characterId = this.character.id;
+    this.busy.set(true);
+    this.referenceMessage.set('');
+    this.api.createInventoryItem(characterId, this.referenceInput(entry)).pipe(finalize(() => this.busy.set(false))).subscribe({
+      next: item => {
+        if (characterId !== this.character.id) return;
+        this.items.update(items => [...items, item].sort((a,b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)));
+        this.referenceMessage.set(item.name + ' no inventário.');
+        this.inventoryChanged.emit();
+      },
+      error: e => this.referenceMessage.set(apiError(e))
+    });
+  }
   selectReference(id: string) {
     const entry = this.paranormal?.catalogue.find(item => item.id === id);
     if (!entry) { this.profileDraft.reference = null; this.profileDraft.modifications = null; return; }
-    this.draft.name = entry.label;
-    this.draft.category = entry.weapon ? 'weapon' : entry.ammoUse ? 'consumable' : 'equipment';
-    this.profileDraft = { spaces: entry.spaces, tier: entry.tier, carried: entry.carried, requisitioned: false, reference: entry.id };
+    const input = this.referenceInput(entry);
+    this.draft = { ...this.draft, name: input.name, category: input.category };
+    this.profileDraft = input.paranormal!;
   }
   modificationEntry() {
     const catalogue = this.paranormal?.catalogue;

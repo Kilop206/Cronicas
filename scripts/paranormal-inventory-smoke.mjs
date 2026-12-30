@@ -138,6 +138,19 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     assert.equal(ammo.status(), 201, await ammo.text());
     const profile = (await ammo.json()).paranormal;
     assert.deepEqual([profile.tier, profile.spaces, profile.modifications], [1, 1, ['explosiva']]);
+    await panel.getByLabel('Nome', { exact: true }).fill('Rascunho preservado');
+    const book = nativeSheet.locator('app-paranormal-compendium');
+    await book.getByText('Compêndio da ficha').click();
+    await book.getByLabel('Fonte').selectOption('sobrevivendo-1.3');
+    await book.getByLabel('Buscar no compêndio').fill('isqueiro');
+    await book.locator('.results summary').filter({ hasText: 'Isqueiro' }).click();
+    const addition = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith(inventory));
+    await book.getByRole('button', { name: 'Adicionar ao inventário' }).click();
+    const added = await addition;
+    assert.equal(added.status(), 201, await added.text());
+    assert.equal((await added.json()).paranormal.reference, 'sh-isqueiro');
+    await book.getByText(/Isqueiro no inventário/).waitFor();
+    assert.equal(await panel.getByLabel('Nome', { exact: true }).inputValue(), 'Rascunho preservado');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   } finally { await browser.close(); }
 }

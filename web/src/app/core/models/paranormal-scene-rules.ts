@@ -1,3 +1,15 @@
+export interface SubstanceInput { name: string; toxicity: number; tolerance: boolean; dependency: string | null; potential: number }
+export interface ToxicologyView {
+  total: number; limit: number; clearance: number; processor: boolean; processorAllowed: boolean;
+  status: string; critical: boolean;
+  analyses: {value:string; label:string}[];
+  dependencies: {value:string; label:string}[];
+  entries: {
+    record: { substance: SubstanceInput; scenes:number; grade:number; used:boolean; rested:number; dependent:boolean; successes:number };
+    dose: number; difficulty: number | null; required: number | null; skill: string | null; withdrawal: string | null; benefit: string
+  }[];
+}
+
 export interface PursuitSetup {
   role: 'hunter' | 'prey';
   transport: 'foot' | 'vehicle' | 'mount';

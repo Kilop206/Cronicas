@@ -17,7 +17,10 @@ import { SheetCollectionFieldComponent } from '../../components/sheet-collection
 import { SystemFieldComponent } from '../../editor/specialized-sheet.component';
 import { resourceMaximum, paranormalFieldRoll, paranormalV13BaseResources } from '../../rules/sheet-rules';
 import { ParanormalProgressionComponent } from './paranormal-progression.component';
+import { ParanormalConsciousnessComponent } from './paranormal-consciousness.component';
+import { ParanormalToxicologyComponent } from './paranormal-toxicology.component';
 import { ParanormalRitualPanelComponent } from './paranormal-ritual-panel.component';
+import { ParanormalCompendiumComponent, CompendiumEntry } from './paranormal-compendium.component';
 import { ParanormalSceneToolsComponent } from './paranormal-scene-tools.component';
 import { SHEET_TEMPLATES } from '../../../../system-templates';
 
@@ -114,12 +117,34 @@ export class ParanormalResourceBarComponent {
   maxKey(): 'maxHealth' | 'maxSanity' | 'maxMana' { return this.key === 'health' ? 'maxHealth' : this.key === 'sanity' ? 'maxSanity' : 'maxMana'; }
   readonly standalone = { standalone: true };
   amount: number | null = 1;
+  readonly context = inject(D20RuleRollContext, { optional: true });
+  private readonly api = inject(ApiService);
+  readonly pending = signal(false);
+  editingTemporary = false;
+  readonly error = signal('');
+  temporary() { return this.context?.settings()['op_temp_' + this.key] ?? 0; }
+  manual() { return !!this.context?.settings()['op_temp_' + this.key + '_manual']; }
+  record(action: string, value: number) {
+    const context = this.context;
+    const character = context?.character();
+    if (!this.canEdit || !character || !context?.ready() || this.pending() || resourceMaximum(value) !== value) return;
+    this.pending.set(true);
+    this.error.set('');
+    context.working(true);
+    this.api.applyCharacterRule(character.id, character.version, { action, amount: value, option: this.key, visibility: 'private' })
+      .pipe(finalize(() => { this.pending.set(false); context.working(false); }))
+      .subscribe({ next: result => context.applied(result.character), error: err => this.error.set(apiError(err)) });
+  }
   percent() {
     const max = this.draft[this.maxKey()];
     return max === 0 ? 0 : Math.max(0, Math.min(100, this.draft[this.key] / max * 100));
   }
   validAmount() { return this.amount !== null && resourceMaximum(this.amount) !== null && this.amount > 0; }
   adjust(direction: number) {
+    if (direction < 0 && this.temporary() && this.amount !== null && this.validAmount()) {
+      this.record('temporary-adjust', this.amount);
+      return;
+    }
     if (this.canEdit && this.amount !== null && this.validAmount()) this.setCurrent(this.draft[this.key] + direction * this.amount);
   }
   changeCurrent(event: Event) {
@@ -219,7 +244,8 @@ export class ParanormalSkillTableComponent {
     CommonModule, FormsModule, DicePanelComponent, SheetRuleControlsComponent, SheetWeaponListComponent, ParanormalRollComponent,
     ParanormalAttributeWheelComponent, ParanormalResourceBarComponent, ParanormalSkillTableComponent,
     SystemFieldComponent, SheetCollectionFieldComponent, CharacterInventoryComponent, CharacterAbilitiesComponent,
-    CharacterHistoryPanelComponent, ParanormalProgressionComponent, ParanormalRitualPanelComponent, ParanormalSceneToolsComponent
+    CharacterHistoryPanelComponent, ParanormalProgressionComponent, ParanormalRitualPanelComponent, ParanormalSceneToolsComponent,
+    ParanormalConsciousnessComponent, ParanormalToxicologyComponent, ParanormalCompendiumComponent
   ],
   templateUrl: './paranormal-sheet.component.html',
   styleUrl: './paranormal-sheet.component.css'
@@ -229,6 +255,21 @@ export class ParanormalSheetComponent implements OnChanges {
   readonly weaponList = viewChild(SheetWeaponListComponent);
   readonly abilityList = viewChild(CharacterAbilitiesComponent);
   readonly ritualPanel = viewChild(ParanormalRitualPanelComponent);
+  readonly inventoryPanel = viewChild(CharacterInventoryComponent);
+  readonly progressionPanel = viewChild(ParanormalProgressionComponent);
+  loadCompendium() {
+    this.visited.update(set => new Set([...set, 'inventario', 'rituais', 'progressao']));
+  }
+  chooseEntry(row: CompendiumEntry) {
+    if (row.kind === 'Ritual') return this.openRitual(row.id);
+    if (!this.character.canEdit) return;
+    if (row.kind === 'Origem') {
+      this.progressionPanel()?.selectOrigin(row.id);
+      this.selectTab('progressao', true);
+      return;
+    }
+    this.inventoryPanel()?.addReference(row.id);
+  }
   readonly originBusy = signal(false);
   readonly originError = signal('');
   originAction(action: 'origin-use' | 'custom-roll') {
@@ -385,6 +426,7 @@ export class ParanormalSheetComponent implements OnChanges {
   baseResources() {
     if (this.system.rulesetVersion !== '1.3' || !this.field('classe_regra')) return null;
     const progression = this.ruleContext.progression();
+    if (progression?.consciousness?.otherName) return progression.consciousness.shared;
     const nex = progression?.independentNex ? progression.level === 20 ? 99 : progression.level * 5 : this.number('nex');
     const base = paranormalV13BaseResources(this.textValue('classe_regra'), nex, this.number('vigor'), this.number('presenca'));
     return base ? { ...base, pe: base.pe + (progression?.exposureEffort ?? 0),
