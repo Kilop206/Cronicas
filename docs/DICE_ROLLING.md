@@ -1,5 +1,9 @@
 # Rolagens
 
+**Saldos temporários.** Clique na sigla PV, PE ou SAN ao lado da barra, informe o saldo temporário e confirme. O botão de subtração e o gasto confirmado de PE priorizam os temporários. Digitar diretamente no valor atual corrige o saldo comum. A duração padrão é a cena. Marque **Outra duração** e ajuste o saldo manualmente para exceções. Cada recurso tem um saldo temporário único.
+
+**Rituais.** Selecione a forma para consultar custo e requisitos. Quando houver mais de um efeito rolável, o painel separa as fórmulas. Em Banquete de Espinhos, por exemplo, a mesa confirma o gatilho antes de rolar a cura em separado. Em Roleta de Cores, use o dado de cor e a rolagem adicional de dano nos momentos apropriados. Nenhum desses testes altera recursos.
+
 Use **Rolar ataque**, **Rolar dano** ou **Rolar dano crítico** na ficha de Ordem. A rolagem de ataque inclui a perícia ou o atributo do ataque e os ajustes circunstanciais. A margem de crítico fica disponível para a mesa. Dano crítico multiplica os dados-base, preserva o modificador fixo e rola os dados extras uma vez. Cada golpe de uma sequência de ameaça gera sua própria entrada.
 
 A barra **Rolagens** acompanha todas as abas. Expanda para consultar a ficha e a origem de cada teste, os dados mantidos e descartados, o modificador e a visibilidade. No campo **Expressão**, role combinações como `2d20kl1+1d6-2`. **Usar esta fórmula** preenche o campo com uma rolagem anterior. O servidor registra a ficha como origem sem criar uma revisão de seus dados.
@@ -27,3 +31,5 @@ Com **Combate Narrativo** ativo, a ficha pode calcular iniciativa e dano a parti
 Em **Perseguições**, a ficha rola a perícia e exibe o total e a DT ou a indicação de teste oposto. Registre o resultado com **Confirmar sucesso** ou **Confirmar falha**. Esforço Extra informa a referência do custo de PV. A mesa atualiza o valor de vida nos recursos da ficha.
 
 Em **Inventário → Projetos de engenharia**, escolha a complexidade e a instalação, informe os contadores da mesa e role a etapa. A tabela de defeitos de fabricação tem uma rolagem própria após três falhas confirmadas.
+
+Com Usos Extras de Atributos de Estudos, a parcela positiva explícita `+{forca}` de um ataque corpo a corpo usa o dado de Força. Bônus numéricos já digitados continuam fixos. O dado adicional fica separado do multiplicador crítico da arma. Em perseguições, o teste de obstáculo ou interferência é independente de Atletismo. A mesa confirma o contexto, os resultados e as penalidades de cada participante.

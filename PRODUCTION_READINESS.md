@@ -2,7 +2,7 @@
 
 **A implementação integral dos quatro materiais está pendente.** A matriz indica quais regras já são executáveis e onde ainda há lacunas.
 
-A ficha de sessão e o registro das origens usam o esquema atual de persistência. O catálogo distingue as 61 origens de Estudos por identificador e preserva as concessões anteriores de Estivador. A [matriz de origens](docs/ESTUDOS_ORIGINS.md) discrimina o suporte a cada habilidade. Em particular, Amalgamado ainda exige que a mesa mantenha as duas consciências sincronizadas manualmente.
+A ficha de sessão e o registro das origens usam o esquema atual de persistência. O catálogo distingue as 61 origens de Estudos por identificador e preserva as concessões anteriores de Estivador. A [matriz de origens](docs/ESTUDOS_ORIGINS.md) discrimina o suporte a cada habilidade. Amalgamado tem um segundo perfil no mesmo registro. Antes de uma atualização, confira a preservação dos campos internos de consciência e toxicologia nos clientes que editam JSON. Os usos equivalentes das duas consciências e os modificadores externos sobre os máximos ainda requerem conferência da mesa.
 
 A entrega atual abrange rolagens independentes de Ordem, ajustes manuais, nível e NEX por campanha, aprendizado de rituais, catálogo de armas, consultas ao Guia de VD 0–1000, instâncias independentes de ameaça, hordas, fases, adaptações e relógios narrativos. Os comandos de validação para PostgreSQL descartável e Chromium estão em [Testes](docs/TESTING.md).
 

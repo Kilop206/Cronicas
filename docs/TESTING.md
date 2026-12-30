@@ -4,6 +4,8 @@ O teste `VerifyEstudosOrigins` percorre as 61 origens de Estudos e valida as con
 
 O teste de progressão também tenta registrar Amalgamado como jogador, confirma com uma conta de mestre e verifica concorrência e proteção do marcador de uso. Em Chromium, o teste de cenas cria uma ficha pessoal a partir do modelo pronto de Ordem e percorre as nove abas nas larguras de 390, 1.024 e 1.440 pixels. O servidor de prévia deve encaminhar as requisições para a mesma API configurada em `SMOKE_BASE_URL`.
 
+Execute `node scripts/paranormal-ritual-trace.mjs` para conferir a matriz individual dos rituais. Após uma mudança validada no catálogo, atualize-a com `node scripts/paranormal-ritual-trace.mjs --write`. O teste de cenas verifica que um ajuste consome PV temporários antes dos comuns. O teste de progressão cria o segundo perfil de Amalgamado na tela do mestre e valida a alternância em celular.
+
 Use .NET SDK 10, Node compatível com Angular 21 e PostgreSQL local descartável. Os comandos abaixo partem da raiz.
 
 ```powershell
@@ -45,3 +47,5 @@ Os testes de cobertura conferem modificações incompatíveis, duplicadas e acim
 Execute `node scripts/paranormal-scene-smoke.mjs` para verificar a confirmação separada das rolagens de perseguição, a infraestrutura de Engenharia, a tabela de defeitos e a preservação de PV, PE, SAN e revisão durante as rolagens. O script também verifica a rejeição dos comandos de Ordem que alteravam os recursos por diferença. `ORDEM_SMOKE_WEB_URL` habilita a verificação desses fluxos em Chromium.
 
 O mesmo smoke verifica o histórico de dados privados com dois usuários, rolagem de perícia com ajuste, preservação dos filtros entre abas, edição de PV e SAN com salvamento automático, navegação por teclado e largura da página em 390 e 1.440 pixels. Defina `ORDEM_SMOKE_CAPTURES` para salvar as capturas em um diretório local. Os testes determinísticos verificam também as reações defensivas e a aplicação de Passos de Dano antes do crítico.
+
+O teste de progressão cobre vínculo, invasão do campo reservado por edição direta, perfis alternados, PE, limite de cena e rolagem sem escrita. Os testes de cenas verificam perseguição e toxicologia. O de regras confere a durabilidade de ameaças e o dado de Força. Com `ORDEM_SMOKE_WEB_URL` definido, os testes de inventário, rituais e progressão exercitam o compêndio com a API local e uma ficha persistida. Confira também a edição de inventário que estava em curso antes de adicionar um item.

@@ -19,3 +19,7 @@ Com **Idiomas**, de Estudos do Outro Lado, a aba Progressão registra idioma nat
 Em Estudos do Outro Lado, **Usos Extras de Atributos** acrescenta o Intelecto à SAN básica e a Agilidade à rolagem de ataque à distância estruturada com Pontaria. O deslocamento adicional por Agilidade entra no valor exibido antes dos efeitos das condições. A aba Progressão mostra também arremesso, auxílio simultâneo, cobertura de pessoas e corrida.
 
 As referências estão na [matriz](RULES_TRACEABILITY.md).
+
+## Duas consciências
+
+A troca confirmada em **Duas consciências** preserva a iniciativa, os recursos e a identidade da ficha. INT, PRE, classe, trilha, perícias, idiomas e rituais acompanham a consciência. A mesa confirma o tempo da troca e o gasto indicado de PE. **Encerrar cena** libera novo uso. O mestre pode iniciar uma missão com o outro perfil. Em Progressão, confira os máximos básicos após evoluir e some os bônus externos manualmente. Os registros personalizados de habilidades são comuns ao corpo.

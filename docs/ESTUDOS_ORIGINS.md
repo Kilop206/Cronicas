@@ -6,14 +6,14 @@ O treinamento inicial concede as duas perícias em cada linha e compensa sobrepo
 
 Todas as linhas usam `EstudosOrigins.cs`, `ParanormalOriginTraining.cs`, `ParanormalTraining.cs`, `ParanormalRules.cs`, `paranormal-progression.component.ts` e `paranormal-sheet.component.html`. O teste `ParanormalCoverageTests.VerifyEstudosOrigins` percorre as 61 origens, confere a concessão e o registro de uso. O teste `paranormal-progression-smoke.mjs` verifica a seleção de Paramédico e o teste de Medicina na ficha. O bônus de carga de Estivador usa `ParanormalInventory.cs` e `VerifyInventory`.
 
-A coluna de suporte descreve a habilidade além do treinamento. A mesa confirma o contexto, o custo, os gatilhos, a renovação dos usos, as escolhas específicas da criação e as consequências. Bônus sem perícia determinada ficam disponíveis como referência para o ajuste do teste. A rolagem não marca uso, não consome PE e não aplica condições. Para Amalgamado, o vínculo transacional das fichas e a alternância permanecem pendentes.
+A coluna de suporte descreve a habilidade além do treinamento. A mesa confirma o contexto, o custo, os gatilhos, a renovação dos usos, as escolhas específicas da criação e as consequências. Bônus sem perícia determinada ficam disponíveis como referência para o ajuste do teste. A rolagem não marca uso, não consome PE e não aplica condições. Em Amalgamado, o mestre cria um perfil vinculado e a troca confirmada alterna os dados pessoais sem duplicar inventário, condições ou recursos. A mesa controla usos equivalentes e efeitos sustentados.
 
 | Origem e identificador | Perícias | Habilidade | Suporte além das perícias | Estado da origem |
 |---|---|---|---|---|
 | Adotado por Cultistas (`adotado-por-cultistas`) | ocultismo, intuicao | Costumes Proibidos | controle de uso por cena | Parcialmente implementada |
 | Agente Funerário (`agente-funerario`) | medicina, religiao | Últimos Vestígios | controle de uso por cadáver, teste de medicina +5 | Parcialmente implementada |
 | Agrimensor (`agrimensor`) | ciencias, sobrevivencia | Levantamento de Campo | consulta situacional | Parcialmente implementada |
-| Amalgamado (`amalgamado`) | intuicao, vontade | Duas Consciências | controle de uso por cena | Parcialmente implementada |
+| Amalgamado (`amalgamado`) | intuicao, vontade | Duas Consciências | vínculo, treino, atributos mentais, troca por cena e máximos básicos compartilhados | Parcialmente implementada |
 | Amnésico (`estudos-amnesico`) | vontade, investigacao | Fragmentos | controle de uso por missão | Parcialmente implementada |
 | Antigo Cobaia (`antigo-cobaia`) | fortitude, ciencias | Resposta Adquirida | controle de uso por cena, teste de fortitude | Parcialmente implementada |
 | Apicultor (`apicultor`) | profissao, sobrevivencia | Colônia Inquieta | teste de sobrevivencia +5 | Parcialmente implementada |

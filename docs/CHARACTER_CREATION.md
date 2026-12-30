@@ -21,3 +21,9 @@ Em **Treinamento de perícias**, selecione a origem e as perícias exigidas pela
 Em **Inventário**, pesquise as referências de equipamento por nome e fonte ou informe espaços, categoria efetiva e quantidade. **Armazenar** libera os espaços ocupados na ficha. **Carregar** contabiliza as unidades e verifica o máximo. O inventário mostra a referência de crédito e compara as requisições presentes com os limites da patente. A ação **Registrar patente** fica em **Geral → Condições, recursos e interlúdio** e requer permissão de mestre em campanha.
 
 A matriz acompanha os poderes de origem e os catálogos de trilhas, poderes, rituais e equipamentos. [Matriz de rastreabilidade](RULES_TRACEABILITY.md)
+
+## Compêndio e vínculos
+
+Abra **Compêndio da ficha** acima da aba atual. A busca aceita palavras sem acentos, inclusive o nome da habilidade de origem. Filtre por fonte, categoria ou elemento. **Adicionar ao inventário** cria uma unidade com a referência do catálogo sem descartar o rascunho do formulário. Em **Rituais**, confirme o aprendizado separadamente. Para a origem, confirme as escolhas de treinamento na Progressão.
+
+Para **Amalgamado**, registre a distribuição inicial e peça ao mestre da campanha que confirme a origem e abra **Duas consciências**. O segundo perfil usa os mesmos atributos físicos. Escolha nome, classe, distribuição mental e perícias. Confira os menores máximos básicos antes de vincular. Se algum valor atual exceder o novo máximo, faça o ajuste manual primeiro.

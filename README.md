@@ -2,6 +2,8 @@
 
 A [ficha de Ordem](docs/CHARACTER_CREATION.md) mantém recursos, defesas e rolagens ao alcance durante a sessão. Use **Geral** para fixar ataques, rituais, habilidades e valores da ficha. **Progressão** inclui as [61 origens de Estudos do Outro Lado](docs/ESTUDOS_ORIGINS.md) quando o mestre permite o material e ativa as origens do suplemento. A mesa confirma os usos e ajusta os recursos separadamente das rolagens.
 
+Abra **Compêndio da ficha** para pesquisar equipamentos, rituais ou origens de treinamento. O botão de subtração das barras de PV, PE e SAN desconta primeiro os pontos temporários registrados. Em **Duas consciências**, o mestre pode vincular o segundo perfil de Amalgamado. Veja as [regras cobertas](docs/RULES_TRACEABILITY.md) e a [situação de cada ritual](docs/RITUAL_TRACEABILITY.md).
+
 Ordem Paranormal 1.3 tem regras por campanha, catálogo e aprendizado de rituais, rolagens independentes e instâncias de ameaça com estado próprio. O mestre pode configurar hordas, consultar o Guia de VD 0 a 1000 e gerenciar relógios narrativos. A cobertura e as lacunas estão na [matriz](docs/RULES_TRACEABILITY.md), no [motor de regras](docs/RULES_ENGINE.md) e na [validação](docs/TESTING.md).
 
 A ficha concentra inventário, catálogo de armas e rolagens. O escudo do mestre acompanha fases, adaptações e histórico de encontros. A organização desses fluxos usa como referência funcional a documentação do [C.R.I.S. self-host](https://github.com/SuppaHackaD/cris-selfhost#o-que-funciona).

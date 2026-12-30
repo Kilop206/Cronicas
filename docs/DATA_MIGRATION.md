@@ -35,3 +35,7 @@ Em 29/12/2026, a publicação de `00a9e55` aplicou a migração de inventário n
 As modificações de equipamentos usam o perfil JSON de inventário. Uma edição de cliente antigo que omite a lista preserva as modificações registradas na mesma referência. A interface envia uma lista vazia ao remover a última modificação.
 
 Valide as migrações em banco descartável e em uma cópia de homologação antes de aplicar a produção. A reversão de instâncias para o índice antigo exige que o encontro possa ser representado sem duplicatas. A reversão dos novos campos de rolagem exige que os resultados existentes caibam nos limites antigos de tamanho. O PostgreSQL rejeita a reversão se essas condições não forem satisfeitas.
+
+## Estado adicional das fichas de Ordem
+
+Os campos opcionais `__ordem_dupla_v1` e `__ordem_toxicologia_v1` são armazenados no JSON de campos já versionado. A criação do vínculo ou o registro de substâncias escreve o estado pelo motor de regras. Não há nova coluna, preenchimento retroativo nem conversão automática de fichas antigas. Clientes que reenviam a ficha devem preservar esses campos sem modificá-los. A validação rejeita alterações diretas, incluindo a remoção de um vínculo. Uma troca usa a versão esperada da mesma ficha e preserva o identificador usado no encontro e no inventário.
