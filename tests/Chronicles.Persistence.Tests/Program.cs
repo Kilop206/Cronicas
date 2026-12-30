@@ -161,6 +161,7 @@ try
     await File.WriteAllTextAsync(Path.Combine(output, "ordem-paranormal-up.sql"), paranormalSql.TrimEnd() + "\n");
     await File.WriteAllTextAsync(Path.Combine(output, "character-sheet-privacy-up.sql"), sheetPrivacySql.TrimEnd() + "\n");
     await File.WriteAllTextAsync(Path.Combine(output, "npc-system-template-links-up.sql"), npcTemplateLinksSql.TrimEnd() + "\n");
+    await File.WriteAllTextAsync(Path.Combine(output, "individual-homebrew-up.sql"), contentSql.TrimEnd() + "\n");
     await File.WriteAllTextAsync(Path.Combine(output, "paranormal-inventory-up.sql"), inventorySql.TrimEnd() + "\n");
 
     var user = new User { Email = "owner@example.test", PasswordHash = "fixture", DisplayName = "Owner" };

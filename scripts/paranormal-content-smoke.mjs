@@ -79,9 +79,10 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     const form = page.locator('details form').first();
     await form.locator('select[name=kind]').selectOption('regra');
     for (const [key,value] of Object.entries({title:entry.name,description:draft.description,credits:draft.content.credits,
-      effect0:entry.effect,version:'1.0.0',notes:draft.publication.notes})) {
+      version:'1.0.0',notes:draft.publication.notes})) {
       await form.locator('[name='+key+']').fill(value);
     }
+    await form.getByLabel('Regras e efeitos').fill(entry.effect);
     await form.locator('select[name=visibility]').selectOption('private');
     await form.locator('[name=rights]').check();
     const published = page.waitForResponse(r=>r.url().endsWith('/homebrews/content') && r.request().method()==='POST');
@@ -92,8 +93,8 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     const {id} = await response.json();
     await call(root+id,player,undefined,404);
     await page.getByText('Preparar nova versão').click();
-    await form.locator('[name=effect0]').waitFor();
-    assert.equal(await form.locator('[name=effect0]').inputValue(),entry.effect);
+    await form.getByLabel('Regras e efeitos').waitFor();
+    assert.equal(await form.getByLabel('Regras e efeitos').inputValue(),entry.effect);
     assert.equal(await form.locator('[name=version]').inputValue(),'');
     assert.deepEqual(errors,[]);
     console.log('Chromium · publicação particular e preparação de nova versão passaram.');
