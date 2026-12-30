@@ -44,7 +44,8 @@ public static partial class EncounterEndpoints
                         participant.Encounter.CampaignId, ParanormalThreatDevelopment.AdaptationOption, ct));
                 var result = ParanormalThreatRules.Apply(sheet, participant.Health, participant.MaxHealth, command,
                     sides => RandomNumberGenerator.GetInt32(1, sides + 1), narrative, bossEnabled: guideEnabled,
-                    phaseEnabled: guideEnabled, adaptationEnabled: adaptationEnabled);
+                    phaseEnabled: guideEnabled, adaptationEnabled: adaptationEnabled,
+                    extraAttributes: await ParanormalCampaignRuleEndpoints.AttackAttributes(db, participant.Encounter.CampaignId, command, ct));
                 if (!rollOnly)
                 {
                     if (ParanormalThreatSchema.Validate(result.Sheet) is { } invalid) throw new ArgumentException(invalid);

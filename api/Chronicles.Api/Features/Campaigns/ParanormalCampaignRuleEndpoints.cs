@@ -85,6 +85,14 @@ internal static class ParanormalCampaignRuleEndpoints
             }
             catch (ArgumentException error) { return Invalid(error.Message); }
         });
+        group.MapGet("/threat-guide/durability", async Task<IResult> (Guid id, int health, int healing, decimal percent,
+            decimal damagePerRound, string? category, HttpContext http, AppDbContext db) =>
+        {
+            if (Actor(http) is not { } actor) return Results.Unauthorized();
+            if (await GuideAccessError(db, id, actor, http.RequestAborted) is { } denied) return denied;
+            try { return Results.Ok(ParanormalThreatGuide.Durability(health, healing, percent, damagePerRound, category)); }
+            catch (ArgumentException error) { return Invalid(error.Message); }
+        });
         group.MapGet("/threat-guide/control", async Task<IResult> (Guid id, int damagePerRound, string? severity,
             bool area, bool lasting, bool noSave, HttpContext http, AppDbContext db) =>
         {
@@ -105,6 +113,10 @@ internal static class ParanormalCampaignRuleEndpoints
         return context.Schema is null || !ParanormalThreatSchema.CampaignSupports(SystemDefinition.Read(context.Schema)) ||
             !Read(context.ParanormalRulesJson).Has("guia-ameacas") ? Results.NotFound() : null;
     }
+
+    internal static async Task<bool> AttackAttributes(AppDbContext db, Guid campaignId, ThreatCommand command, CancellationToken ct) =>
+        command.Action is "attack" or "attack-damage" or "attack-critical" &&
+        await OptionEnabled(db, campaignId, "estudos-atributos", ct);
 
     internal static async Task<bool> NarrativeEnabled(AppDbContext db, Guid campaignId, ThreatCommand command, CancellationToken ct)
     {

@@ -11,7 +11,8 @@ public sealed record ThreatAttack(string Id, string Name, string Attribute = "fo
     int Count = 1, int Margin = 20, int Multiplier = 2, int Ammunition = -1, int Cost = 0,
     string Action = "standard", string Range = "", string Effect = "");
 public sealed record ThreatAbility(string Id, string Name, string Action = "standard", int Cost = 0, string Roll = "",
-    int MaximumUses = 0, int RemainingUses = 0, string Recharge = "manual", string Description = "", bool MentalOnly = false);
+    int MaximumUses = 0, int RemainingUses = 0, string Recharge = "manual", string Description = "", bool MentalOnly = false,
+    string Range = "", string Target = "", string Resistance = "", string Duration = "", string Frequency = "", string Countermeasure = "");
 public sealed record ThreatDefense(string Id, string Type = "all", string Effect = "reduction", int Amount = 0,
     string SourceKind = "base", string SourceId = "base", string Source = "", string[]? Except = null, bool DisabledByEnigma = false);
 public sealed record ThreatPresence(bool Enabled = false, int Difficulty = 10, string Damage = "1d6", int? ImmuneNex = null);
@@ -93,7 +94,7 @@ public static class ParanormalThreatSchema
             bool Id(string? id) => id is not null && Key.IsMatch(id);
             bool Text(string? value,int max) => value is not null && value.Length <= max;
             Require(sheet.TemplateId == "ordem_paranormal" && sheet.Version == 1 && sheet.RulesetVersion == "1.3", "Versão de ficha de ameaça não suportada.");
-            Require(sheet.Kind is "paranormal" or "human" or "animal" && sheet.Size is "tiny" or "small" or "medium" or "large" or "huge" or "colossal", "Tipo ou tamanho de ameaça inválido.");
+            Require(sheet.Kind is "paranormal" or "human" or "animal" or "machine" && sheet.Size is "tiny" or "small" or "medium" or "large" or "huge" or "colossal", "Tipo ou tamanho de ameaça inválido.");
             Require(sheet.Element == "none" || Elements.Contains(sheet.Element), "Elemento inválido.");
             Require(sheet.Challenge is >= 0 and <= 9999 && sheet.Defense is >= 0 and <= 9999 && sheet.Speed is >= 0 and <= 999, "VD, Defesa ou deslocamento fora dos limites.");
             Require(sheet.Fortification is >=0 and <=100,"Fortificação deve ficar entre 0 e 100% (100% já impede todos os críticos).");
@@ -127,6 +128,9 @@ public static class ParanormalThreatSchema
             foreach(var ability in sheet.Abilities!)
             {
                 Require(ability is not null && Id(ability.Id) && ids.Add(ability.Id) && Text(ability.Name,120) && ability.Name.Length>0 && ActionKinds.Contains(ability.Action) && ability.Cost is >= 0 and <= 9999 && ability.MaximumUses is >= 0 and <= 9999 && ability.RemainingUses>=0 && ability.RemainingUses<=ability.MaximumUses && ability.Recharge is "manual" or "turn" or "scene" && Text(ability.Description,4000) && Text(ability.Roll,160),"Habilidade inválida ou repetida.");
+                Require(Text(ability!.Range,160) && Text(ability.Target,240) && Text(ability.Resistance,240) &&
+                    Text(ability.Duration,160) && Text(ability.Frequency,160) && Text(ability.Countermeasure,1000),
+                    "Confira alcance, alvo, resistência, duração, frequência e contramedida da habilidade.");
                 if(ability!.Roll.Length>0) DamageFormula.Parse(ability.Roll,state);
                 Require(!sheet.Incorporeal || !UsesStrength(ability.Roll),"Ameaças incorpóreas não têm Força. Ajuste a fórmula da habilidade.");
             }

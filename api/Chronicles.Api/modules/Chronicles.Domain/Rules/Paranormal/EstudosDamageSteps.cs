@@ -36,4 +36,39 @@ public static class EstudosDamageSteps
     }
 
     private static int TwiceMean((int Count, int Sides) pool) => pool.Count == 0 ? 2 : pool.Count * (pool.Sides + 1);
+
+    // Usos Extras de Atributos, Força. This is an extra die, independent of the
+    // weapon's steps and critical multiplier. Keep the original saved expression.
+    public static string? StrengthDie(int strength)
+    {
+        if (strength < 1) return null;
+        var index = Array.IndexOf(Ladder, (1, 4)) + strength - 1;
+        RuleState.Require(index < Ladder.Length, "Força acima da escala de dano suportada.");
+        var pool = Ladder[index];
+        return $"{pool.Count}d{pool.Sides}";
+    }
+
+    internal static string ReplaceStrength(RuleState state, ref string basis, ref string extra)
+    {
+        if (StrengthDie(state.N("forca")) is not { } die) return "";
+        var replaced = false;
+        string Remove(string formula)
+        {
+            if (!formula.Contains("{forca}", StringComparison.OrdinalIgnoreCase)) return formula;
+            // Validate before editing so an invalid operator sequence cannot become valid.
+            DamageFormula.Parse(formula, state);
+            return System.Text.RegularExpressions.Regex.Replace(formula.Replace(" ", ""),
+                @"(^|\+)\{forca\}(?=$|[+-])", match =>
+                {
+                    RuleState.Require(!replaced, "Use um único bônus de Força no dano corpo a corpo.");
+                    replaced = true;
+                    return match.Groups[1].Value + "0";
+                }, System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        }
+        basis = Remove(basis);
+        extra = Remove(extra);
+        if (!replaced) return "";
+        extra = extra == "0" ? die : extra + "+" + die;
+        return $" Força substituída por {die} adicional.";
+    }
 }

@@ -18,7 +18,7 @@ public static class ParanormalPursuits
         [("standard", 3, 3), ("short", 2, 2), ("long", 5, 3), ("extended", 7, 3)];
 
     public static bool Reserved(string key) => key.StartsWith(Prefix, StringComparison.Ordinal);
-    public static bool Handles(string action) => action is "pursuit-start" or "pursuit-roll" or "pursuit-confirm" or "pursuit-close";
+    public static bool Handles(string action) => action is "pursuit-start" or "pursuit-roll" or "pursuit-support" or "pursuit-confirm" or "pursuit-close";
 
     public static PursuitView Read(SystemDefinition system, RuleState state)
     {
@@ -37,7 +37,11 @@ public static class ParanormalPursuits
         RuleChoice[] moves = !enabled || closed ? [] :
         [
             new("regular", "Prosseguir"),
-            .. (transport.Id == "foot" ? new RuleChoice[] { new("shortcut", "Cortar caminho"), new("effort", "Esforço extra") } : []),
+            .. (transport.Id == "foot" ? new RuleChoice[] { new("shortcut", "Cortar caminho"), new("effort", "Esforço extra"),
+                new("sacrifice", "Sacrifício") } : []),
+            .. (transport.Id == "foot" && role == "prey" ? new RuleChoice[] { new("obstacle", "Criar obstáculo") } : []),
+            .. (transport.Id == "foot" && role == "prey" && HasRoll(system, "per_luta")
+                ? new RuleChoice[] { new("hinder", "Atrapalhar") } : []),
             .. (transport.Id == "foot" && role == "prey" && successes > 0 && HasRoll(system, "per_furtividade")
                 ? new RuleChoice[] { new("hide", "Despistar") } : []),
             .. (alternatives.Length > 0 ? new RuleChoice[] { new("alternate", "Usar outra perícia") } : [])
@@ -81,17 +85,42 @@ public static class ParanormalPursuits
         var key = move switch { "hide" => "per_furtividade", "alternate" => command.Expression ?? "", _ => view.Skill! };
         if (move == "alternate")
             RuleState.Require(view.Alternatives.Any(choice => choice.Value == key), "Selecione uma perícia alternativa ainda disponível.");
+        if (command.Action == "pursuit-support")
+        {
+            if (move == "obstacle")
+            {
+                var attribute = command.Expression ?? "forca";
+                RuleState.Require(ParanormalAttributes.Choices.Any(x => x.Value == attribute) &&
+                    system.Fields.Any(field => field.Key == attribute && field.Type == "number"),
+                    "Escolha um atributo aprovado pela mesa.");
+                var check = D20Checks.ParanormalExpression(state, attribute, command.Circumstance);
+                return $"Criar obstáculo · {state.Roll(check)} contra DT 15. Se confirmado, reduza a DT de Atletismo da rodada em 5.";
+            }
+            RuleState.Require(move == "hinder", "Esta ação não oferece teste auxiliar.");
+            var fight = D20Checks.Expression(system, state, "per_luta", additionalModifier: command.Circumstance);
+            return $"Atrapalhar · Luta {state.Roll(fight)} contra Luta ou Reflexos. Se confirmado, a outra presa usa −2 dados em Atletismo.";
+        }
         if (command.Action == "pursuit-roll")
         {
-            var diceAdjustment = move switch { "shortcut" => -2, "effort" => 1, _ => 0 };
+            RuleState.Require(move != "sacrifice", "Sacrifício exige a confirmação da falha, sem teste.");
+            var diceAdjustment = move switch { "shortcut" => -2, "effort" => 1, "obstacle" or "hinder" => -1, _ => 0 };
+            if (command.PursuitContext is { } context)
+            {
+                RuleState.Require(view.Setup!.Transport == "foot" && (!context.Hindered || view.Setup.Role == "prey"),
+                    "Os ajustes da rodada exigem uma perseguição a pé. Só presas podem ser atrapalhadas.");
+                if (context.Sacrifice) diceAdjustment++;
+                if (context.Hindered && key == "per_atletismo") diceAdjustment -= 2;
+            }
             var expression = D20Checks.Expression(system, state, key, additionalModifier: command.Circumstance, additionalDice: diceAdjustment);
             var total = state.Roll(expression);
-            var difficulty = view.Setup!.Difficulty == 0 ? "teste oposto" : $"DT {view.Setup.Difficulty}";
+            var reduction = key == "per_atletismo" && command.PursuitContext?.Obstacle == true ? 5 : 0;
+            var difficulty = view.Setup!.Difficulty == 0 ? "teste oposto" : $"DT {view.Setup.Difficulty - reduction}";
             var effort = move == "effort" ? $" Esforço extra: referência de {view.ExtraEfforts + 1}d4 PV para a mesa." : "";
             return $"{system.Fields.Single(field => field.Key == key).Label}: {total} · {difficulty}.{effort}";
         }
         RuleState.Require(command.Amount is 0 or 1, "Confirme sucesso ou falha conforme a decisão da mesa.");
         var succeeded = command.Amount == 1;
+        RuleState.Require(move != "sacrifice" || !succeeded, "Em Sacrifício, confirme uma falha.");
         if (succeeded) state.Set(Successes, Math.Min(view.SuccessGoal, view.Successes + (move is "shortcut" or "hide" ? 2 : 1)));
         else state.Set(Failures, Math.Min(view.FailureLimit, view.Failures + (move == "hide" ? 2 : 1)));
         if (move == "effort") state.Set(Efforts, view.ExtraEfforts + 1);
@@ -116,3 +145,5 @@ public static class ParanormalPursuits
     private static bool HasRoll(SystemDefinition system, string key) =>
         system.Fields.Any(field => field.Key == key && field.Type == "number" && field.RollExpression is not null);
 }
+
+public sealed record PursuitRound(bool Obstacle = false, bool Sacrifice = false, bool Hindered = false);

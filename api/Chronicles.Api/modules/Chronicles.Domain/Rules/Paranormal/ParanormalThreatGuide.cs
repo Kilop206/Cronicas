@@ -1,6 +1,7 @@
 namespace Chronicles.Domain;
 
 public sealed record ThreatGuideRange(int Minimum, int Maximum);
+public sealed record ThreatDurability(decimal EffectiveHealth, decimal Rounds, ThreatGuideRange Expected, string Comparison);
 public sealed record ThreatBaseline(int Vd, int Health, int Defense, int AttackDice, int AttackBonus, int Difficulty, int DamagePerRound);
 public sealed record ThreatAttributeGuide(ThreatGuideRange Total, int Maximum, int WeakSave, int AverageSave, int StrongSave);
 public sealed record ThreatProtectionGuide(ThreatGuideRange MundaneReduction, ThreatGuideRange ElementalReduction,
@@ -149,6 +150,22 @@ public static partial class ParanormalThreatGuide
     }
 
     public static int NarrativeInitiative(int dice, int bonus) => ParanormalNarrativeCombat.Initiative(dice, bonus);
+    // Guide v0.2 pp. 5 and 9. Use raw party DPR here, as reduction is already in effective HP.
+    public static ThreatDurability Durability(int health, int healing, decimal percent, decimal damagePerRound, string? category)
+    {
+        RuleState.Require(percent is >= 0.01m and <= 100 && damagePerRound is >= 0.01m and <= 1000000 &&
+            health is >= 0 and <= 9999 && healing is >= 0 and <= 1000000,
+            "Confira os PV, a cura total, o percentual recebido e o dano médio do grupo.");
+        ThreatGuideRange expected = category switch
+        {
+            "minion" => new(1,1), "common" => new(2,3), "elite" => new(3,5),
+            "boss" => new(5,7), "phases" => new(6,10),
+            _ => throw new ArgumentException("Escolha o porte do encontro.")
+        };
+        var effective = EffectiveHealth(health, healing, percent / 100m);
+        var rounds = effective / damagePerRound;
+        return new(effective, rounds, expected, rounds < expected.Minimum ? "abaixo" : rounds > expected.Maximum ? "acima" : "dentro");
+    }
     public static decimal EffectiveHealth(int health, int expectedHealing, decimal damageFraction)
     {
         RuleState.Require(health >= 0 && expectedHealing >= 0 && damageFraction is > 0 and <= 1, "Informe PV, cura e fração de dano recebido.");

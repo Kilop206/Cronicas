@@ -13,7 +13,8 @@ public static class ParanormalThreatRules
         "presence" or "maneuver" or "check" or "damage-preview" or "ability" or "initiative-narrative";
 
     public static ThreatResult Apply(ParanormalThreatSheet sheet,int health,int maximum,ThreatCommand command,Func<int,int> draw,
-        bool narrativeEnabled = false, bool bossEnabled = false, bool phaseEnabled = false, bool adaptationEnabled = false)
+        bool narrativeEnabled = false, bool bossEnabled = false, bool phaseEnabled = false, bool adaptationEnabled = false,
+        bool extraAttributes = false)
     {
         if(ParanormalThreatSchema.Validate(sheet) is {} error) throw new ArgumentException(error);
         RuleState.Require(command.Amount is >= 0 and <= 9999 && command.Circumstance is >= -999 and <= 999 &&
@@ -54,6 +55,10 @@ public static class ParanormalThreatRules
                 var attack = attacks.SingleOrDefault(a => a.Id == command.Option) ?? throw new ArgumentException("Ataque não encontrado.");
                 RuleState.Require(horde is null || horde.CapableAttackers > 0, "A horda está sem integrantes capazes de atacar.");
                 var totals = new List<int>();
+                var basis = attack.Damage;
+                var extra = attack.ExtraDamage;
+                var strength = extraAttributes && !sheet.Incorporeal && attack.Style == "melee" && command.Action != "attack"
+                    ? EstudosDamageSteps.ReplaceStrength(s, ref basis, ref extra) : "";
                 for (var i = 0; i < attack.Count; i++)
                 {
                     if (command.Action == "attack")
@@ -61,18 +66,19 @@ public static class ParanormalThreatRules
                         var attributeKey = sheet.Incorporeal ? "agilidade" : attack.Attribute;
                         var ranged = attack.Style == "ranged";
                         var severity = D20Conditions.Severity(s, attributeKey, ranged ? "per_pontaria" : "per_luta", true, ranged, true);
-                        totals.Add(s.Roll(D20Checks.ParanormalExpression(s, attributeKey, attack.Bonus + command.Circumstance, severity)));
+                        var agility = ranged && extraAttributes ? s.N("agilidade") : 0;
+                        totals.Add(s.Roll(D20Checks.ParanormalExpression(s, attributeKey, attack.Bonus + command.Circumstance + agility, severity)));
                     }
                     else
                     {
                         var multiplier = command.Action == "attack-critical" ? attack.Multiplier : 1;
                         var groupMultiplier = horde?.DamageMultiplier ?? 1;
                         totals.Add(command.Narrative
-                            ? ParanormalNarrativeCombat.Damage(attack.Damage, s, multiplier, attack.ExtraDamage, command.Circumstance) * groupMultiplier
-                            : ParanormalHorde.MultiplyRoll(s, DamageFormula.Roll(attack.Damage, s, multiplier, attack.ExtraDamage, command.Circumstance), groupMultiplier));
+                            ? ParanormalNarrativeCombat.Damage(basis, s, multiplier, extra, command.Circumstance) * groupMultiplier
+                            : ParanormalHorde.MultiplyRoll(s, DamageFormula.Roll(basis, s, multiplier, extra, command.Circumstance), groupMultiplier));
                     }
                 }
-                return Result($"{attack.Name}{(command.Narrative && command.Action != "attack" ? " · dano narrativo" : "")}: {string.Join(" / ", totals)}.");
+                return Result($"{attack.Name}{(command.Narrative && command.Action != "attack" ? " · dano narrativo" : "")}: {string.Join(" / ", totals)}.{strength}");
             case "initiative-narrative":
                 var initiative = sheet.Skills.SingleOrDefault(skill => skill.Id == "iniciativa")
                     ?? throw new ArgumentException("Cadastre a perícia Iniciativa na ficha.");

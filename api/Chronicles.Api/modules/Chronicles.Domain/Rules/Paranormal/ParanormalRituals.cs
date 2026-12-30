@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Chronicles.Domain;
 
 public sealed record RitualCommand(string Variant = "base", string Source = "class", int Stage = 1,
-    bool Confirmed = false, int? ActualEffort = null);
+    bool Confirmed = false, int? ActualEffort = null, bool Secondary = false);
 public sealed record KnownRitual(string Id, string Name, string Element, int Circle, int Acquisition);
 public sealed record RitualLearningSlot(int Level, int Remaining, int MaximumCircle);
 public sealed record ParanormalRitualView(KnownRitual[] Known, RitualLearningSlot[] ClassSlots, int MaximumCircle,
@@ -16,7 +16,7 @@ public static class ParanormalRituals
     public const string UnknownRitual = "rituais-desconhecidos";
     private const string Prefix = "op_ritual_";
     private const int Power = 30, Study = 31, Granted = 32;
-    private static readonly int[] BaseEffort = [1, 3, 6, 10];
+    // O custo básico também é exposto pelo catálogo para consulta antes do aprendizado.
 
     public static bool Handles(string action) => action is "ritual-register" or "ritual-assess" or "ritual-study-check" or
         "ritual-known-cost" or "ritual-known-effect" or "ritual-unknown-check" or "ritual-disaster";
@@ -98,7 +98,7 @@ public static class ParanormalRituals
         if (unknown) VerifyUnknown(state, ritual, view, registered, input);
         else RuleState.Require(registered, "Registre o ritual conhecido antes de consultar a conjuração.");
         var variant = Variant(ritual, input, view, state, unknown);
-        var effort = input.ActualEffort ?? (BaseEffort[ritual.Circle - 1] + (variant?.ExtraEffort ?? 0));
+        var effort = input.ActualEffort ?? (ritual.BaseEffort + (variant?.ExtraEffort ?? 0));
         RuleState.Require(effort is >= 1 and <= 100, "Informe o custo final entre 1 e 100 PE.");
         var ritualDt = RitualDifficulty(state, progression.Level);
         var costDt = 20 + effort;
@@ -111,7 +111,7 @@ public static class ParanormalRituals
             "ritual-known-cost" when fear => $"{ritual.Name}: {effort} SAN e {fearLoss} SAN máxima. A mesa registra as perdas.",
             "ritual-known-cost" => CastCheck(state, ritual, costDt, costDt, effort, command.Circumstance, false),
             "ritual-unknown-check" => CastCheck(state, ritual, costDt + 5, costDt, effort, command.Circumstance, true, fearLoss),
-            "ritual-known-effect" => RollEffect(state, ritual, variant, input.Variant, command.Narrative),
+            "ritual-known-effect" => RollEffect(state, ritual, variant, input, command.Narrative),
             _ => throw new ArgumentException("Ação de ritual inválida.")
         };
     }
@@ -207,17 +207,19 @@ public static class ParanormalRituals
         return result;
     }
 
-    private static string RollEffect(RuleState state, RitualDefinition ritual, RitualVariant? advanced, string variant, bool narrative)
+    private static string RollEffect(RuleState state, RitualDefinition ritual, RitualVariant? advanced, RitualCommand input, bool narrative)
     {
-        var formula = variant == "base" ? ritual.Formula : advanced?.Formula;
+        var secondary = input.Variant == "base" ? ritual.Secondary : advanced?.Secondary;
+        var formula = input.Secondary ? secondary?.Formula : input.Variant == "base" ? ritual.Formula : advanced?.Formula;
+        var kind = input.Secondary ? secondary?.Kind : ritual.FormulaKind;
         RuleState.Require(formula is not null, "Use a rolagem de fórmula livre para este efeito.");
         if (narrative)
         {
-            RuleState.Require(ritual.FormulaKind == "dano" && state.CampaignRules?.Has(ParanormalNarrativeCombat.Option) == true,
+            RuleState.Require(kind == "dano" && state.CampaignRules?.Has(ParanormalNarrativeCombat.Option) == true,
                 "O dano fixo exige Combate Narrativo e um efeito de dano.");
             return $"{ritual.Name}: dano narrativo {ParanormalNarrativeCombat.Damage(formula!, state, 1, "0", 0)}.";
         }
-        return $"{ritual.Name}: {ritual.FormulaKind} {DamageFormula.Roll(formula!, state)}. A mesa aplica o resultado.";
+        return $"{ritual.Name}: {kind} {DamageFormula.Roll(formula!, state)}. A mesa aplica o resultado.";
     }
 
     private static string RollDisaster(RuleState state, RitualDefinition ritual, ParanormalProgressionView progression) =>

@@ -30,6 +30,8 @@ public static class CharacterSheetValidation
         if (accessError is not null) return new() { ["fields"] = [accessError] };
         foreach (var (key, value) in values)
         {
+            if (key is EstudosConsciousness.Field or EstudosToxicology.Field && ruleExecution && definition?.TemplateId == "ordem_paranormal" &&
+                SheetRuleActions.Supports(definition)) continue;
             if (fields.Length == 0)
             {
                 // A model may retire its last declared field. Keep archived structured values unchanged,

@@ -25,14 +25,88 @@ public static class ParanormalCoverageTests
         VerifyInventory();
         VerifyBossEconomy();
         VerifyRituals();
+        VerifyTemporaryPoints();
         VerifyHorde();
         VerifyWeaponCatalogue();
         VerifyWeaponModifications();
         VerifyPursuits();
         VerifyEngineering();
         VerifyDamageStepsAndSessionRolls();
+        VerifyStrengthAndDurability();
+        VerifyToxicology();
         VerifyThreatDevelopment();
         Console.WriteLine("Ordem: treinamento, atributos de Estudos, Combate Narrativo, inventário, rituais, chefes e hordas validados.");
+    }
+
+    private static void VerifyToxicology()
+    {
+        var rules = new ParanormalCampaignRules { Options = ["estudos-toxicologia","estudos-implantes"] };
+        var state = new RuleState(Input("especialista"),campaignRules:rules);
+        ParanormalAttributes.Assign(state,new(2,1,2,2,2));
+        state.Field("vigor",5);
+        var sheet = state.Export();
+        ToxicologyView Read() => SheetRuleActions.Describe(System,sheet,rules).Progression!.Toxicology!;
+        void Apply(string action,int amount=0) => sheet = SheetRuleActions.Apply(System,sheet,new(action,amount),_=>5,rules).Character;
+        var add = new RuleCommand("tox-add", Substance:new("Substância A",2,true,"sensory",3));
+        Reject(()=>SheetRuleActions.Apply(System,sheet,add,_=>5));
+        sheet = SheetRuleActions.Apply(System,sheet,add,_=>5,rules).Character;
+        Reject(()=>SheetRuleActions.Apply(System,sheet,add,_=>5,rules));
+        Check(Read() is { Limit:5, Clearance:2 } && Read().Entries[0] is { Difficulty:25, Required:6, Skill:"per_fortitude" },
+            "Vigor temporário não altera toxicidade e grau elevado requer seis sucessos.");
+        Apply("tox-processor");
+        Check(Read() is { Limit:7, Clearance:3 }, "Processador de toxinas altera limite e eliminação.");
+        for(var grade=1;grade<=3;grade++)
+        {
+            Apply("tox-dose"); Apply("tox-dose");
+            Check(Read().Entries[0].Record.Scenes==1,"Doses na mesma cena contam uma única cena.");
+            Apply("scene"); Apply("tox-dose"); Apply("scene"); Apply("tox-dose");
+            Check(Read().Entries[0].Record.Grade==grade,"Tolerância exige três cenas.");
+            Apply("tox-interlude");
+        }
+        Check(Read().Entries[0] is { Dose:3, Benefit:"Sem benefícios" } && Read().Critical,"Tolerância cumulativa e faixa crítica.");
+        Apply("tox-interlude"); Apply("tox-interlude");
+        Check(Read().Entries[0].Record.Grade==2,"Dois interlúdios sem uso reduzem um grau.");
+        Apply("tox-dependent"); Apply("tox-success"); Apply("tox-sleep");
+        Check(Read().Total==0 && Read().Entries[0].Record is { Grade:2, Dependent:true, Successes:1 },
+            "Dormir não apaga dependência, tolerância ou progresso.");
+        Check(new[]{10,11,15,16,20,21,25,26}.Select(EstudosToxicology.Category).SequenceEqual(["0","I","I","II","II","III","III","IV"]),
+            "Categorias dos venenos sem categoria declarada.");
+    }
+
+    private static void VerifyStrengthAndDurability()
+    {
+        var rules = new ParanormalCampaignRules { Options = ["estudos-atributos", "combate-narrativo", EstudosDamageSteps.Option] };
+        var sheet = Input("combatente");
+        sheet.Fields!["forca"] = JsonSerializer.SerializeToElement(3);
+        void Weapon(string skill, string formula) => sheet.Fields![WeaponActions.FieldKey] = JsonSerializer.SerializeToElement(new[]
+            { new { nome = "Teste", dano = formula, dano_extra = "1d4", multiplicador = 2, @base = skill } });
+        Weapon("per_luta","1d8+{forca}+2");
+        var cmd = new RuleCommand("attack-critical", Option:"0");
+        var basic = SheetRuleActions.Apply(System,sheet,cmd,_=>2);
+        var modified = SheetRuleActions.Apply(System,sheet,cmd with { DamageSteps = 1 },_=>2,rules);
+        Check(basic.Rolls[0].Total == 11 && modified.Rolls[0].Total == 10 &&
+            modified.Rolls[0].Expression == "2d10+1d4+1d8+2" && modified.Character == sheet,
+            "Força substitui apenas o bônus de Luta e fica fora do crítico e dos passos da arma.");
+        var narrative = SheetRuleActions.Apply(System,sheet,cmd with { Narrative = true },_=>2,rules);
+        Check(narrative.Rolls.Length == 0 && narrative.Message.Contains("narrativo 16."), "Força também usa a média baixa no Combate Narrativo.");
+        Weapon("per_pontaria","1d8+{forca}+2");
+        Check(SheetRuleActions.Apply(System,sheet,cmd,_=>2,rules).Rolls[0].Total == 11, "Arremesso preserva o bônus fixo.");
+        Weapon("per_luta","1d8+{forca}+{forca}");
+        Reject(()=>SheetRuleActions.Apply(System,sheet,cmd,_=>2,rules));
+        var machine = new ParanormalThreatSheet { Kind = "machine", Attributes = new(3,2),
+            Attacks = [new("garra","Garra", Damage:"1d8+{forca}"),new("disparo","Disparo", Style:"ranged", Attribute:"agilidade")],
+            Abilities = [new("campo","Campo", Countermeasure:"Desconectar o emissor")] };
+        var claw = ParanormalThreatRules.Apply(machine,18,20,new("attack-critical","garra"),_=>2,extraAttributes:true);
+        var shot = ParanormalThreatRules.Apply(machine,18,20,new("attack","disparo"),_=>2,extraAttributes:true);
+        Check(claw.Rolls[0].Expression == "2d8+1d6" && shot.Rolls[0].Modifier == 3 && claw.Health == 18 && claw.Sheet == machine,
+            "Ataques de máquina aceitam atributos de Estudos sem modificar estado.");
+        Check(ParanormalThreatSchema.Validate(machine with { Abilities = [new("campo","Campo", Countermeasure:new string('a',1001))] }) is not null,
+            "Limite de contramedida validado no domínio.");
+        var simulation = ParanormalThreatGuide.Durability(400,0,70,100,"boss");
+        Check(Math.Round(simulation.EffectiveHealth)==571 && simulation.Comparison=="dentro" && simulation.Expected==new ThreatGuideRange(5,7),
+            "Exemplo de PV efetivos do Guia p. 5 e duração da p. 9.");
+        Reject(()=>ParanormalThreatGuide.Durability(400,0,0,100,"common"));
+        Reject(()=>ParanormalThreatGuide.Durability(400,0,80,0,"common"));
     }
 
     private static void VerifyDamageStepsAndSessionRolls()
@@ -218,6 +292,27 @@ public static class ParanormalCoverageTests
         Check(removed.Sheet.Development?.Adaptations?.Length == 1 && removed.Health == 75, "A remoção libera espaço para uma nova adaptação.");
     }
 
+    private static void VerifyTemporaryPoints()
+    {
+        var state = new RuleState(Input("combatente"));
+        ParanormalRules.Apply(state, new("temporary-scene", 4, "health"));
+        ParanormalRules.Apply(state, new("temporary-manual", 3, "sanity"));
+        ParanormalRules.Apply(state, new("temporary-scene", 2, "mana"));
+        var initial = state.Export();
+        var roll = SheetRuleActions.Apply(System, initial, new("ritual-roll", Expression: "2d6"), _ => 3);
+        Check(roll.Character == initial && roll.Rolls.Single().Total == 6, "Rolagens preservam o saldo temporário.");
+        ParanormalRules.Apply(state, new("temporary-adjust", 3, "health"));
+        Check(state.Health == 8 && state.MaxHealth == 9 && state.Get("op_temp_health") == 1, "Usa os PV temporários antes dos comuns.");
+        ParanormalRules.Apply(state, new("spend", 3, "minimum"));
+        Check(state.Mana == 2 && state.Get("op_temp_mana") == 0 && state.Get("pe_turno") == 3, "O gasto de PE respeita saldo e limite.");
+        ParanormalRules.Apply(state, new("scene"));
+        Check(state.Get("op_temp_health") == 0 && state.Get("op_temp_sanity") == 3, "Só expira o saldo com duração de cena.");
+        ParanormalRules.Apply(state, new("temporary-adjust", 5, "sanity"));
+        Check(state.Sanity == 5 && state.Get("op_temp_sanity_manual") == 0, "O ajuste excedente atinge o saldo comum.");
+        Reject(() => ParanormalRules.Apply(state, new("temporary-scene", 4, "campo")));
+        Reject(() => ParanormalRules.Apply(state, new("temporary-adjust", 1, "health")));
+    }
+
     private static void VerifyRituals()
     {
         var catalogue = ParanormalRitualCatalogue.Available(null);
@@ -261,6 +356,62 @@ public static class ParanormalCoverageTests
             "Surto elemental usa 3d12 por círculo sem alterar fichas.");
         var study = SheetRuleActions.Apply(System, prepared, new("ritual-study-check", Option: "esfolar", Ritual: new(Confirmed: true)), _ => 2, rules);
         Check(study.Character == prepared && study.Message.Contains("DT 20"), "O teste de estudo fica separado do aprendizado.");
+        var expanded = rules with { Options = ["nex-experiencia", "estudos-rituais"] };
+        (string Id, string? Basic, string? Student, string True)[] examples =
+        [
+            ("aurora-de-vidro", "12d6", "15d6", "18d6"),
+            ("banquete-de-espinhos", "8d8", "10d8", "10d8"),
+            ("bilhar-de-luz", "5d8", "7d8", "7d8"),
+            ("carrossel-de-lodo", null, null, "4d8"),
+            ("catedral-de-nervos", "6d8", "8d8", "8d8"),
+            ("colheita-de-horas", "8d6", "10d6", "10d6"),
+            ("curto-no-horizonte", "8d8", "10d8", "12d8"),
+            ("desvio-de-queda", "4d6", "8d6", "8d6"),
+            ("espiral-de-queda", "4d8", "6d8", "6d8"),
+            ("expurgo-de-nomes", "10d8", "12d8", "14d8"),
+            ("fios-de-tendao", null, null, "3d6"),
+            ("jardim-de-ossos", "4d6", "4d6", "6d6"),
+            ("lingua-de-gancho", "2d8", "4d8", "5d8"),
+            ("lodo-nos-calcanhares", "2d6", "4d6", "4d6"),
+            ("mandibula-do-tempo", "14d8", "17d8", "20d8"),
+            ("maos-sob-a-pele", "6d8", "8d8", "8d8"),
+            ("mare-de-mandibulas", "12d8", "15d8", "18d8"),
+            ("palpebras-de-carne", null, null, "2d6"),
+            ("roleta-de-cores", "2d6", "3d6", "3d6"),
+            ("sentenca-em-aberto", "6d8", "8d8", "8d8"),
+            ("sepultura-circular", null, "4d8", "4d8"),
+            ("tempestade-engarrafada", "12d8", "15d8", "10d8"),
+            ("tribunal-de-vidro", null, "4d8", "4d8")
+        ];
+        foreach (var (id, basic, student, full) in examples)
+        {
+            var caster = new RuleState(Input("ocultista"), campaignRules: expanded);
+            caster.Set(ParanormalProgression.LevelKey, 17);
+            ParanormalRituals.Apply(caster, new("ritual-register", Option: id, Ritual: new(Stage: 17)),
+                ParanormalProgression.Read(caster, expanded));
+            var actor = caster.Export();
+            foreach (var (form, expression) in new[] { ("base", basic), ("discente", student), ("verdadeiro", full) })
+            {
+                var effect = new RuleCommand("ritual-known-effect", Option: id, Ritual: new(form));
+                if (expression is null)
+                {
+                    Reject(() => SheetRuleActions.Apply(System, actor, effect, _ => 1, expanded));
+                    continue;
+                }
+                var result = SheetRuleActions.Apply(System, actor, effect, _ => 1, expanded);
+                Check(result.Character == actor && result.Rolls.Single().Total == int.Parse(expression.Split('d')[0]),
+                    $"Rolagem independente de {id} na forma {form}.");
+            }
+            var additional = new RuleCommand("ritual-known-effect", Option: id, Ritual: new("verdadeiro", Secondary: true));
+            var expected = id switch { "banquete-de-espinhos" => 5, "bilhar-de-luz" or "catedral-de-nervos" => 3,
+                "maos-sob-a-pele" => 2, "roleta-de-cores" => 1, _ => 0 };
+            if (expected == 0) Reject(() => SheetRuleActions.Apply(System, actor, additional, _ => 1, expanded));
+            else
+            {
+                var second = SheetRuleActions.Apply(System, actor, additional, _ => 1, expanded);
+                Check(second.Character == actor && second.Rolls.Single().Total == expected, $"Efeito adicional de {id}.");
+            }
+        }
     }
 
     private static void VerifyHorde()
@@ -337,6 +488,7 @@ public static class ParanormalCoverageTests
         var skills = origins.SelectMany(entry => new[] { entry.First!, entry.Second! }).Concat(Skills).Distinct().ToArray();
         var schema = System with { Fields = [.. System.Fields, .. skills.Except(Skills)
             .Select(skill => Field("per_" + skill, "number", $"{{agilidade}}d20kh1+{{per_{skill}}}"))] };
+        VerifyConsciousness(schema, rules);
         foreach (var item in origins)
         {
             var state = new RuleState(Input("combatente"), campaignRules: rules);
@@ -499,6 +651,50 @@ public static class ParanormalCoverageTests
         Check(next.Sheet.SoloBoss == new ThreatBossRound(2, 3, 5, 3) &&
             next is { Health: 30, Rolls.Length: 0 } && next.Sheet.Effort == 4 && baseSheet.SoloBoss is null,
             "A rodada seguinte renova os contadores sem efeitos sobre recursos nem ficha original.");
+    }
+
+    private static void VerifyConsciousness(SystemDefinition schema, ParanormalCampaignRules rules)
+    {
+        var s = new RuleState(Input("combatente"), campaignRules: rules);
+        ParanormalAttributes.Assign(s, new(2, 1, 3, 1, 2));
+        ParanormalTraining.Apply(schema, s, 1, new("training-initial", Training: new(
+            ["per_intuicao","per_vontade"], ["per_luta","per_reflexos"],
+            ["per_iniciativa","per_acrobacia","per_crime","per_pilotagem"], "amalgamado")));
+        s.Set("cond_abalado", -1);
+        var first = s.Export();
+        var create = new RuleCommand("consciousness-create", 1, "ocultista", CompanionName: "Íris",
+            Training: new([], ["per_ocultismo","per_vontade"],
+                ["per_ciencias","per_medicina","per_tecnologia","per_atletismo","per_diplomacia"]));
+        CharacterSheetState Apply(CharacterSheetState input, RuleCommand command) =>
+            SheetRuleActions.Apply(schema, input, command, _ => 3, rules).Character;
+        Reject(() => Apply(first, create with { Amount = 0 }));
+        Reject(() => Apply(first, create with { Training = null }));
+        Reject(() => Apply(first with { Health = 18, MaxHealth = 20 }, create));
+        var paired = Apply(first, create);
+        Check(paired is { MaxHealth: 14, MaxMana: 3, MaxSanity: 12, Mana: 3, Health: 8, Sanity: 7 },
+            "Os menores máximos são independentes, e o vínculo não cura.");
+        Reject(() => Apply(paired, create));
+        Reject(() => Apply(paired, new("origin-use", 1)));
+        Check(SheetRuleActions.ValidateStateAccess(schema, paired.Fields!, first.Fields!, false) is not null,
+            "Autossalvamento não remove o vínculo.");
+        var swap = new RuleCommand("consciousness-switch", Option: "combat");
+        Reject(() => Apply(paired with { Mana = 1 }, swap));
+        var active = Apply(paired, swap);
+        var second = new RuleState(active, campaignRules: rules);
+        Check(active is { Name: "Íris", Health: 8, Sanity: 7, Mana: 1 } && second.Get("pe_turno") == 2 &&
+            second.Get("cond_abalado") == -1 && second.N("intelecto") == 1 && second.N("presenca") == 3 &&
+            second.N("agilidade") == 2 && second.Text("classe_regra") == "ocultista" &&
+            ParanormalTraining.Bonus(second, "per_luta") == 0 && ParanormalTraining.Bonus(second, "per_ocultismo") == 5,
+            "A troca mantém o corpo e separa perícias e atributos mentais.");
+        Reject(() => Apply(active with { Mana = 3 }, swap));
+        var roll = SheetRuleActions.Apply(schema, active, new("test", Option: "per_ocultismo"), _ => 7, rules);
+        Check(roll.Character == active && roll.Rolls.Length == 1, "O teste da consciência ativa preserva as duas fichas.");
+        var nextScene = Apply(active with { Mana = 3 }, new("scene"));
+        var original = Apply(nextScene, swap with { Option = "outside" });
+        var back = new RuleState(original);
+        Check(original.Name == first.Name && original.Mana == 1 && back.N("intelecto") == 3 &&
+            ParanormalTraining.Bonus(back, "per_luta") == 5 && back.Text("classe_regra") == "combatente",
+            "Ao voltar, a primeira consciência mantém as próprias escolhas.");
     }
 
     private static CharacterSheetState Input(string characterClass)

@@ -99,7 +99,8 @@ public static partial class NpcEndpoints
             {
                 var narrative = await ParanormalCampaignRuleEndpoints.NarrativeEnabled(db, npc.CampaignId, input.Command, http.RequestAborted);
                 result = ParanormalThreatRules.Apply(sheet, npc.Health, npc.MaxHealth, input.Command,
-                    sides => System.Security.Cryptography.RandomNumberGenerator.GetInt32(1, sides + 1), narrative);
+                    sides => System.Security.Cryptography.RandomNumberGenerator.GetInt32(1, sides + 1), narrative,
+                    extraAttributes: await ParanormalCampaignRuleEndpoints.AttackAttributes(db, npc.CampaignId, input.Command, http.RequestAborted));
             }
             catch(ArgumentException e){return SheetError(e.Message);}
             if(ParanormalThreatSchema.Validate(result.Sheet) is {} validation)return SheetError(validation);

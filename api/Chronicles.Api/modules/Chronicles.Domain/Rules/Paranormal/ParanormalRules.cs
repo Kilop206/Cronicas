@@ -23,6 +23,9 @@ public static class ParanormalRules
             new("ritual-concentration", "Rolar Vontade para concentração", "DT informada pela mesa"),
             new("ritual-cost", "Rolar Ocultismo para custo paranormal", "Custo total em PE"),
             new("health-set", "Ajustar PV", "PV atuais"),
+            new("temporary-scene", "Registrar pontos temporários de cena", Hidden: true),
+            new("temporary-manual", "Registrar pontos temporários de outra duração", Hidden: true),
+            new("temporary-adjust", "Ajustar saldo com temporários", Hidden: true),
             new("effort-set", "Ajustar PE", "PE atuais"),
             new("sanity-set", "Ajustar SAN", "SAN atual"),
             new("turn", "Zerar PE gastos no turno"), new("scene", "Encerrar durações de cena"),
@@ -44,8 +47,14 @@ public static class ParanormalRules
             progression = progression with { Pursuit = ParanormalPursuits.Read(system, s) };
             actions = [.. actions, new("pursuit-start", "Registrar perseguição", Hidden: true),
                 new("pursuit-roll", "Rolar teste de perseguição", Hidden: true),
+                new("pursuit-support", "Rolar teste auxiliar de perseguição", Hidden: true),
                 new("pursuit-confirm", "Confirmar resultado de perseguição", Hidden: true),
                 new("pursuit-close", "Encerrar perseguição", Hidden: true)];
+        }
+        if (system is not null && rules?.Has(EstudosToxicology.Option) == true)
+        {
+            actions = [.. actions, .. EstudosToxicology.Actions];
+            progression = progression with { Toxicology = EstudosToxicology.Read(s,system) };
         }
         if (system is not null && rules?.Has(EstudosEngineering.Option) == true)
         {
@@ -84,7 +93,16 @@ public static class ParanormalRules
             if (ParanormalTraining.Read(system, s, level) is { } training)
             {
                 progression = progression with { Training = training };
-                if (training.Origin?.Limit is not null)
+                if (training.Origin is { Id: "amalgamado" } dual)
+                {
+                    var view = EstudosConsciousness.Read(s, system, level, dual);
+                    progression = progression with { Consciousness = view, BaseResources = view.Shared ?? progression.BaseResources };
+                    if (view.OtherName is not null)
+                        actions = [.. actions, new("consciousness-switch", "Confirmar troca de consciência", Hidden: true),
+                            new("consciousness-mission", "Escolher consciência inicial", Hidden: true)];
+                    else actions = [.. actions, new("consciousness-create", "Vincular consciência", Hidden: true)];
+                }
+                if (training.Origin?.Limit is not null && progression.Consciousness?.OtherName is null)
                     actions = [.. actions, new("origin-use", "Registrar uso da origem", Hidden: true)];
                 actions = [.. actions, new(training.Registered ? "training-advance" : "training-initial", "Registrar treinamento", Hidden: true)];
             }
@@ -144,12 +162,16 @@ public static class ParanormalRules
         var progression = ParanormalProgression.Read(s, rules);
         switch (command.Action)
         {
+            case "consciousness-create" or "consciousness-switch" or "consciousness-mission":
+                return EstudosConsciousness.Apply(s, command, system!);
             case "origin-use":
                 return EstudosOrigins.RegisterUse(s, command);
             case "custom-roll":
                 RuleState.Require(command.Expression is { Length: > 0 and <= 80 }, "Informe uma fórmula de dados com até 80 caracteres.");
                 var label = command.Option is { Length: > 0 and <= 80 } ? command.Option : "Rolagem personalizada";
                 return $"{label}: {s.Roll(command.Expression!, multiplePools: true)}.";
+            case "temporary-scene" or "temporary-manual" or "temporary-adjust":
+                return ParanormalTemporaryPoints.Record(s, command);
             case "health-set":
                 RuleState.Require(command.Amount <= s.MaxHealth, "O valor excede os PV máximos.");
                 s.Health = command.Amount;
@@ -168,7 +190,7 @@ public static class ParanormalRules
                 var limit = progression.Level + s.Get("limite_pe_bonus");
                 RuleState.Require(spent + cost <= limit || command.Option == "minimum" && spent == 0,
                     "O gasto ultrapassa o limite do turno. A exceção exige uma habilidade no custo mínimo e nenhum gasto anterior.");
-                s.SpendMana(cost);
+                ParanormalTemporaryPoints.SpendEffort(s, cost);
                 s.Set("pe_turno", spent + cost);
                 return $"Gasto confirmado de {cost} PE.";
             case "ritual-roll":
@@ -190,6 +212,9 @@ public static class ParanormalRules
                 s.Set("pe_turno", 0);
                 return "Contador de PE do turno zerado.";
             case "scene":
+                ParanormalTemporaryPoints.EndScene(s);
+                if (rules?.Has(EstudosToxicology.Option) == true) EstudosToxicology.EndScene(s);
+                if (s.Fields.ContainsKey(EstudosConsciousness.Field)) s.Set(EstudosOrigins.Used, 0);
                 D20Conditions.EndScene(s);
                 foreach (var key in new[] { "turnos_morrendo", "turnos_loucura", "pe_turno", "estabilizacoes_cena", "acalmado_cena" }) s.Set(key, 0);
                 return "Durações e contadores da cena encerrados.";
@@ -254,6 +279,7 @@ public static class ParanormalRules
                 if (EstudosLanguages.Handles(command.Action)) return EstudosLanguages.Apply(s, command);
                 if (ParanormalRituals.Handles(command.Action)) return ParanormalRituals.Apply(s, command, progression);
                 if (system is not null && ParanormalPursuits.Handles(command.Action)) return ParanormalPursuits.Apply(system, s, command);
+                if (system is not null && command.Action.StartsWith("tox-", StringComparison.Ordinal)) return EstudosToxicology.Apply(system, s, command);
                 if (system is not null && EstudosEngineering.Handles(command.Action)) return EstudosEngineering.Apply(system, s, command);
                 throw new ArgumentException("Ação desconhecida.");
         }

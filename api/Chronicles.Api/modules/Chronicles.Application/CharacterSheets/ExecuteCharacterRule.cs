@@ -19,7 +19,8 @@ public sealed class ExecuteCharacterRule(ICharacterRuleStore store, RpgPluginReg
         if (current.System is null) return Invalid("A campanha não tem sistema associado.");
         var engine = plugins.RulesFor(current.System);
         var paranormal = engine is CompiledRulesPlugin && ParanormalThreatSchema.CampaignSupports(current.System);
-        if (paranormal && !master && (command.Action is "experience-level" or "nex-exposure" or "language-budget" or "language-permanent-intellect" or "estudos-intellect-skill" or "inventory-rank" ||
+        if (paranormal && !master && (command.Action is "consciousness-create" or "consciousness-mission" or
+            "experience-level" or "nex-exposure" or "language-budget" or "language-permanent-intellect" or "estudos-intellect-skill" or "inventory-rank" ||
             command.Action == "language-native" && EstudosLanguages.HasNative(current.State) ||
             command.Action == "training-initial" && current.CampaignId is not null &&
                 ParanormalOriginCatalogue.RequiresMaster(current.CampaignRules, command.Training?.OriginId) ||

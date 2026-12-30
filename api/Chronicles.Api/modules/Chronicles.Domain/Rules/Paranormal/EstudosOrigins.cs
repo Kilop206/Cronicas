@@ -17,7 +17,7 @@ public static class EstudosOrigins
         new(3, "agrimensor", "Agrimensor", "ciencias", "sobrevivencia", "Levantamento de Campo", 1, null,
             "Examinar a área por 10 minutos para traçar uma rota entre pontos conhecidos. Bônus ao percorrê-la.", 2, []),
         new(4, "amalgamado", "Amalgamado", "intuicao", "vontade", "Duas Consciências", 2, "cena",
-            "Duas fichas aprovadas pelo mestre. A troca requer ação padrão ou 1 minuto fora de combate. O vínculo e os limites compartilhados exigem controle manual.", 0, []),
+            "O mestre vincula as consciências no painel de recursos. A troca requer ação padrão ou 1 minuto fora de combate. Encerre os efeitos sustentados da consciência anterior.", 0, []),
         new(5, "estudos-amnesico", "Amnésico", "vontade", "investigacao", "Fragmentos", 0, "missão",
             "Com uma pista do passado, pedir uma lembrança ao mestre. Se disponível, bônus para investigar a pista.", 5, []),
         new(6, "antigo-cobaia", "Antigo Cobaia", "fortitude", "ciencias", "Resposta Adquirida", 2, "cena",

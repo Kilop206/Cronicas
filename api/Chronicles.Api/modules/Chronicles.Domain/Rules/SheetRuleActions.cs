@@ -5,7 +5,8 @@ namespace Chronicles.Domain;
 public sealed record RuleCommand(string Action, int Amount = 0, string? Option = null, string Visibility = "campaign", string? Expression = null, DamageEvent? Damage = null, WeaponContext? Weapon = null, FmActionContext? Jujutsu = null, int Circumstance = 0,
     ParanormalAttributeAllocation? InitialAttributes = null, int? ExposureGain = null, LanguageCommand? Language = null,
     ParanormalTrainingSelection? Training = null, bool Narrative = false, RitualCommand? Ritual = null,
-    WeaponModifications? WeaponModifications = null, PursuitSetup? Pursuit = null, EngineeringCheck? Engineering = null, int DamageSteps = 0);
+    WeaponModifications? WeaponModifications = null, PursuitSetup? Pursuit = null, EngineeringCheck? Engineering = null, int DamageSteps = 0,
+    string? CompanionName = null, PursuitRound? PursuitContext = null, SubstanceInput? Substance = null);
 public sealed record RuleChoice(string Value, string Label);
 public sealed record RuleAction(string Id, string Label, string? AmountLabel = null, RuleChoice[]? Options = null, bool Hidden = false);
 public sealed record RuleStat(string Label, string Value);
@@ -121,7 +122,8 @@ public static class SheetRuleActions
             _ => throw new ArgumentException("Nenhum executor compilado para este sistema.")
         };
         var rollOnly = system.TemplateId == "ordem_paranormal" && (ParanormalRituals.IsQuery(command.Action) || EstudosEngineering.Handles(command.Action) ||
-            command.Action is "custom-roll" or "ritual-roll" or "ritual-concentration" or "ritual-cost" or "sleep" or "relax" or "language-test" or "language-study" or "initiative-narrative" or "pursuit-roll");
+            EstudosToxicology.Query(command.Action) ||
+            command.Action is "custom-roll" or "ritual-roll" or "ritual-concentration" or "ritual-cost" or "sleep" or "relax" or "language-test" or "language-study" or "initiative-narrative" or "pursuit-roll" or "pursuit-support");
         return new(rollOnly ? input : s.Export(), message, s.Rolls.ToArray());
     }
 
@@ -148,13 +150,19 @@ public static class SheetRuleActions
                 return "Registre o nível de experiência pela ação de progressão da campanha.";
             if (system.TemplateId == "ordem_paranormal")
             {
+                if (EstudosConsciousness.Validate(old, next, ruleExecution || restoringHistory) is { } error) return error;
+                if (!ruleExecution && !restoringHistory &&
+                    (before.TryGetValue(EstudosToxicology.Field, out var ledger) != after.TryGetValue(EstudosToxicology.Field, out var updated) ||
+                     ledger.ValueKind != JsonValueKind.Undefined && !JsonElement.DeepEquals(ledger, updated)))
+                    return "Altere os registros pelo painel de toxicologia.";
                 var managed = next.State.Keys.Union(old.State.Keys).Where(key => ParanormalAttributes.Reserved(key) ||
+                    ParanormalTemporaryPoints.Reserved(key) ||
                     ParanormalExposureRules.Reserved(key) || EstudosLanguages.Reserved(key) || ParanormalTraining.Reserved(key) ||
                     EstudosMastery.Reserved(key) || ParanormalRituals.Reserved(key) || ParanormalPursuits.Reserved(key) ||
                     key is ParanormalInventory.RankKey or ParanormalOriginCatalogue.EstivadorKey or ParanormalProgression.ExposureLevelKey
                         or EstudosOrigins.Key or EstudosOrigins.Used);
                 if (!ruleExecution && !restoringHistory && managed.Any(key => next.Get(key) != old.Get(key)))
-                    return "Use os controles da ficha para alterar progressão e perseguições registradas.";
+                    return "Use os controles da ficha para alterar pontos temporários, progressão e perseguições registradas.";
                 if (!ParanormalInventory.ValidRecordedRank(next.Get(ParanormalInventory.RankKey))) return "Patente registrada inválida.";
                 if (next.Get(ParanormalProgression.ExposureLevelKey) is < 0 or > 20) return "Nível de referência da exposição inválido.";
                 var progressionError = ParanormalAttributes.Validate(next) ?? EstudosLanguages.Validate(old, next, ruleExecution || restoringHistory) ??
@@ -212,6 +220,13 @@ public sealed class RuleState
     public int MaxHealth => character.MaxHealth;
     public int MaxMana => character.MaxMana;
     public int MaxSanity => character.MaxSanity;
+    internal string Name { get => character.Name; set => character = character with { Name = value }; }
+    internal void ConfirmLimits(ParanormalResources limits)
+    {
+        Require(Health <= limits.Pv && Mana <= limits.Pe && Sanity <= limits.San,
+            "Ajuste manualmente os valores atuais acima dos novos máximos antes de confirmar o vínculo.");
+        character = character with { MaxHealth = limits.Pv, MaxMana = limits.Pe, MaxSanity = limits.San };
+    }
     public int N(string key, int fallback = 0) => Fields.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n : fallback;
     public string Text(string key) => Fields.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
     public int Get(string key, int fallback = 0) => State.GetValueOrDefault(key, fallback);

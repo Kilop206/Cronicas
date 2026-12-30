@@ -104,16 +104,19 @@ public static partial class WeaponActions
         var multiplier = command.Action == "attack-critical" ? Number(row, "multiplicador", 2) : 1;
         RuleState.Require(multiplier is >= 1 and <= 5, "Multiplicador de crítico inválido.");
         var original = Text(row, "dano", "1");
+        var extra = Text(row, "dano_extra", "0");
+        var strength = campaignRules?.Has("estudos-atributos") == true && Text(row, "base", "per_luta") == "per_luta"
+            ? EstudosDamageSteps.ReplaceStrength(state, ref original, ref extra) : "";
         var adjusted = EstudosDamageSteps.Shift(original, state, command.DamageSteps);
-        var steps = command.DamageSteps == 0 ? "" : $" Base {original} → {adjusted}.";
+        var steps = strength + (command.DamageSteps == 0 ? "" : $" Base {original} → {adjusted}.");
         if (command.Narrative)
         {
             RuleState.Require(campaignRules?.Has(ParanormalNarrativeCombat.Option) == true, "Habilite Combate Narrativo na campanha.");
             var fixedDamage = ParanormalNarrativeCombat.Damage(adjusted, state, multiplier,
-                Text(row, "dano_extra", "0"), command.Circumstance);
+                extra, command.Circumstance);
             return $"{name}: {(command.Action == "attack-critical" ? "dano crítico narrativo" : "dano narrativo")} {fixedDamage}.{steps}";
         }
-        var damage = DamageFormula.Roll(adjusted, state, multiplier, Text(row, "dano_extra", "0"), command.Circumstance);
+        var damage = DamageFormula.Roll(adjusted, state, multiplier, extra, command.Circumstance);
         return $"{name}: {(command.Action == "attack-critical" ? "dano crítico" : "dano")} {damage}.{steps}";
     }
     private static string Cthulhu(RuleState s, JsonElement row, RuleCommand command, string name, string damage, string extra)

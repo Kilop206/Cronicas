@@ -2,11 +2,17 @@ using System.Text.Json;
 
 namespace Chronicles.Domain;
 
-public sealed record RitualVariant(int ExtraEffort, int MinimumCircle = 0, bool Affinity = false, string? Formula = null);
+public sealed record RitualSecondary(string Formula, string Kind, string Label);
+public sealed record RitualVariant(int ExtraEffort, int MinimumCircle = 0, bool Affinity = false, string? Formula = null,
+    RitualSecondary? Secondary = null);
 public sealed record RitualDefinition(string Id, string Name, string Material, int Page, string Element, int Circle,
     string? Execution = null, string? Range = null, string? Duration = null, string? Resistance = null,
     RitualVariant? Discente = null, RitualVariant? Verdadeiro = null, string? RequiredPath = null,
-    string? Formula = null, string? FormulaKind = null, string? Target = null, string? Area = null, string? Effect = null);
+    string? Formula = null, string? FormulaKind = null, string? Target = null, string? Area = null, string? Effect = null,
+    RitualSecondary? Secondary = null)
+{
+    public int BaseEffort => Circle switch { 1 => 1, 2 => 3, 3 => 6, 4 => 10, _ => throw new InvalidOperationException("Círculo inválido.") };
+}
 
 public static class ParanormalRitualCatalogue
 {
