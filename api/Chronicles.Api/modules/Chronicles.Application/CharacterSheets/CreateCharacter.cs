@@ -23,6 +23,10 @@ public sealed class CreateCharacter(ICharacterWriteStore store, RpgPluginRegistr
             if (definition.Fields.Any(field => field.Key == "patente") && !values.ContainsKey("patente"))
                 values["patente"] = System.Text.Json.JsonSerializer.SerializeToElement(ParanormalCampaignRules.RankName(rules.InitialRank));
         }
+        if (context.CampaignRules?.AllowFreeCreation == false)
+            return new(Failure: CharacterWriteFailure.Invalid, Message: "Esta campanha exige a criação guiada.");
+        if (ParanormalIdentity.Synchronize(context.System, values, null, context.CampaignRules) is { } error)
+            return new(Failure: CharacterWriteFailure.Invalid, Message: error);
         var fieldErrors = CharacterSheetValidation.ValidateFields(context.System, values,
             allowGm: CharacterAccessPolicy.IsMaster(context.Role), newCharacter: true,
             ruleValidator: context.System is null ? null : plugins.RulesFor(context.System));

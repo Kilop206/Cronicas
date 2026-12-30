@@ -14,8 +14,18 @@
             <dt>{{ label(key) }}</dt>
             <dd *ngIf="!canEditField(key); else editIdentity">{{ textValue(key) || ruleClassLabel() }}</dd>
             <ng-template #editIdentity>
+              @if (key === 'classe' && field('classe_regra')) {
+                <dd><select aria-label="Classe" [ngModel]="textValue('classe_regra') || textValue('classe').toLowerCase()" [ngModelOptions]="standalone" (ngModelChange)="selectClass($event)">
+                  <option value="">Personalizada</option>
+                  @for (id of field('classe_regra')?.options; track id) { <option [value]="id">{{id | titlecase}}</option> }
+                </select>
+                @if (!ruleClassLabel()) {
+                  <input aria-label="Classe personalizada" [ngModel]="textValue('classe')" [ngModelOptions]="standalone" (ngModelChange)="setField(key,$event)">
+                }</dd>
+              } @else {
               <dd><input [attr.aria-label]="label(key)" [ngModel]="textValue(key)"
                 (ngModelChange)="setField(key, $event)" [ngModelOptions]="standalone" maxlength="120"></dd>
+              }
             </ng-template>
           </div>
         </ng-container>
@@ -23,7 +33,9 @@
       </dl>
     </div>
     <div class="agent-advancement">
-      <div *ngIf="ruleContext.progression()?.independentNex"><span>Nível</span><strong>{{ ruleContext.progression()?.level }}</strong></div>
+      @if (ruleContext.progression(); as progress) {
+            <div><span>{{progress.survivorStage ? 'Estágio' : 'Nível'}}</span><strong>{{ progress.survivorStage || progress.level }}</strong></div>
+          }
       <div *ngIf="field('nex')">
         <span>NEX</span>
         <strong *ngIf="!canEditField('nex') || ruleContext.progression()?.independentNex; else editNex">{{ number('nex') }}%</strong>
@@ -71,6 +83,8 @@
             <div *ngIf="field('defesa')"><dt>Defesa na ficha</dt><dd>{{ number('defesa') }}</dd></div>
             <div *ngIf="field('equip_defesa')"><dt>Equipamento</dt><dd>{{ signed(number('equip_defesa')) }}</dd></div>
             <div *ngIf="field('outros_defesa')"><dt>Outros bônus</dt><dd>{{ signed(number('outros_defesa')) }}</dd></div>
+            <div *ngIf="originDefense()"><dt>Origem</dt><dd>{{signed(originDefense())}}</dd></div>
+            <div *ngIf="itemDefense()"><dt>Proteção equipada</dt><dd>{{signed(itemDefense())}}</dd></div>
             <div *ngIf="masteryDefense()"><dt>Estudos do Outro Lado</dt><dd>{{ signed(masteryDefense()) }}</dd></div>
             <div *ngIf="conditionDefense()"><dt>Condições</dt><dd>{{ signed(conditionDefense()) }}</dd></div>
             <div *ngIf="textValue('protecao') as protection"><dt>Proteção</dt><dd>{{ protection }}</dd></div>
@@ -97,9 +111,18 @@
         </nav>
       </div>
       @if (mode !== 'print' && ruleContext.progression(); as model) {
-        <app-paranormal-compendium [model]="model" [canEdit]="character.canEdit" [requiresMaster]="!!character.campaignId && !isMaster"
+        @if (model.determination; as maximum) {
+          <div>PD {{model.benefits?.determinationCurrent ?? '—'}} / {{maximum}} · controle manual
+            @if (character.canEdit) {
+              <input type="number" min="0" [max]="maximum" aria-label="PD atuais" [ngModel]="pd ?? model.benefits?.determinationCurrent" (ngModelChange)="pd=$event" [ngModelOptions]="standalone">
+              <button type="button" [disabled]="pd == null || choiceBusy() || !rulesReady" (click)="register('determination-set',pd ?? 0,null)">Registrar PD</button>
+            }
+          </div>
+        }
+        @if (choiceMessage()) { <p role="status">{{choiceMessage()}}</p> }
+        <app-paranormal-compendium [model]="model" [options]="choices()" [classId]="textValue('classe_regra') || textValue('classe').toLowerCase()" [canEdit]="character.canEdit" [requiresMaster]="!!character.campaignId && !isMaster"
           [rituals]="ritualPanel()?.entries() ?? []" [loading]="!!ritualPanel()?.loading()" [error]="ritualPanel()?.catalogueError() ?? ''"
-          [busy]="!inventoryPanel() || !!inventoryPanel()?.busy() || !!inventoryPanel()?.loading()"
+          [busy]="!rulesReady || choiceBusy() || !inventoryPanel() || !!inventoryPanel()?.busy() || !!inventoryPanel()?.loading()"
           [message]="inventoryPanel()?.referenceMessage() ?? ''"
           (opened)="loadCompendium()" (retry)="ritualPanel()?.load()" (choose)="chooseEntry($event)" />
       }
@@ -199,6 +222,7 @@
         }
         <app-sheet-weapon-list [system]="system" [character]="character" [draft]="draft" [ready]="rulesReady"
           [mode]="mode" [isMaster]="isMaster" [paranormalVisibility]="visibility()"
+          [countAmmo]="ruleContext.progression()?.countAmmo === true"
           [damageStepsAvailable]="ruleContext.progression()?.damageSteps === true"
           [narrativeAvailable]="ruleContext.progression()?.narrativeCombat === true"
           [catalogue]="ruleContext.progression()?.inventory?.catalogue ?? []"
@@ -220,6 +244,17 @@
       <section *ngIf="loaded('habilidades')" [hidden]="!show('habilidades')" [attr.id]="panelId('habilidades')"
         [attr.role]="panelRole()" [attr.aria-labelledby]="panelLabel('habilidades')" class="tab-content">
         <h2>Habilidades</h2>
+        @if (ruleContext.progression()?.benefits; as benefits) {
+          @for (skill of benefits.skills; track $index) {
+            <p><strong>{{skill.name}}</strong> · {{skill.source}} · {{ruleContext.progression()?.survivorStage ? 'Estágio' : 'Nível'}} {{skill.level}}</p>
+          }
+          @for (item of benefits.powers; track item.power.id) {
+            <p><strong>{{item.power.name}}</strong> · {{item.power.material}} · Nível {{item.level}} {{item.free ? '· Gratuito' : item.transcended ? '· Transcender' : ''}}</p>
+          }
+          @if (benefits.freeRemaining || benefits.slots.length) {
+            <small>Escolha no compêndio · {{benefits.slots.length}} de classe e {{benefits.freeRemaining}} paranormais gratuitos disponíveis.</small>
+          }
+        }
         <ng-container [ngTemplateOutlet]="originAbility" />
         <app-character-abilities [character]="character" [compact]="true" [subjectRoll]="ruleContext.supported()"
           [ready]="rulesReady" [visibility]="visibility()" />
@@ -263,6 +298,36 @@
       <section *ngIf="loaded('paranormal')" [hidden]="!show('paranormal')" [attr.id]="panelId('paranormal')"
         [attr.role]="panelRole()" [attr.aria-labelledby]="panelLabel('paranormal')" class="tab-content">
         <h2>Paranormal</h2>
+        @if (mode === 'print' && ruleContext.progression(); as model) {
+          @if (model.determination; as maximum) {
+            <p>PD {{model.benefits?.determinationCurrent ?? '—'}} / {{maximum}}</p>
+          }
+        }
+        @if (ruleContext.progression()?.studyLimits; as limits) {
+          @if (limits.load != null) {
+            <p>Carga corporal {{limits.load}} / {{limits.limit}} · Implantes e enxertos</p>
+            @if (limits.load > limits.limit) { <p role="alert">Carga excedida. Revise os benefícios dos implantes com a mesa.</p> }
+          }
+          @if (limits.instability != null) {
+            <p>Instabilidade {{limits.instability}} / {{limits.limit}} · Mutações</p>
+            @if (limits.difficulty) { <p>Após aquisição ou uso ativo na cena, confira Fortitude DT {{limits.difficulty}}.</p> }
+          }
+        }
+        @for (record of ruleContext.progression()?.studies; track record.entry.id) {
+          <article class="base-resources">
+            <strong>{{record.entry.name}} · {{record.entry.kind}}</strong>
+            <small>Estudos · {{describeStudy(record.entry)}}</small>
+            <span>{{record.entry.counter}} · {{record.amount}} {{record.status}}</span>
+            @if (record.entry.overloadDifficulty) { <small>Sobrecarga · Fortitude DT {{record.entry.overloadDifficulty}}</small> }
+            @if (character.canEdit && mode !== 'print') {
+              <input type="number" min="0" [max]="record.entry.limit ?? 9999" [attr.aria-label]="'Saldo de ' + record.entry.name"
+                [ngModel]="balances[record.entry.id] ?? record.amount" (ngModelChange)="balances[record.entry.id]=$event" [ngModelOptions]="standalone">
+              <button type="button" [disabled]="choiceBusy() || !rulesReady || balances[record.entry.id] == null"
+                (click)="register('study-mark',balances[record.entry.id] ?? record.amount,record.entry.id)">Registrar saldo</button>
+              <button type="button" [disabled]="choiceBusy() || !rulesReady" (click)="register('study-remove',0,record.entry.id)">Remover registro</button>
+            }
+          </article>
+        }
         <dl class="defense-values"><div><dt>Exposição</dt><dd>{{ number('nex') }}% NEX</dd></div></dl>
         <div class="field-grid">
           <app-system-field *ngFor="let item of paranormalFields()" [field]="item" [draft]="draft"
@@ -286,11 +351,16 @@
         [attr.role]="panelRole()" [attr.aria-labelledby]="panelLabel('progressao')" class="tab-content">
         <h2>Progressão</h2>
         <div *ngIf="field('classe_regra')" class="base-resources">
-          <app-system-field [field]="field('classe_regra')" [draft]="draft" [campaignId]="character.campaignId"
-            [mode]="mode" [isMaster]="isMaster" (changed)="changed.emit()" />
+          <span>Classe · {{ruleClassLabel() || textValue('classe') || 'Selecione na identidade'}}</span>
+          @if (textValue('classe') && ruleClassLabel() && textValue('classe').toLowerCase() !== textValue('classe_regra')) {
+            <p role="alert">Classe antiga divergente. O cálculo usa {{ruleClassLabel()}}. Confira a identidade antes de aplicar.</p>
+          }
           <div *ngIf="baseResources() as base">
+            @if (base.pv !== draft.maxHealth || base.pe !== draft.maxMana || base.san !== draft.maxSanity) {
+              <small>Máximos personalizados ou pendentes de revisão.</small>
+            }
             <span>Máximos básicos</span> <strong>PV {{ base.pv }} · PE {{ base.pe }} · SAN {{ base.san }}</strong>
-            <button *ngIf="mode === 'edit' && character.canEdit" type="button" (click)="applyBaseResources()">Aplicar máximos básicos</button>
+            <button *ngIf="mode === 'edit' && character.canEdit" type="button" [disabled]="!rulesReady" (click)="applyBaseResources()">Aplicar máximos básicos</button>
           </div>
         </div>
         <app-paranormal-progression *ngIf="mode !== 'print' && ruleContext.supported()" [character]="character"

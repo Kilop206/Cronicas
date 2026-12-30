@@ -3,6 +3,7 @@ public static class ParanormalGuideProgressionTests
     public static void Run()
     {
         void Check(bool value, string label) { if (!value) throw new InvalidOperationException(label); }
+        VerifyOptions(Check);
         var anchors = new (int Vd, int Health, int Defense, int Dice, int Bonus, int Difficulty, int Dpr)[]
         {
             (0,5,10,1,0,10,2), (5,12,12,1,5,12,5), (40,90,20,3,10,17,28), (100,220,27,4,15,23,55),
@@ -58,8 +59,77 @@ public static class ParanormalGuideProgressionTests
         Check(ParanormalClockRules.Adjust(5, 6, "advance", 3, false) == 6 &&
             ParanormalClockRules.Adjust(4, 6, "regress", 2, true) == 2 &&
             ParanormalClockRules.Adjust(4, 6, "complete", 1, false) == 6, "Relógios obedecem aos segmentos e à reversibilidade.");
+        Check(ParanormalProgression.BaseResources("ocultista", 13, 2, 2) == new ParanormalResources(62,78,80),
+            "Ocultista NEX 65%, sem contribuição externa.");
+        Check(ParanormalProgression.BaseResources("inexistente", 1, 2, 2) is null &&
+            ParanormalProgression.BaseResources("combatente", 0, 1, 1) is null &&
+            ParanormalProgression.BaseResources("especialista", 21, 1, 1) is null, "Preservar limites e classe personalizados.");
+        Check(ParanormalProgression.BaseDetermination("combatente",1,2) == 8 &&
+            ParanormalProgression.BaseDetermination("especialista",2,2) == 16 &&
+            ParanormalProgression.BaseDetermination("ocultista",14,2) == 103, "SH p. 104, PD por nível.");
+        var enabled = settings with { AllowedMaterials = ["ordem-1.3", "estudos-outro-lado"] };
+        var catalogue = ParanormalChoices.Available(enabled);
+        Check(catalogue.Studies.Length == 420 && ParanormalChoices.Available(new()).Studies.Length == 0 &&
+            catalogue.Paths.Any(p => p.Id == "eo-cirurgiao") && catalogue.Paths.All(p => p.Skills.Length == 4 && !p.Id.StartsWith("sh-")),
+            "O catálogo respeita as fontes habilitadas e preserva os quatro marcos.");
+        Check(ParanormalChoices.Powers.Select(p => p.Id).Distinct().Count() == ParanormalChoices.Powers.Length &&
+            ParanormalChoices.Paths.Select(p => p.Id).Distinct().Count() == ParanormalChoices.Paths.Length, "IDs de escolhas únicos.");
+        Check(new ParanormalItemProfile(1,3,Reference:"faca",Modifications:["cruel"],Curses:["eo-dente-de-serra"]).Validate() is null &&
+            new ParanormalItemProfile(1,2,Reference:"faca",Curses:["eo-agulheira"]).Validate() is not null, "Compatibilidade e categoria de maldições.");
+        var body = new RuleState(new CharacterSheetState("Agente", null, null, 1, 1, 1, 1, 1, 1), campaignRules: enabled);
+        EstudosCatalogue.Add(body, "implante-acelerador-neural");
+        Check(EstudosCatalogue.Limits(body) is null, "Fichas antigas sem distribuição não informam Vigor permanente.");
+        ParanormalAttributes.Assign(body, new(2,1,2,2,2));
+        body.Field("vigor", 0);
+        Check(EstudosCatalogue.Limits(body) is { Limit: 5, Load: 2 }, "O Vigor temporário não altera a carga corporal.");
+        foreach (var entry in catalogue.Studies.Where(e => e.Kind is "Simbionte" or "Parasita" or "Enxerto"))
+        {
+            var maximum = entry.Kind switch { "Simbionte" => 3, "Parasita" => 4, _ => 5 };
+            EstudosCatalogue.Record(body, new("study-mark", maximum, entry.Id));
+            try
+            {
+                EstudosCatalogue.Record(body, new("study-mark", maximum + 1, entry.Id));
+                throw new InvalidOperationException("O marcador ultrapassou o limite.");
+            }
+            catch (ArgumentException) { }
+            EstudosCatalogue.Record(body, new("study-remove", 0, entry.Id));
+        }
         VerifyCharacterProgression(Check);
         Console.WriteLine("Ordem: guias VD 0–1000, progressão separada e relógios validados.");
+    }
+
+    private static void VerifyOptions(Action<bool, string> check)
+    {
+        var options = new ParanormalCampaignRules { AllowedMaterials = [], Options = ["municao", "determinacao", "lesoes", "inspiracao-resoluta"] };
+        var equipment = ParanormalEquipmentCatalogue.Available(options);
+        check(equipment.Single(i => i.Id == "pistola").Magazine == 12 &&
+            equipment.Single(i => i.Id == "sh-revolver-compacto").Magazine == 5 &&
+            equipment.Single(i => i.Id == "flechas").AmmoUse == "20 ataques por pacote" &&
+            equipment.Single(i => i.Id == "foguete").AmmoUse == "1 ataque por pacote" &&
+            ParanormalEquipmentCatalogue.Available(null).All(i => i.Magazine == null), "OP p. 174, SH p. 38, contagem opcional.");
+        var state = new RuleState(new CharacterSheetState("Sobrevivente", null, null, 10, 10, 8, 8, 4, 4), sides => sides, options);
+        state.Field("vigor", 2);
+        state.Field("presenca", 2);
+        state.Set(ParanormalSurvivor.StageKey, 1);
+        check(ParanormalProgression.Read(state, options) is { Level: 0, SurvivorStage: 1, Determination: 6,
+            BaseResources: { Pv: 10, Pe: 4, San: 8 }, EffortLimit: 1 }, "SH pp. 30–32 e 104, primeiro estágio.");
+        ParanormalSurvivor.Advance(state, 2);
+        state.Set("op_trilha_sh-durao", 1);
+        check(ParanormalProgression.Read(state, options).BaseResources?.Pv == 16, "Durão no segundo estágio.");
+        ParanormalSurvivor.Advance(state, 3);
+        check(ParanormalProgression.Read(state, options).BaseResources?.Pv == 20, "Durão no terceiro estágio.");
+        var message = ParanormalRules.Apply(state, new("injury-location"), options);
+        check(message.Contains("sem perda") && state.N("vigor") == 2, "Lesões, face seis.");
+        ParanormalRules.Apply(state, new("resolute-recovery"), options);
+        check(state.Rolls[^2].Total == 36 && state.Rolls[^1].Total == 12 && state.Health == 10, "Recuperação confirmada separadamente.");
+        var occultist = new RuleState(new CharacterSheetState("Ocultista", null, null, 1, 1, 1, 1, 1, 1));
+        occultist.Fields["classe_regra"] = System.Text.Json.JsonSerializer.SerializeToElement("ocultista");
+        occultist.Field("nex", 30);
+        occultist.Set("op_poder_op-sangue-de-ferro", 3);
+        occultist.Set("op_poder_op-potencial-aprimorado", 106);
+        check(ParanormalProgression.Read(occultist).BaseResources?.San == 40, "Apenas a transcendência de classe desconta o ganho de SAN.");
+        ParanormalOriginBenefits.Register(occultist, "vitima");
+        check(ParanormalProgression.Read(occultist).BaseResources?.San == 46, "Vítima conserva o bônus de origem.");
     }
 
     private static void VerifyCharacterProgression(Action<bool, string> check)

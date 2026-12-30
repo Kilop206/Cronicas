@@ -1,5 +1,9 @@
 # Validação
 
+## Criação guiada e evolução em Ordem
+
+Com a API de teste em loopback, o PostgreSQL descartável migrado e as dependências de web instaladas, defina `SMOKE_BASE_URL` com a origem da API e execute `node scripts/paranormal-guide-smoke.mjs`. Para incluir Chromium, defina `ORDEM_SMOKE_WEB_URL` com a origem de loopback do frontend que encaminha /api à mesma API. O script cria contas, sistema e campanha descartáveis, testa as três classes, Sobrevivendo ao Horror, Alpha & Ômega, evolução, inventário e rolagens. A etapa de navegador verifica rascunho e criação nas larguras de 390, 768 e 1440 px. Omitir a URL da web executa apenas a integração HTTP.
+
 O teste `VerifyEstudosOrigins` percorre as 61 origens de Estudos e valida as concessões, o saldo de perícias e os controles de uso. O teste `paranormal-progression-smoke.mjs` usa a origem Paramédico. O teste `paranormal-rules-smoke.mjs` confere dano com um passo pela aba Geral e compara a ficha inteira antes e depois. O teste `paranormal-ritual-smoke.mjs` recarrega a página com um ritual fixado.
 
 O teste de progressão também tenta registrar Amalgamado como jogador, confirma com uma conta de mestre e verifica concorrência e proteção do marcador de uso. Em Chromium, o teste de cenas cria uma ficha pessoal a partir do modelo pronto de Ordem e percorre as nove abas nas larguras de 390, 1.024 e 1.440 pixels. O servidor de prévia deve encaminhar as requisições para a mesma API configurada em `SMOKE_BASE_URL`.

@@ -1,3 +1,4 @@
+import type { AgentOptions, GuideOptions, GuideRequest, Proposal } from '../models/agent-guide';
 import type { Accent, User, AccountSession, Campaign, Dashboard, Page, Character, CharacterInput, OverlayCharacter, CampaignInvite, CharacterRevision, CharacterSecret, Npc, NpcInput, InventoryItem, InventoryInput, CharacterAbility, AbilityInput, RpgSystem, CampaignMember, World, WorldDetail, WorldArticle, WorldArticleLink, ChatMessage, EncounterParticipant, Encounter, EncounterSummary, WorldArticleInput, InvitePreview, NarrativeKind, NarrativeEntry, NarrativeInput, DiceRoll, DamageEvent, WeaponContext, DamageResolution, SearchResults, NarrativeReference } from '../contracts/api-models';
 import type { SystemMigrationInput, SystemMigrationOptions, SystemMigrationPreview } from '../contracts/api-models';
 import { DOCUMENT } from '@angular/common';
@@ -86,7 +87,7 @@ export class ApiService {
   }
   updateEncounterParticipant(id: string, input: Pick<EncounterParticipant, 'initiative' | 'health' | 'maxHealth' | 'conditions'> & { expectedRevision?: number }) { return this.http.patch<EncounterParticipant>(`/api/encounter-participants/${id}`, input, { withCredentials: true }); }
   deleteEncounterParticipant(id: string) { return this.http.delete<void>(`/api/encounter-participants/${id}`, { withCredentials: true }); }
-  advanceEncounter(id: string, round: number, turn: number) { return this.http.post<Encounter>(`/api/encounters/${id}/advance`, {}, { params: { round, turn }, withCredentials: true }); }
+  advanceEncounter(id: string, round: number, turn: number, previous = false) { return this.http.post<Encounter>(`/api/encounters/${id}/advance`, {}, { params: { round, turn, previous }, withCredentials: true }); }
   deleteEncounter(id: string) { return this.http.delete<void>(`/api/encounters/${id}`, { withCredentials: true }); }
   systems() { return this.http.get<RpgSystem[]>('/api/systems', { withCredentials: true }); }
   system(id: string) { return this.http.get<RpgSystem>(`/api/systems/${id}`, { withCredentials: true }); }
@@ -98,11 +99,15 @@ export class ApiService {
   requestClosure() { return this.http.post<void>('/api/profile/closure', {}, { withCredentials: true }); }
   cancelClosure(id: string) { return this.http.delete<void>(`/api/profile/closure/${id}`, { withCredentials: true }); }
   confirmClosure(id: string, password: string, confirmation: string) { return this.http.post<void>(`/api/profile/closure/${id}/confirm`, { password, confirmation }, { withCredentials: true }); }
-  homebrews(q = '', system = '', mine = false, page = 1) { return this.http.get<{ items: import('../contracts/api-models').HomebrewRelease[]; more: boolean }>('/api/homebrews', { params: { q, system, mine, page }, withCredentials: true }); }
+  homebrews(q = '', system = '', mine = false, page = 1, kind = '') { return this.http.get<{ items: import('../contracts/api-models').HomebrewRelease[]; more: boolean }>('/api/homebrews', { params: { q, system, mine, page, kind }, withCredentials: true }); }
   homebrew(id: string) { return this.http.get<import('../contracts/api-models').HomebrewDetails>(`/api/homebrews/${id}`, { withCredentials: true }); }
+  publishContent(data: { kind: string; name: string; description: string; previous: string | null;
+      content: import('../contracts/api-models').CommunityContent; publication: import('../contracts/api-models').HomebrewInput }) {
+    return this.http.post<{ id: string }>('/api/homebrews/content', data, { withCredentials: true });
+  }
   publishHomebrew(system: string, data: import('../contracts/api-models').HomebrewInput) { return this.http.post<{ id: string }>(`/api/systems/${system}/releases`, data, { withCredentials: true }); }
   homebrewVisibility(id: string, visibility: string) { return this.http.patch<void>(`/api/homebrews/${id}/visibility`, { visibility }, { withCredentials: true }); }
-  copyHomebrew(id: string) { return this.http.post<{ id: string }>(`/api/homebrews/${id}/copy`, {}, { withCredentials: true }); }
+  copyHomebrew(id: string) { return this.http.post<{ id: string; contentKind?: string }>(`/api/homebrews/${id}/copy`, {}, { withCredentials: true }); }
   reportHomebrew(id: string, reason: string) { return this.http.post<void>(`/api/homebrews/${id}/reports`, { reason }, { withCredentials: true }); }
   homebrewReports() { return this.http.get<import('../contracts/api-models').HomebrewReport[]>('/api/homebrews/moderation', { withCredentials: true }); }
   resolveHomebrewReport(id: string, decision: 'withdraw' | 'dismiss') { return this.http.patch<void>(`/api/homebrews/moderation/${id}`, { decision }, { withCredentials: true }); }
@@ -124,6 +129,10 @@ export class ApiService {
   restoreNpc(id:string,version:number,expectedVersion:number){return this.http.post<Npc>(`/api/npcs/${id}/revisions/${version}/restore`,{expectedVersion},{withCredentials:true});}
   encounterThreat(id: string) { return this.http.get<Npc>(`/api/encounter-participants/${id}/threat`, {withCredentials: true}); }
   npcRule(id:string,expectedVersion:number,command:ThreatCommand,instance=false){return this.http.post<{npc:Npc;message:string;rolls:{expression:string;rolls:number[];total:number}[];perception?:{missChance:number;perceivesOpponent:boolean;visualCheckAvailable:boolean;protectsUnseen:boolean;applied:string[];warning:string|null};damage?:{raw:number;afterSave:number;multiplier:number;reduction:number;applied:number;immune:boolean;sources:string[];criticalPrevented:boolean;fortificationRoll:number|null;sneakPrevented:boolean}}>(instance ? `/api/encounter-participants/${id}/threat/rolls` : `/api/npcs/${id}/rules`,{expectedVersion,command},{withCredentials:true});}
+  restrictionContent(id: string, category: string, q: string, page: number) {
+    return this.http.get<{ items: {id: string; name: string; source: string}[]; more: boolean }>(
+      '/api/campaigns/' + id + '/paranormal-rules/content', { params: { category, q, page }, withCredentials: true });
+  }
   paranormalCampaignRules(id: string) { return this.http.get<ParanormalCampaignRuleDocument>(`/api/campaigns/${id}/paranormal-rules`, {withCredentials:true}); }
   paranormalClocks(id: string) { return this.http.get<ParanormalClock[]>(`/api/campaigns/${id}/paranormal-clocks`, {withCredentials:true}); }
   createParanormalClock(id: string, input: ParanormalClockInput) { return this.http.post<ParanormalClock>(`/api/campaigns/${id}/paranormal-clocks`, input, {withCredentials:true}); }
@@ -163,8 +172,20 @@ export class ApiService {
   deleteAbility(id: string, abilityId: string, version: number) { return this.http.delete<void>(`/api/characters/${id}/abilities/${abilityId}`, { params: { version }, withCredentials: true }); }
   createCharacter(campaignId: string | null, data: CharacterInput, systemId?: string) { return this.http.post<Character>(campaignId ? `/api/campaigns/${campaignId}/characters` : '/api/characters', campaignId ? data : { character: data, systemId: systemId || undefined }, { withCredentials: true }); }
   characterRules(id: string) { return this.http.get<{ supported: boolean; rules?: unknown }>(`/api/characters/${id}/rules`, { withCredentials: true }); }
+  previewAdvancement(id: string, target: number) {
+    return this.http.get<import('../../features/sheets/rules/d20-rule-roll-context').Advancement>('/api/characters/' + id + '/advancement', {params:{target},withCredentials:true});
+  }
+  agentCatalogue(id: string) { return this.http.get<AgentOptions>('/api/characters/' + id + '/agent-catalogue', { withCredentials: true }); }
+  creationMode(campaignId: string) {
+    return this.http.get<{systemId: string | null; guided: boolean; free: boolean}>('/api/campaigns/' + campaignId + '/character-creation', { withCredentials: true });
+  }
+  guideOptions(systemId: string, campaignId: string | null) {
+    return this.http.get<GuideOptions>('/api/characters/ordem/options', { params: {systemId, ...(campaignId ? {campaignId} : {})}, withCredentials: true });
+  }
+  previewAgent(request: GuideRequest) { return this.http.post<Proposal>('/api/characters/ordem/preview', request, { withCredentials: true }); }
+  createAgent(request: GuideRequest) { return this.http.post<Character>('/api/characters/ordem', request, { withCredentials: true }); }
   ritualCatalogue(id: string) { return this.http.get<RitualDefinition[]>(`/api/characters/${id}/ritual-catalogue`, { withCredentials: true }); }
-  applyCharacterRule(id: string, expectedVersion: number, command: { action: string; amount: number; option: string | null; visibility: DiceRoll['visibility']; expression?: string; damage?: DamageEvent; weapon?: WeaponContext; circumstance?: number; jujutsu?:import('../contracts/api-models').FmActionContext;
+  applyCharacterRule(id: string, expectedVersion: number, command: { action: string; amount: number; option: string | null; visibility: DiceRoll['visibility']; expression?: string; damage?: DamageEvent; weapon?: WeaponContext; circumstance?: number; testAttribute?: string; rulesRevision?: number; jujutsu?:import('../contracts/api-models').FmActionContext;
     companionName?: string; initialAttributes?: Record<string, number>; exposureGain?: number; language?: { name: string; family: string; reference: boolean; related: boolean; tutor: boolean; paranormal: boolean };
     training?: { origin: string[]; class: string[]; choices: string[]; originId?: string }; narrative?: boolean; ritual?: RitualCommand;
     pursuitContext?: { obstacle: boolean; sacrifice: boolean; hindered: boolean };

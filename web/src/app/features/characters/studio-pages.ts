@@ -1,3 +1,4 @@
+import { AgentGuideComponent } from './agent-guide.component';
 import { copyLink } from '../../core/clipboard';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { Component, computed, forwardRef, HostListener, Input, OnDestroy, inject, signal } from '@angular/core';
@@ -22,9 +23,26 @@ import { canAssociateTemplate, resolveSheetRenderer, sheetIndicators, sheetResou
 import { SHEET_TEMPLATES } from '../../system-templates';
 import { calculateSheet } from '../sheets/rules/sheet-rules';
 
+// HTTP fills optional keys with null. Ignore those keys, but preserve field order and all concrete defaults.
+function definitionKey(value: unknown): string {
+  return JSON.stringify(value, (_, child) => {
+    if (!child || typeof child !== 'object' || Array.isArray(child)) return child;
+    return Object.fromEntries(Object.entries(child).filter(([,v]) => v != null).sort(([a],[b]) => a.localeCompare(b)));
+  });
+}
+
+const orderTemplate = SHEET_TEMPLATES.find(t => t.id === 'ordem_paranormal')!;
+const orderDefinition = definitionKey([orderTemplate.fields,orderTemplate.layout]);
+function matchesOrderTemplate(system: RpgSystem): boolean {
+  return system.templateId === orderTemplate.id && system.templateVersion === orderTemplate.version &&
+    system.rulesetVersion === orderTemplate.rulesetVersion && system.name === orderTemplate.name &&
+    system.description === orderTemplate.summary && !system.customEffects?.length && !system.npcTemplates.length &&
+    system.rendererMode === 'specialized' && definitionKey([system.fields,system.layout]) === orderDefinition;
+}
+
 const emptyCharacter = (): CharacterInput => ({ name: '', portraitUrl: null, backgroundUrl: null, health: 10, maxHealth: 10, sanity: 10, maxSanity: 10, mana: 10, maxMana: 10, fields: {}, version: 1 });
 
-@Component({ standalone: true, imports: [CommonModule, FormsModule, RouterLink, SheetTransfersComponent], template: `
+@Component({ standalone: true, imports: [CommonModule, FormsModule, RouterLink, SheetTransfersComponent, AgentGuideComponent], template: `
   <main class="page narrow"><a *ngIf="campaignId" [routerLink]="['/campaigns', campaignId]" class="back-link">← Voltar à campanha</a>
     <div class="page-heading"><div><h1>{{ campaignId ? 'Personagens da campanha' : 'Minhas fichas' }}</h1><p *ngIf="!campaignId">Fichas pessoais e compartilhadas com você.</p></div></div>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div>
@@ -35,23 +53,61 @@ const emptyCharacter = (): CharacterInput => ({ name: '', portraitUrl: null, bac
     <div *ngIf="!loading()" class="character-list"><a *ngFor="let item of filteredCharacters()" [routerLink]="['/characters', item.id]" class="character-list-item">
       <span class="character-thumb"><img *ngIf="item.portraitUrl" [src]="item.portraitUrl" alt=""></span><span><strong>{{ item.name }}</strong><small *ngIf="!campaignId && item.ownerId !== api.user()?.id">Compartilhada com você</small><small>Vida {{ item.health }}/{{ item.maxHealth }} · Atualizado em {{item.updatedAt|date:'dd/MM/yyyy HH:mm'}}</small></span><span aria-hidden="true">↗</span>
     </a><p *ngIf="!error() &amp;&amp; characters().length === 0" class="muted">{{ campaignId ? 'Esta campanha ainda não tem fichas.' : 'Você ainda não tem fichas pessoais.' }}</p><p *ngIf="characters().length &amp;&amp; !filteredCharacters().length" class="muted">Nenhum personagem encontrado. Tente outro nome ou limpe a busca.</p><button *ngIf="error()" type="button" class="button secondary" (click)="load()">Tentar carregar novamente</button></div>
-    <form *ngIf="role() && role() !== 'spectator'" class="editor-panel character-create" (ngSubmit)="create()" #form="ngForm"><div class="panel-heading"><h2>Nova ficha</h2></div>
+    <form *ngIf="!guideId() && role() && role() !== 'spectator'" class="editor-panel character-create" (ngSubmit)="create()" #form="ngForm"><div class="panel-heading"><h2>Nova ficha</h2></div>
       <label>Nome<input name="name" [(ngModel)]="newName" required minlength="2" maxlength="120" placeholder="Nome do personagem"></label>
       <label *ngIf="!campaignId">Sistema<select name="system" [(ngModel)]="systemChoice" [disabled]="saving() || systemsLoading()">
         <option value="">Ficha livre</option>
-        <optgroup *ngIf="personalSystems().length" label="Meus sistemas"><option *ngFor="let system of personalSystems()" [value]="system.id">{{system.name}}</option></optgroup>
-        <optgroup *ngIf="availableTemplates().length" label="Modelos prontos"><option *ngFor="let template of availableTemplates()" [value]="'template:' + template.id">{{template.name}}</option></optgroup>
+        <optgroup *ngIf="personalSystems().length" label="Meus sistemas"><option *ngFor="let system of personalSystems()" [value]="system.id">{{system.name}} · {{system.templateId==='ordem_paranormal' ? (baseIds().has(system.id) ? 'Base Crônicas · ' : 'Personalizado · ') : ''}}{{system.rulesetVersion || "Livre"}} · v{{system.templateVersion}} · rev. {{system.revision}} · {{system.id.slice(0,8)}}</option></optgroup>
+        <optgroup *ngIf="availableTemplates().length" label="Modelos prontos"><option *ngFor="let template of availableTemplates()" [value]="'template:' + template.id">{{template.name}} · Crônicas · {{template.rulesetVersion}} · v{{template.version}}</option></optgroup>
       </select><small *ngIf="systemChoice.startsWith('template:')">Uma cópia do modelo será salva em Seus sistemas.</small></label>
       <a *ngIf="!campaignId" routerLink="/systems" class="text-link">Gerenciar meus sistemas</a>
-      <button class="button" type="submit" [disabled]="form.invalid || saving() || systemsLoading()">{{ saving() ? 'Criando...' : 'Criar personagem' }}</button>
+      @if (orderSystem()) {
+        <button class="button" type="button" [disabled]="saving() || systemsLoading()" (click)="startGuide()">Criação guiada de Ordem</button>
+        <small *ngIf="freeCreation()">Ou use o formulário livre com valores manuais.</small>
+      }
+      <button *ngIf="freeCreation()" class="button" type="submit" [disabled]="form.invalid || saving() || systemsLoading()">{{ saving() ? 'Criando...' : 'Criar personagem' }}</button>
     </form>
+    @if (guideId(); as id) {
+      <app-agent-guide [systemId]="id" [campaignId]="campaignId" [initialName]="newName" (back)="guideId.set('')" />
+    }
   </main>` })
 export class CharactersPage {
   api = inject(ApiService); private route = inject(ActivatedRoute); private router=inject(Router);
   campaignId = this.route.snapshot.paramMap.get('id');
+  readonly guideId = signal('');
+  readonly guidedSystem = signal('');
+  readonly freeCreation = signal(true);
+  orderSystem() {
+    if (this.systemChoice === 'template:ordem_paranormal') return true;
+    if (this.campaignId) return !!this.guidedSystem();
+    const system = this.personalSystems().find(item => item.id === this.systemChoice);
+    return system?.templateId === 'ordem_paranormal' && system.rulesetVersion === '1.3' && system.templateVersion >= 6;
+  }
+  startGuide() {
+    if (!this.orderSystem() || this.saving()) return;
+    if (this.campaignId) return this.guideId.set(this.guidedSystem());
+    if (!this.systemChoice.startsWith('template:')) return this.guideId.set(this.systemChoice);
+    this.saving.set(true);
+    this.saveTemplate().pipe(finalize(() => this.saving.set(false))).subscribe({
+      next: system => this.guideId.set(system.id), error: error => this.error.set(apiError(error))
+    });
+  }
+  private saveTemplate() {
+    const template = SHEET_TEMPLATES.find(item => this.systemChoice === 'template:' + item.id)!;
+    return this.api.createSystem({
+      name: template.name, description: template.summary, fields: template.fields, layout: template.layout,
+      templateId: template.id, templateVersion: template.version, rulesetVersion: template.rulesetVersion,
+      rendererMode: 'specialized', npcTemplates: [], cthulhuOccupations: template.cthulhuOccupations ?? null
+    }).pipe(tap(system => {
+      this.personalSystems.update(systems => [...systems, system]);
+      this.systemChoice = system.id;
+    }));
+  }
   personalSystems = signal<RpgSystem[]>([]); systemChoice = '';
   systemsLoading = signal(false);
+  baseIds = computed(() => new Set(this.personalSystems().filter(matchesOrderTemplate).map(system => system.id)));
   availableTemplates = computed(() => SHEET_TEMPLATES.filter(template => !this.personalSystems().some(system =>
+    (template.id !== orderTemplate.id || this.baseIds().has(system.id)) &&
     system.templateId === template.id && system.templateVersion === template.version && system.rulesetVersion === template.rulesetVersion)));
   characters = signal<Character[]>([]); role = signal<string | null>(null); loading = signal(true); saving = signal(false); error = signal(''); newName = '';
   query='';sort='name';status='active';deletedNotice=this.route.snapshot.queryParamMap.get('deleted')==='1';
@@ -71,26 +127,28 @@ export class CharactersPage {
       });
     }
   }
-  load() { this.loading.set(true);this.error.set('');this.role.set(this.campaignId ? null : 'owner'); if (this.campaignId) this.api.campaign(this.campaignId).subscribe({ next: campaign => this.role.set(campaign.role), error: error => this.error.set(apiError(error)) }); this.api.characters(this.campaignId).pipe(finalize(() => this.loading.set(false))).subscribe({ next: items => this.characters.set(items), error: error => this.error.set(apiError(error)) }); }
+  load() { this.loading.set(true);this.error.set('');this.role.set(this.campaignId ? null : 'owner'); if (this.campaignId) this.api.campaign(this.campaignId).subscribe({ next: campaign => {
+    this.role.set(campaign.role);
+    if (!campaign.systemId || campaign.role === 'spectator') return;
+    this.systemsLoading.set(true);
+    this.api.creationMode(campaign.id).pipe(finalize(() => this.systemsLoading.set(false))).subscribe({
+      next: mode => {
+        this.freeCreation.set(mode.free);
+        this.guidedSystem.set(mode.guided ? mode.systemId ?? '' : '');
+        if (!mode.free && !mode.guided) this.error.set('O mestre precisa atualizar o modelo para habilitar a criação guiada.');
+      },
+      error: error => this.error.set(apiError(error))
+    });
+  }, error: error => this.error.set(apiError(error)) }); this.api.characters(this.campaignId).pipe(finalize(() => this.loading.set(false))).subscribe({ next: items => this.characters.set(items), error: error => this.error.set(apiError(error)) }); }
   create() {
     const name = this.newName.trim();
-    if (this.saving() || this.systemsLoading() || name.length < 2 || !this.role() || this.role() === 'spectator') return;
+    if (!this.freeCreation() || this.saving() || this.systemsLoading() || name.length < 2 || !this.role() || this.role() === 'spectator') return;
     const template = !this.campaignId && this.availableTemplates().find(item => this.systemChoice === 'template:' + item.id);
     const input = { ...emptyCharacter(), name };
     this.saving.set(true);
     this.error.set('');
     const request = template
-      ? this.api.createSystem({
-        name: template.name, description: template.summary, fields: template.fields, layout: template.layout,
-        templateId: template.id, templateVersion: template.version, rulesetVersion: template.rulesetVersion,
-        rendererMode: 'specialized', npcTemplates: [], cthulhuOccupations: template.cthulhuOccupations ?? null
-      }).pipe(
-        tap(system => {
-          this.personalSystems.update(systems => [...systems, system]);
-          this.systemChoice = system.id;
-        }),
-        switchMap(system => this.api.createCharacter(null, input, system.id))
-      )
+      ? this.saveTemplate().pipe(switchMap(system => this.api.createCharacter(null, input, system.id)))
       : this.api.createCharacter(this.campaignId, input, this.systemChoice);
     request.pipe(finalize(() => this.saving.set(false))).subscribe({
       next: item => { this.newName = ''; void this.router.navigate(['/characters', item.id]); },
@@ -291,7 +349,22 @@ export class CharacterEditorPage implements OnDestroy {
       if (event) { clearTimeout(this.saveTimer); this.observedRemoteVersion = Math.max(this.observedRemoteVersion, event.type === 'CharacterDeleted' || modelChanged ? Infinity : event.revision ?? 0); this.remoteRevision.set(true); }
       return;
     }
-    if (modelChanged && !current.systemVersionId) { this.loadCharacter(current.id); return; }
+    if (modelChanged && !current.systemVersionId) {
+      // A queued association event can arrive after this sheet has already loaded the new model.
+      this.api.characterSystem(current.id).subscribe({
+        next: model => {
+          if (this.character()?.id !== current.id || this.systemLoading() ||
+              model?.id === this.system()?.id && model?.revision === this.system()?.revision) return;
+          if (this.pendingChanges() || this.secretBusy() || this.secret() && this.secretDraft.trim() !== this.secret()?.notes) {
+            clearTimeout(this.saveTimer);
+            this.observedRemoteVersion = Infinity;
+            this.remoteRevision.set(true);
+          } else this.loadCharacter(current.id);
+        },
+        error: e => this.error.set(apiError(e))
+      });
+      return;
+    }
     const revision = this.editRevision;
     this.api.character(current.id).subscribe({ next: item => {
       if (this.character()?.id !== current.id || this.editRevision !== revision || this.saving() || this.ruleBusy()) return;

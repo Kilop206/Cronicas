@@ -7,9 +7,14 @@ public static class ParanormalRules
         var progression = ParanormalProgression.Read(s, rules);
         progression = progression with
         {
+            Studies = EstudosCatalogue.Read(s), StudyLimits = EstudosCatalogue.Limits(s),
+            Benefits = ParanormalChoices.Read(s, progression),
+            CountAmmo = rules?.Has("municao") == true && system?.Fields.Any(f => f.Key == WeaponActions.FieldKey &&
+                f.Columns?.Any(c => c.Key == "municao" && c.Type == "number") == true) == true,
             DamageSteps = rules?.Has(EstudosDamageSteps.Option) == true,
             DefensiveReactions = new(
-                ParanormalTraining.Bonus(s, "per_fortitude") >= 5 ? Math.Max(0, s.ParanormalSkill("per_fortitude")) : null,
+                ParanormalTraining.Bonus(s, "per_fortitude") >= 5 ? Math.Max(0, s.ParanormalSkill("per_fortitude") +
+                    (ParanormalChoices.ThickSkin(s) ? s.N("vigor") : 0)) : null,
                 ParanormalTraining.Bonus(s, "per_reflexos") >= 5 ? s.ParanormalSkill("per_reflexos") : null,
                 ParanormalTraining.Bonus(s, "per_luta") >= 5)
         };
@@ -35,10 +40,26 @@ public static class ParanormalRules
             new("sleep", "Calcular recuperação de PV e PE", Options: RuleState.RestOptions),
             new("relax", "Calcular recuperação de SAN", "Participantes (incluindo você)", RuleState.RestOptions)
         ];
+        if (progression.CountAmmo)
+            actions = [.. actions, new("ammo-set", "Registrar saldo de munição", Hidden: true)];
+        if (rules?.Has("inspiracao-resoluta") == true)
+            actions = [.. actions, new("resolute-inspiration", "Inspiração Resoluta · início da rodada após morrer"),
+                new("resolute-recovery", "Resoluto · rolar recuperação de PV e PE")];
+        if (rules?.Has("lesoes") == true)
+            actions = [.. actions, new("injury-test", "Lesões · Vigor no segundo turno morrendo"),
+                new("injury-location", "Lesões · atributo após falha confirmada")];
+        if (progression.Determination is not null)
+            actions = [.. actions, new("determination-set", "Registrar PD", Hidden: true)];
+        actions = [.. actions, new("study-mark", "Registrar em Estudos", Hidden: true),
+            new("study-remove", "Remover registro de Estudos", Hidden: true)];
+        actions = [.. actions, new("power-free", "Registrar poder gratuito", Hidden: true),
+            new("power-class", "Registrar poder de classe", Hidden: true)];
+        if (system?.Fields.Any(f => f.Key == "trilha" && f.Type == "text") == true)
+            actions = [.. actions, new("path-select", "Escolher trilha", Hidden: true)];
         if (s.Inventory is { } totals)
         {
             progression = progression with { Inventory = ParanormalInventory.Read(s, totals) };
-            actions = [.. actions, new("inventory-rank", "Registrar patente", Options: ParanormalInventory.RankOptions)];
+            if (progression.SurvivorStage == 0) actions = [.. actions, new("inventory-rank", "Registrar patente", Options: ParanormalInventory.RankOptions)];
         }
         if (system is not null && ParanormalWeaponCatalogue.CanAdd(system))
             actions = [.. actions, new("weapon-catalogue-add", "Registrar ataque do catálogo", Hidden: true)];
@@ -76,6 +97,10 @@ public static class ParanormalRules
                 actions = [.. actions, new("ritual-unknown-check", "Rolar tentativa de ritual desconhecido", Hidden: true),
                     new("ritual-disaster", "Rolar desastre paranormal", Hidden: true)];
         }
+        if (progression.SurvivorStage is > 0 and < 5)
+            actions = [.. actions, new("survivor-stage", "Avançar estágio após a missão", Hidden: true)];
+        if (progression.SurvivorStage == 0 && !progression.IndependentNex && system?.Fields.Any(f => f.Key == "nex" && f.Type == "number") == true)
+            actions = [.. actions, new("nex-advance", "Avançar NEX", Hidden: true)];
         if (progression.IndependentNex)
             actions = [.. actions, new("experience-level", "Registrar nível confirmado", "Nível"),
                 new("nex-exposure", "Registrar exposição confirmada", Options: [
@@ -88,7 +113,7 @@ public static class ParanormalRules
             var ledger = ParanormalAttributes.Read(s, level);
             progression = progression with { AttributeProgression = ledger };
             if (ledger.Initial is null) actions = [.. actions, new("attributes-assign", "Distribuir atributos iniciais", Hidden: true)];
-            if (ledger.AvailableLevels.Length != 0 && s.Text("classe_regra") is "combatente" or "especialista" or "ocultista")
+            if (ledger.AvailableLevels.Length != 0 && ParanormalIdentity.Class(s) is "combatente" or "especialista" or "ocultista" or ParanormalSurvivor.Id)
                 actions = [.. actions, new("attribute-increase", "Aumentar atributo", Hidden: true)];
             if (ParanormalTraining.Read(system, s, level) is { } training)
             {
@@ -134,7 +159,7 @@ public static class ParanormalRules
         ];
         return new("Ordem Paranormal 1.3", actions, [
             new("Nível", level.ToString()), new("NEX", $"{progression.Nex}%"),
-            new("Limite básico de PE/turno", (level + s.Get("limite_pe_bonus")).ToString()),
+            new("Limite básico de PE/turno", progression.EffortLimit.ToString()),
             new("PE gastos no turno", s.Get("pe_turno").ToString()),
             new("DT de rituais", (10 + level + s.N("presenca") + s.Get("dt_bonus")).ToString()),
             new("Carga sem penalidade / máxima", $"{capacity} / {capacity * 2}"),
@@ -160,12 +185,23 @@ public static class ParanormalRules
     public static string Apply(RuleState s, RuleCommand command, ParanormalCampaignRules? rules = null, SystemDefinition? system = null)
     {
         var progression = ParanormalProgression.Read(s, rules);
+        if (progression.SurvivorStage > 0 && command.Action is "experience-level" or "nex-advance" or "nex-exposure" or "inventory-rank")
+            throw new ArgumentException("Sobreviventes avançam por estágio e não usam patente.");
         switch (command.Action)
         {
             case "consciousness-create" or "consciousness-switch" or "consciousness-mission":
                 return EstudosConsciousness.Apply(s, command, system!);
+            case "study-mark" or "study-remove":
+                return EstudosCatalogue.Record(s, command);
+            case "power-free" or "power-class" or "path-select" or "determination-set":
+                return ParanormalChoices.Apply(s, progression, command);
             case "origin-use":
                 return EstudosOrigins.RegisterUse(s, command);
+            case "ammo-set":
+                RuleState.Require(rules?.Has("municao") == true, "Ative Contagem de Munição.");
+                return WeaponActions.SetAmmunition(s, command);
+            case "injury-test" or "injury-location" or "resolute-inspiration" or "resolute-recovery":
+                return ParanormalOptionalRolls.Roll(s, command.Action, rules);
             case "custom-roll":
                 RuleState.Require(command.Expression is { Length: > 0 and <= 80 }, "Informe uma fórmula de dados com até 80 caracteres.");
                 var label = command.Option is { Length: > 0 and <= 80 } ? command.Option : "Rolagem personalizada";
@@ -187,7 +223,7 @@ public static class ParanormalRules
             case "spend":
                 var cost = command.Amount + D20Conditions.CostIncrease(s);
                 var spent = s.Get("pe_turno");
-                var limit = progression.Level + s.Get("limite_pe_bonus");
+                var limit = progression.EffortLimit;
                 RuleState.Require(spent + cost <= limit || command.Option == "minimum" && spent == 0,
                     "O gasto ultrapassa o limite do turno. A exceção exige uma habilidade no custo mínimo e nenhum gasto anterior.");
                 ParanormalTemporaryPoints.SpendEffort(s, cost);
@@ -239,6 +275,14 @@ public static class ParanormalRules
             case "relax":
                 RuleState.Require(command.Amount is >= 1 and <= 50, "Informe de 1 a 50 participantes.");
                 return $"Recuperação no interlúdio: {RuleState.Recovery(progression.Level, command.Option) + command.Amount} SAN.";
+            case "survivor-stage":
+                return ParanormalSurvivor.Advance(s, command.Amount);
+            case "nex-advance":
+                RuleState.Require(command.Amount > progression.Nex, "Informe o próximo NEX.");
+                if (ParanormalProgression.ValidateNex(command.Amount, rules ?? new(), false) is { } invalid)
+                    throw new ArgumentException(invalid);
+                s.Field("nex", command.Amount);
+                return $"NEX registrado: {command.Amount}%.";
             case "experience-level":
                 RuleState.Require(rules is not null && command.Amount >= rules.InitialLevel && command.Amount <= rules.MaximumLevel,
                     "Nível fora da faixa da campanha.");

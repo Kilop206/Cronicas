@@ -94,7 +94,7 @@ public static class D20Conditions
         var active = Effective(s); var penalty = active.Contains("indefeso") ? 10 : active.Contains("desprevenido") ? 5 : active.Contains("vulneravel") ? 2 : 0;
         if (paranormal && active.Contains("sobrecarregado")) penalty = Math.Max(penalty, 5);
         var prone = active.Contains("caido") ? ranged ? 5 : -5 : 0;
-        return s.N("defesa") - (prone < 0 && paranormal ? Math.Max(penalty, -prone) : penalty) + (prone < 0 && paranormal ? 0 : prone);
+        return s.N("defesa") + (paranormal ? ParanormalOriginBenefits.Defense(s) : 0) + (paranormal && s.Inventory is { } equipment ? equipment.Armor + equipment.Shield : 0) - (prone < 0 && paranormal ? Math.Max(penalty, -prone) : penalty) + (prone < 0 && paranormal ? 0 : prone);
     }
     public static decimal Speed(RuleState s)
     {

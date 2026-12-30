@@ -1,5 +1,9 @@
 # Progressão de Ordem Paranormal
 
+Em **Progressão**, use **Prévia de evolução** para consultar os máximos de referência, marcos de atributo, treinamento, habilidades, poderes e vagas de ritual antes de confirmar. O avanço por experiência exige mestre. O teto de criação deixa de valer após a gravação. A evolução mantém os saldos e máximos manuais. Confira os benefícios externos antes de aplicar novamente os máximos calculados.
+
+No compêndio, selecione a trilha e use as vagas de classe nos níveis 3, 6, 9, 12, 15 e 18 ou as concessões gratuitas da campanha. A ficha guarda o marco de cada escolha. Casca Grossa do livro básico, Sangue de Ferro e Potencial Aprimorado entram na referência calculada. O controle de PD é manual e mantém PE e SAN. A execução dos demais efeitos depende das regras disponíveis e da confirmação em mesa.
+
 No Livro de Regras, a progressão básica corresponde aos patamares de NEX 5% a 95% em passos de cinco, com o último patamar em 99%. A indicação de nível na ficha usa 1 a 20 para esses patamares.
 
 Em **NEX e Experiência**, nível e NEX podem avançar independentemente. Na aba **Progressão**, o mestre registra o nível e as exposições confirmadas. O nível governa a referência básica de PV, PE, SAN e o limite de PE por turno. NEX usa o valor real e respeita o teto salvo na campanha. Fichas antigas sem nível registrado usam o patamar correspondente ao NEX, limitado pela faixa da campanha. Na primeira exposição que altera o NEX, o Crônicas conserva esse nível de referência até o mestre registrar outro nível.

@@ -6,7 +6,7 @@ public sealed record RuleCommand(string Action, int Amount = 0, string? Option =
     ParanormalAttributeAllocation? InitialAttributes = null, int? ExposureGain = null, LanguageCommand? Language = null,
     ParanormalTrainingSelection? Training = null, bool Narrative = false, RitualCommand? Ritual = null,
     WeaponModifications? WeaponModifications = null, PursuitSetup? Pursuit = null, EngineeringCheck? Engineering = null, int DamageSteps = 0,
-    string? CompanionName = null, PursuitRound? PursuitContext = null, SubstanceInput? Substance = null);
+    string? CompanionName = null, PursuitRound? PursuitContext = null, SubstanceInput? Substance = null, string? TestAttribute = null, int? RulesRevision = null);
 public sealed record RuleChoice(string Value, string Label);
 public sealed record RuleAction(string Id, string Label, string? AmountLabel = null, RuleChoice[]? Options = null, bool Hidden = false);
 public sealed record RuleStat(string Label, string Value);
@@ -123,7 +123,8 @@ public static class SheetRuleActions
         };
         var rollOnly = system.TemplateId == "ordem_paranormal" && (ParanormalRituals.IsQuery(command.Action) || EstudosEngineering.Handles(command.Action) ||
             EstudosToxicology.Query(command.Action) ||
-            command.Action is "custom-roll" or "ritual-roll" or "ritual-concentration" or "ritual-cost" or "sleep" or "relax" or "language-test" or "language-study" or "initiative-narrative" or "pursuit-roll" or "pursuit-support");
+            command.Action is "injury-test" or "injury-location" or "resolute-inspiration" or "resolute-recovery" or
+                "custom-roll" or "ritual-roll" or "ritual-concentration" or "ritual-cost" or "sleep" or "relax" or "language-test" or "language-study" or "initiative-narrative" or "pursuit-roll" or "pursuit-support");
         return new(rollOnly ? input : s.Export(), message, s.Rolls.ToArray());
     }
 
@@ -150,12 +151,19 @@ public static class SheetRuleActions
                 return "Registre o nível de experiência pela ação de progressão da campanha.";
             if (system.TemplateId == "ordem_paranormal")
             {
+                if (ParanormalSurvivor.Validate(next) is { } survivorError) return survivorError;
                 if (EstudosConsciousness.Validate(old, next, ruleExecution || restoringHistory) is { } error) return error;
                 if (!ruleExecution && !restoringHistory &&
                     (before.TryGetValue(EstudosToxicology.Field, out var ledger) != after.TryGetValue(EstudosToxicology.Field, out var updated) ||
                      ledger.ValueKind != JsonValueKind.Undefined && !JsonElement.DeepEquals(ledger, updated)))
                     return "Altere os registros pelo painel de toxicologia.";
-                var managed = next.State.Keys.Union(old.State.Keys).Where(key => ParanormalAttributes.Reserved(key) ||
+                if (!ruleExecution && !restoringHistory && ParanormalTraining.Registered(old) &&
+                    old.Text("origem").Length > 0 && next.Text("origem") != old.Text("origem"))
+                    return "A origem está vinculada ao treinamento registrado.";
+                if (!ruleExecution && !restoringHistory && old.State.Keys.Any(k => k.StartsWith("op_trilha_", StringComparison.Ordinal)) &&
+                    next.Text("trilha") != old.Text("trilha")) return "A trilha está vinculada à progressão.";
+                var managed = next.State.Keys.Union(old.State.Keys).Where(key => key == ParanormalSurvivor.StageKey || ParanormalOriginBenefits.Reserved(key) ||
+                    ParanormalAttributes.Reserved(key) || ParanormalChoices.Reserved(key) || EstudosCatalogue.Reserved(key) ||
                     ParanormalTemporaryPoints.Reserved(key) ||
                     ParanormalExposureRules.Reserved(key) || EstudosLanguages.Reserved(key) || ParanormalTraining.Reserved(key) ||
                     EstudosMastery.Reserved(key) || ParanormalRituals.Reserved(key) || ParanormalPursuits.Reserved(key) ||

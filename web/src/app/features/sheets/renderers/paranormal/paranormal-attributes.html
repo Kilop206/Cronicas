@@ -2,7 +2,7 @@
   <div *ngFor="let item of attributes" class="attribute-value">
     <span [title]="item.label">{{ item.short }}</span>
     <input *ngIf="canEdit(item.key); else score" type="number" [attr.aria-label]="item.label" [ngModel]="value(item.key)"
-      (ngModelChange)="set(item.key, $event)" [ngModelOptions]="standalone" min="0" max="20">
+      (ngModelChange)="set(item.key, $event)" [ngModelOptions]="standalone" [min]="minimum()" max="20">
     <ng-template #score><strong>{{ value(item.key) }}</strong></ng-template>
     <app-paranormal-roll *ngIf="mode !== 'print' && character.canEdit && field(item.key)?.rollExpression as expression"
       [campaignId]="character.campaignId" [expression]="expression" [values]="draft.fields"

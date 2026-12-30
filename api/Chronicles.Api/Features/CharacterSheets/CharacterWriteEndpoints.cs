@@ -8,6 +8,31 @@ public static partial class CharacterEndpoints
 
     private static void MapCharacterWrites(RouteGroupBuilder api)
     {
+        api.MapGet("/campaigns/{campaignId:guid}/character-creation", async Task<IResult> (Guid campaignId, HttpContext http, GuideAgent guide) =>
+        {
+            if (UserId(http) is not { } actor) return Results.Unauthorized();
+            var mode = await guide.Mode(campaignId, actor, http.RequestAborted);
+            return mode is null ? Results.NotFound() : Results.Ok(mode);
+        });
+        api.MapGet("/characters/ordem/options", async Task<IResult> (Guid? campaignId, Guid systemId, HttpContext http, GuideAgent guide) =>
+        {
+            if (UserId(http) is not { } actor) return Results.Unauthorized();
+            var options = await guide.Options(actor, campaignId, systemId, http.RequestAborted);
+            return options is null ? Results.NotFound() : Results.Ok(options);
+        });
+        api.MapPost("/characters/ordem/preview", async Task<IResult> (GuideRequest input, HttpContext http, GuideAgent guide) =>
+        {
+            if (UserId(http) is not { } actor) return Results.Unauthorized();
+            var result = await guide.Execute(actor, input, false, http.RequestAborted);
+            return result.Preview is null ? CharacterWriteHttpResult.Error(result.Result!)! : Results.Ok(result.Preview);
+        });
+        api.MapPost("/characters/ordem", async Task<IResult> (GuideRequest input, HttpContext http, GuideAgent guide) =>
+        {
+            if (UserId(http) is not { } actor) return Results.Unauthorized();
+            var result = await guide.Execute(actor, input, true, http.RequestAborted);
+            return CharacterWriteHttpResult.Legacy(result.Result!, actor, created: true);
+        }).RequireRateLimiting("account");
+
         api.MapPost("/characters", async Task<IResult> (PersonalCharacterInput input, HttpContext http, CreateCharacter command) =>
         {
             if (UserId(http) is not { } actor) return Results.Unauthorized();

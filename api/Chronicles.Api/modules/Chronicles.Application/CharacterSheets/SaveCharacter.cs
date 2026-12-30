@@ -28,6 +28,8 @@ public sealed class SaveCharacter(ICharacterWriteStore store, RpgPluginRegistry 
                 else values.Remove(field.Key);
             }
         }
+        if (ParanormalIdentity.Synchronize(current.System, values, current.State.Fields, current.CampaignRules) is { } error)
+            return new(Failure: CharacterWriteFailure.Invalid, Message: error);
         var fieldErrors = CharacterSheetValidation.ValidateFields(current.System, values, current.State.Fields,
             CharacterAccessPolicy.IsMaster(current.Role), ruleValidator: current.System is null ? null : plugins.RulesFor(current.System));
         if (fieldErrors is not null) return new(Failure: CharacterWriteFailure.Invalid, Errors: fieldErrors);

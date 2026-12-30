@@ -20,13 +20,19 @@ public sealed class ExecuteCharacterRule(ICharacterRuleStore store, RpgPluginReg
         var engine = plugins.RulesFor(current.System);
         var paranormal = engine is CompiledRulesPlugin && ParanormalThreatSchema.CampaignSupports(current.System);
         if (paranormal && !master && (command.Action is "consciousness-create" or "consciousness-mission" or
-            "experience-level" or "nex-exposure" or "language-budget" or "language-permanent-intellect" or "estudos-intellect-skill" or "inventory-rank" ||
+            "survivor-stage" or "experience-level" or "nex-exposure" or "language-budget" or "language-permanent-intellect" or "estudos-intellect-skill" or "inventory-rank" ||
             command.Action == "language-native" && EstudosLanguages.HasNative(current.State) ||
             command.Action == "training-initial" && current.CampaignId is not null &&
                 ParanormalOriginCatalogue.RequiresMaster(current.CampaignRules, command.Training?.OriginId) ||
+            command.Action is "power-free" or "power-class" or "path-select" && ParanormalChoices.RequiresMaster(current.CampaignRules, command.Option) ||
+            command.Action == "power-class" && ParanormalChoices.RequiresTranscendenceApproval(current.CampaignRules, command.Option) ||
+            command.Action == "study-mark" && EstudosCatalogue.RequiresMaster(current.CampaignRules, command.Option) ||
             ParanormalRituals.NeedsMaster(current.CampaignRules, command) ||
             command.Action == "weapon-catalogue-add" && ParanormalWeaponCatalogue.RequiresMaster(current.CampaignRules, command.Option, command.WeaponModifications)))
             return new(Failure: RuleFailure.Forbidden, Message: "Esta ação de progressão precisa ser confirmada pelo mestre.");
+        if (paranormal && command.Action is "nex-advance" or "experience-level" or "survivor-stage" && command.RulesRevision is { } reviewed &&
+            reviewed != current.CampaignRulesRevision)
+            return new(Failure: RuleFailure.Conflict, Message: "As regras mudaram. Refaça a prévia.");
         var custom = command.Action == "declarative-effect";
         var effect = custom ? current.System.CustomEffects?.FirstOrDefault(item => item.Id == command.Option) : null;
         if (custom && effect is null) return Invalid("Efeito indisponível nesta versão da ficha.");
@@ -45,6 +51,8 @@ public sealed class ExecuteCharacterRule(ICharacterRuleStore store, RpgPluginReg
                 (command.Option is { Length: > 0 and <= 80 } option ? $" / {option}" : "");
             if (command.Ritual?.Variant is "discente" or "verdadeiro" && ParanormalRituals.Handles(command.Action))
                 source += $" / {command.Ritual.Variant}";
+            if (paranormal && command.Action == "test" && !string.IsNullOrEmpty(command.TestAttribute))
+                source += $" / {command.TestAttribute}";
             var saved = await store.Commit(new(current, result, actorId, command.Visibility, source[..Math.Min(source.Length, 160)]), ct);
             return saved is null
                 ? new(Failure: RuleFailure.Conflict, Message: "A ficha mudou. A ação não foi aplicada; atualize a página.")

@@ -1,5 +1,11 @@
 # Migração de dados
 
+## Compatibilidade da criação guiada de Ordem em 30/12/2026
+
+Sem alteração do esquema SQL. Novas propriedades de campanha têm padrões compatíveis e o perfil de equipamento aceita a ausência de `curses` e `equipped`. A ficha usa os indicadores reservados `op_trilha_*`, `op_poder_*`, `op_pd_atual` e `op_eo_*` no estado já versionado. Não renomeie os identificadores publicados. Cada leitura de classe reconhece um nome básico antigo quando falta a chave mecânica. A gravação sincroniza as duas representações ao editar a classe. Nomes personalizados, divergências antigas sem edição da classe e máximos existentes ficam preservados.
+
+O assistente não executa migração em massa. Para atualizar uma definição antiga, revise as diferenças pelo fluxo de migração assistida, confira os valores manuais e use o histórico antes de aceitar outro modelo.
+
 ## Ficha de sessão e origens de Estudos
 
 O esquema relacional permanece inalterado. A distribuição guiada grava o código estável de origem em `op_origem_estudos` na tabela de estado da própria ficha. `op_origem_usada` registra a marcação manual de um uso limitado. A API protege os dois valores contra alterações diretas pelo salvamento da ficha. Códigos de origem publicados não devem ser renumerados.

@@ -20,6 +20,9 @@ const blankProfile = (): ParanormalItemProfile => ({ spaces: 1, tier: null, carr
         @if (load.unclassified) { <p class="inventory-summary">{{ load.unclassified }} registros aguardam a definição de espaços.</p> }
         <details class="inventory-quotas">
           <summary>Patente e requisições</summary>
+          @if (load.rank.id === 'sobrevivente') {
+            <p>Sem patente. Na criação, escolha um item de categoria I e itens de categoria 0 compatíveis com a origem.</p>
+          } @else {
           <p>{{ load.rank.name }} · crédito {{ load.rank.credit }} · referência de {{ load.rank.prestige }} pontos de prestígio</p>
           <ul>
             @for (label of tierLabels.slice(1); track label; let index = $index) {
@@ -29,6 +32,7 @@ const blankProfile = (): ParanormalItemProfile => ({ spaces: 1, tier: null, carr
             }
           </ul>
           <p>Categoria 0 é livre. A mesa confere o total requisitado durante a missão.</p>
+          }
         </details>
       } @else {
         <p class="inventory-summary">{{ items().length }} itens · Peso total {{ totalWeight().toLocaleString('pt-BR', { maximumFractionDigits: 2 }) }}</p>
@@ -75,7 +79,9 @@ const blankProfile = (): ParanormalItemProfile => ({ spaces: 1, tier: null, carr
               <details>
                 <summary>{{ item.name }}</summary>
                 <p *ngIf="item.notes">{{ item.notes }}</p>
-                <p *ngIf="referenceOf(item) as reference">{{ sourceLabel(reference.material) }} · p. {{ reference.page }}</p>
+                <p *ngIf="referenceOf(item) as reference">{{ sourceLabel(reference.material) }} {{ reference.page ? '· p. ' + reference.page : '· 27/12/2026' }}</p>
+                <small *ngIf="item.paranormal?.equipped">Equipado</small>
+                <small *ngIf="item.paranormal?.curses?.length">Maldições · {{curseNames(item)}}</small>
                 <small *ngIf="item.paranormal?.modifications?.length">Modificações: {{ modificationNames(item).join(', ') }}</small>
               </details>
             </th>
@@ -127,16 +133,16 @@ const blankProfile = (): ParanormalItemProfile => ({ spaces: 1, tier: null, carr
               }
             </select>
           </label>
-          <small *ngIf="chosenReference() as entry">{{ sourceLabel(entry.material) }} · p. {{ entry.page }} · categoria {{ tierLabels[entry.tier] }} · {{ entry.spaces }} espaços</small>
+          <small *ngIf="chosenReference() as entry">{{ sourceLabel(entry.material) }} {{ entry.page ? '· p. ' + entry.page : '· 27/12/2026' }} · categoria {{ tierLabels[entry.tier] }} · {{ entry.spaces }} espaços</small>
         }
         <div class="inventory-fields">
           <label class="inventory-name">Nome<input name="name" [(ngModel)]="draft.name" required maxlength="120" placeholder="Nome do item"></label>
           <label>{{ paranormal ? 'Tipo de item' : 'Categoria' }}<select name="category" [(ngModel)]="draft.category"><option value="item">Item</option><option value="equipment">Equipamento</option><option value="weapon">Arma</option><option value="consumable">Consumível</option><option value="other">Outro</option></select></label>
           <label>Quantidade<input name="quantity" [(ngModel)]="draft.quantity" type="number" required min="1" max="9999"></label>
           @if (paranormal) {
-            <label>Espaços por unidade<input name="spaces" [(ngModel)]="profileDraft.spaces" type="number" required min="0" max="9999.99" step="0.01" [readonly]="!!profileDraft.modifications?.length"></label>
+            <label>Espaços por unidade<input name="spaces" [(ngModel)]="profileDraft.spaces" type="number" required min="0" max="9999.99" step="0.01" [readonly]="!!profileDraft.modifications?.length || !!profileDraft.curses?.length"></label>
             <label>Categoria efetiva
-              <select name="tier" [(ngModel)]="profileDraft.tier" [required]="profileDraft.requisitioned" [disabled]="!!profileDraft.modifications?.length">
+              <select name="tier" [(ngModel)]="profileDraft.tier" [required]="profileDraft.requisitioned" [disabled]="!!profileDraft.modifications?.length || !!profileDraft.curses?.length">
                 <option [ngValue]="null">Sem categoria</option>
                 @for (label of tierLabels; track label; let index = $index) { <option [ngValue]="index">{{ label }}</option> }
               </select>
@@ -157,7 +163,23 @@ const blankProfile = (): ParanormalItemProfile => ({ spaces: 1, tier: null, carr
               }
             </fieldset>
           }
-          <label class="inventory-check"><input type="checkbox" name="carried" [(ngModel)]="profileDraft.carried"> Carregado</label>
+          @if (chosenReference(); as entry) {
+            @if (entry.curseOptions?.length) {
+              <fieldset class="inventory-upgrades">
+                <legend>Maldições de Estudos</legend>
+                @for (curse of entry.curseOptions; track curse.id) {
+                  <label class="inventory-check"><input type="checkbox" [checked]="profileDraft.curses?.includes(curse.id)"
+                    (change)="toggleCurse(curse.id,$event)">{{curse.name}} · {{curse.element}} · {{curse.required}}</label>
+                }
+              </fieldset>
+            }
+            @if (entry.weapon || ['escudo','protecao-leve','protecao-pesada'].includes(entry.id)) {
+              <label class="inventory-check"><input type="checkbox" name="equipped" [(ngModel)]="profileDraft.equipped"
+                [disabled]="!profileDraft.carried"> Equipado</label>
+              @if (!entry.weapon) { <small>A Defesa inclui a melhor proteção e um escudo. Confira o bônus manual para evitar duplicação.</small> }
+            }
+          }
+          <label class="inventory-check"><input type="checkbox" name="carried" [(ngModel)]="profileDraft.carried" (ngModelChange)="!$event && (profileDraft.equipped=false)"> Carregado</label>
           <label class="inventory-check"><input type="checkbox" name="requisitioned" [(ngModel)]="profileDraft.requisitioned"> Requisitado pela Ordem</label>
         }
         <label>Notas<textarea name="notes" [(ngModel)]="draft.notes" maxlength="1000" rows="2" placeholder="Propriedades, origem ou uso"></textarea></label>
@@ -265,7 +287,7 @@ export class CharacterInventoryComponent implements OnInit {
   }
   selectReference(id: string) {
     const entry = this.paranormal?.catalogue.find(item => item.id === id);
-    if (!entry) { this.profileDraft.reference = null; this.profileDraft.modifications = null; return; }
+    if (!entry) { this.profileDraft.reference = null; this.profileDraft.modifications = null; this.profileDraft.curses = []; this.profileDraft.equipped = false; return; }
     const input = this.referenceInput(entry);
     this.draft = { ...this.draft, name: input.name, category: input.category };
     this.profileDraft = input.paranormal!;
@@ -275,6 +297,18 @@ export class CharacterInventoryComponent implements OnInit {
     return catalogue?.some(item => item.material === 'ordem-1.3')
       ? catalogue.find(item => item.id === this.profileDraft.reference && item.modificationOptions?.length) : undefined;
   }
+  curseCost(ids: string[] | null | undefined) { return ids?.length ? ids.length+1 : 0; }
+  toggleCurse(id:string,event:Event) {
+    const entry = this.chosenReference();
+    if (!entry) return;
+    const previous = this.profileDraft.curses ?? [];
+    const curses = (event.target as HTMLInputElement).checked ? [...previous,id] : previous.filter(c => c !== id);
+    this.profileDraft = {...this.profileDraft,curses,tier:entry.tier + (this.profileDraft.modifications?.length ?? 0) + this.curseCost(curses)};
+  }
+  curseNames(item: InventoryItem) {
+    const options = this.referenceOf(item)?.curseOptions;
+    return (item.paranormal?.curses ?? []).map(id=>options?.find(c=>c.id===id)?.name ?? id).join(', ');
+  }
   toggleModification(id: string, event: Event) {
     const entry = this.modificationEntry();
     if (!entry) return;
@@ -282,7 +316,7 @@ export class CharacterInventoryComponent implements OnInit {
     const mods = (event.target as HTMLInputElement).checked ? [...current, id] : current.filter(item => item !== id);
     const reduction = entry.modificationOptions?.filter(item => mods.includes(item.id))
       .reduce((total, item) => total + item.spacesReduction, 0) ?? 0;
-    this.profileDraft = { ...this.profileDraft, modifications: mods, tier: entry.tier + mods.length, spaces: entry.spaces - reduction };
+    this.profileDraft = { ...this.profileDraft, modifications: mods, tier: entry.tier + mods.length + this.curseCost(this.profileDraft.curses), spaces: entry.spaces - reduction };
   }
   private input(item: InventoryItem): InventoryInput {
     return { name: item.name, category: item.category, quantity: item.quantity, weight: item.weight,
@@ -301,7 +335,7 @@ export class CharacterInventoryComponent implements OnInit {
     this.updateItem(item, { ...this.input(item), quantity });
   }
   move(item: InventoryItem, profile: ParanormalItemProfile) {
-    this.updateItem(item, { ...this.input(item), paranormal: { ...profile, carried: !profile.carried } });
+    this.updateItem(item, { ...this.input(item), paranormal: { ...profile, carried: !profile.carried, equipped: false } });
   }
   private updateItem(item: InventoryItem, input: InventoryInput) {
     if (this.busy() || this.editingId()) return;

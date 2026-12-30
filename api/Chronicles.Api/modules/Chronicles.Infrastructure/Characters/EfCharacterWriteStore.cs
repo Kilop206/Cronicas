@@ -50,6 +50,15 @@ public sealed class EfCharacterWriteStore(AppDbContext db) : ICharacterWriteStor
                 character.SystemVersionId = character.SystemVersion.Id;
             }
             db.Characters.Add(character);
+            foreach (var item in before.Equipment ?? [])
+            {
+                var profile = new ParanormalItemProfile(item.Spaces, item.Tier, item.Carried, Reference: item.Id);
+                db.CharacterInventoryItems.Add(new CharacterInventoryItem
+                {
+                    CharacterId = character.Id, Name = item.Label,
+                    ParanormalJson = System.Text.Json.JsonSerializer.Serialize(profile)
+                });
+            }
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return new(CharacterSheetPersistence.Snapshot(character, fresh.Role, fresh.System, fresh.SystemId));

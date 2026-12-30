@@ -24,6 +24,20 @@ internal static class ParanormalCampaignRuleEndpoints
             return Results.Ok(new { revision = campaign.ParanormalRulesRevision, settings = Read(campaign.ParanormalRulesJson) });
         });
 
+        group.MapGet("/content", async Task<IResult> (Guid id, string category, string? q, int page, HttpContext http, AppDbContext db) =>
+        {
+            if (Actor(http) is not { } actor) return Results.Unauthorized();
+            var schema = await db.Campaigns.AsNoTracking()
+                .Where(c => c.Id == id && c.System != null && c.Memberships.Any(m => m.UserId == actor))
+                .Select(c => c.System!.SchemaJson).SingleOrDefaultAsync(http.RequestAborted);
+            if (schema is null || !ParanormalThreatSchema.CampaignSupports(SystemDefinition.Read(schema))) return Results.NotFound();
+            if (page is < 1 or > 1000 || q?.Length > 90 || category is not
+                ("allowedClasses" or "allowedEquipment" or "allowedOrigins" or "allowedPaths" or "approvalRequired"))
+                return Invalid("Confira a categoria, a busca e a página.");
+            var matches = ParanormalRestrictions.Search(category, q ?? "", page);
+            return Results.Ok(new { items = matches.Take(20), more = matches.Length > 20 });
+        });
+
         group.MapPut("", async Task<IResult> (Guid id, RuleInput input, HttpContext http, AppDbContext db) =>
         {
             if (Actor(http) is not { } actor) return Results.Unauthorized();
@@ -37,6 +51,11 @@ internal static class ParanormalCampaignRuleEndpoints
             if (input.ExpectedRevision != campaign.ParanormalRulesRevision) return Conflict();
             if (input.Settings is null) return Invalid("Informe a configuração.");
             if (input.Settings.Validate() is { } error) return Invalid(error);
+            var added = input.Settings.ApprovedReleases.Except(Read(campaign.ParanormalRulesJson).ApprovedReleases).ToArray();
+            if (added.Length > 0 && await db.HomebrewReleases.AsNoTracking().CountAsync(release =>
+                added.Contains(release.Id) && release.Visibility == "public" && release.ContentKind != null &&
+                release.Compatibility == ParanormalHomebrew.Edition, ct) != added.Length)
+                return Invalid("Aprove somente versões públicas de conteúdo avulso de Ordem 1.3.");
             campaign.ParanormalRulesJson = JsonSerializer.Serialize(input.Settings);
             campaign.ParanormalRulesRevision++;
             try { await db.SaveChangesAsync(ct); }

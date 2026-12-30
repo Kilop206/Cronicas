@@ -17,6 +17,7 @@ public static partial class HomebrewEndpoints
     public static void MapHomebrewEndpoints(this RouteGroupBuilder api)
     {
         api.MapGet("/homebrews", Catalog);
+        api.MapPost("/homebrews/content", PublishContent).RequireRateLimiting("account");
         api.MapGet("/homebrews/{id:guid}", Details);
         api.MapGet("/homebrews/{id:guid}/export", Export);
         api.MapPost("/systems/{id:guid}/releases", Publish).RequireRateLimiting("account");
@@ -30,9 +31,16 @@ public static partial class HomebrewEndpoints
     private static async Task<IResult> Export(Guid id, HttpContext http, AppDbContext db)
     {
         if (CharacterResourceAccess.UserId(http) is not { } actor) return Results.Unauthorized();
-        var release = await db.HomebrewReleases.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.Visibility != "withdrawn", http.RequestAborted);
+        var release = await db.HomebrewReleases.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.Visibility != "withdrawn" && (x.Visibility != "private" || x.AuthorId == actor), http.RequestAborted);
         if (release is null) return Results.NotFound();
         if (!release.AllowCopy && release.AuthorId != actor) return Results.StatusCode(403);
+        if (Content(release) is { } content)
+        {
+            var document = new { format = "cronicas.ordem-content", formatVersion = 1, release.Id, release.Name,
+                release.Description, release.Version, release.Compatibility, release.Notes, release.Dependencies, release.ContentKind, content };
+            return Results.File(JsonSerializer.SerializeToUtf8Bytes(document, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+                "application/json", $"ordem-{release.Id:D}.json");
+        }
         var d = SystemDefinition.Read(release.SchemaJson);
         var file = new { format = "cronicas.sheet-template", formatVersion = 1, release.Name, release.Description, d.Fields, d.Layout, d.TemplateId, d.TemplateVersion,
             d.RulesetVersion, d.RendererMode, d.NpcTemplates, d.CthulhuOccupations, d.CustomEffects,
@@ -41,12 +49,17 @@ public static partial class HomebrewEndpoints
         return Results.File(bytes, "application/json", $"homebrew-{release.Id:D}.json");
     }
 
-    private static async Task<IResult> Catalog(HttpContext http, AppDbContext db, string? q, string? system, bool? mine, int? page)
+    private static async Task<IResult> Catalog(HttpContext http, AppDbContext db, string? q, string? system, bool? mine, int? page, string? kind)
     {
         if (CharacterResourceAccess.UserId(http) is not { } actor) return Results.Unauthorized();
         var ct = http.RequestAborted;
         if (q?.Length > 120 || system?.Length > 80) return Invalid("Use uma busca de até 120 caracteres.");
         var query = db.HomebrewReleases.AsNoTracking().Where(x => mine == true ? x.AuthorId == actor : x.Visibility == "public");
+        if (!string.IsNullOrEmpty(kind))
+        {
+            if (kind != "system" && !ParanormalHomebrew.Kind(kind)) return Invalid("Tipo de conteúdo inválido.");
+            query = kind == "system" ? query.Where(x => x.ContentKind == null) : query.Where(x => x.ContentKind == kind);
+        }
         if (!string.IsNullOrWhiteSpace(q))
         {
             var pattern = SearchEndpoints.ContainsPattern(q.Trim());
@@ -55,7 +68,7 @@ public static partial class HomebrewEndpoints
         if (!string.IsNullOrWhiteSpace(system)) query = query.Where(x => x.Compatibility == system);
         var current = Math.Clamp(page ?? 1, 1, 10000);
         var items = await query.OrderByDescending(x => x.PublishedAt).ThenBy(x => x.Id).Skip((current - 1) * 20).Take(21)
-            .Select(x => new { x.Id, x.Name, x.Description, x.Version, x.Compatibility, x.Visibility, x.PublishedAt, Author = x.Author.DisplayName }).ToArrayAsync(ct);
+            .Select(x => new { x.Id, x.Name, x.Description, x.Version, x.Compatibility, x.ContentKind, x.Visibility, x.PublishedAt, Author = x.Author.DisplayName }).ToArrayAsync(ct);
         return Results.Ok(new { items = items.Take(20), page = current, more = items.Length > 20 });
     }
 
@@ -65,14 +78,49 @@ public static partial class HomebrewEndpoints
         var ct = http.RequestAborted;
         var canModerate = await IsModerator(actor, db, configuration, ct);
         var release = await db.HomebrewReleases.AsNoTracking().Include(x => x.Author)
-            .SingleOrDefaultAsync(x => x.Id == id && (x.Visibility != "withdrawn" || x.AuthorId == actor || canModerate), ct);
+            .SingleOrDefaultAsync(x => x.Id == id && ((x.Visibility != "withdrawn" && x.Visibility != "private") || x.AuthorId == actor || (canModerate && x.Visibility == "withdrawn")), ct);
         if (release is null) return Results.NotFound();
         var dependencies = await db.HomebrewReleases.AsNoTracking().Where(x => release.Dependencies.Contains(x.Id) && x.Visibility == "public")
             .OrderBy(x => x.Name).ThenBy(x => x.Id).Select(x => new { x.Id, x.Name, x.Version }).ToArrayAsync(ct);
-        return Results.Ok(new { release.Id, release.Name, release.Description, release.Version, release.Compatibility, release.Notes, release.Visibility,
+        return Results.Ok(new { release.ContentKind, content = Content(release), release.Id, release.Name, release.Description, release.Version, release.Compatibility, release.Notes, release.Visibility,
             release.PublishedAt, Author = release.Author.DisplayName, Owner = release.AuthorId == actor,
             CanCopy = release.Visibility != "withdrawn" && (release.AllowCopy || release.AuthorId == actor),
             Moderated = release.ModeratedAt != null, dependencies, UnavailableDependencies = release.Dependencies.Length - dependencies.Length });
+    }
+
+    private static ParanormalHomebrew? Content(HomebrewRelease release) => release.ContentKind is null
+        ? null : JsonSerializer.Deserialize<ParanormalHomebrew>(release.SchemaJson);
+
+    public sealed record ContentInput(string Kind, string Name, string Description, ParanormalHomebrew Content,
+        PublishInput Publication, Guid? Previous);
+
+    private static async Task<IResult> PublishContent(ContentInput input, HttpContext http, AppDbContext db)
+    {
+        if (CharacterResourceAccess.UserId(http) is not { } actor) return Results.Unauthorized();
+        var ct = http.RequestAborted;
+        if (input.Content?.Valid(input.Kind) != true || input.Name?.Trim().Length is not (>= 2 and <= 120) ||
+            input.Description?.Trim().Length is not (>= 2 and <= 2000) || input.Publication is not { DeclaredRights: true } publication ||
+            publication.Version is null || !VersionPattern().IsMatch(publication.Version) ||
+            publication.Notes?.Trim().Length is not (>= 2 and <= 3000) || publication.Visibility is not ("private" or "link" or "public") ||
+            publication.Dependencies?.Length > 12) return Invalid("Confira conteúdo, créditos, autorização, versão e dependências.");
+        var projectId = Guid.NewGuid();
+        if (input.Previous is { } previous)
+        {
+            var prior = await db.HomebrewReleases.AsNoTracking().SingleOrDefaultAsync(x => x.Id == previous &&
+                x.AuthorId == actor && x.ContentKind == input.Kind && x.ModeratedAt == null, ct);
+            if (prior is null || Content(prior)?.ImportedFrom is not null) return Results.NotFound();
+            projectId = prior.ProjectId;
+        }
+        var dependencies = (publication.Dependencies ?? []).Distinct().ToArray();
+        if (await ValidateDependencies(db, dependencies, projectId, ParanormalHomebrew.Edition, ct) is { } issue) return Invalid(issue);
+        var release = new HomebrewRelease
+        {
+            ProjectId = projectId, AuthorId = actor, Name = input.Name.Trim(), Description = input.Description.Trim(),
+            Compatibility = ParanormalHomebrew.Edition, Version = publication.Version, Notes = publication.Notes.Trim(),
+            Visibility = publication.Visibility, AllowCopy = publication.AllowCopy, Dependencies = dependencies,
+            ContentKind = input.Kind, SchemaJson = JsonSerializer.Serialize(input.Content)
+        };
+        return await SaveRelease(db, release, ct);
     }
 
     private static async Task<IResult> Publish(Guid id, PublishInput input, HttpContext http, AppDbContext db)
@@ -80,7 +128,7 @@ public static partial class HomebrewEndpoints
         if (CharacterResourceAccess.UserId(http) is not { } actor) return Results.Unauthorized();
         var ct = http.RequestAborted;
         if (input.DeclaredRights != true || input.Version is null || !VersionPattern().IsMatch(input.Version) ||
-            input.Notes?.Trim().Length is not (>= 2 and <= 3000) || input.Visibility is not ("public" or "link") || input.Dependencies?.Length > 12)
+            input.Notes?.Trim().Length is not (>= 2 and <= 3000) || input.Visibility is not ("public" or "link" or "private") || input.Dependencies?.Length > 12)
             return Invalid("Confirme os direitos de publicação e informe a versão, o changelog, a visibilidade e até 12 dependências.");
         var project = await db.RpgSystems.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.OwnerId == actor, ct);
         if (project is null) return Results.NotFound();
@@ -95,6 +143,11 @@ public static partial class HomebrewEndpoints
         var release = new HomebrewRelease { ProjectId = id, AuthorId = actor, Name = project.Name, Description = project.Description,
             Compatibility = compatibility, Version = input.Version, Notes = input.Notes.Trim(), Visibility = input.Visibility,
             AllowCopy = input.AllowCopy, Dependencies = dependencies, SchemaJson = JsonSerializer.Serialize(snapshot) };
+        return await SaveRelease(db, release, ct);
+    }
+
+    private static async Task<IResult> SaveRelease(AppDbContext db, HomebrewRelease release, CancellationToken ct)
+    {
         db.HomebrewReleases.Add(release);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
@@ -123,10 +176,12 @@ public static partial class HomebrewEndpoints
     private static async Task<IResult> Visibility(Guid id, VisibilityInput input, HttpContext http, AppDbContext db)
     {
         if (CharacterResourceAccess.UserId(http) is not { } actor) return Results.Unauthorized();
-        if (input.Visibility is not ("public" or "link" or "withdrawn")) return Invalid("Visibilidade inválida.");
+        if (input.Visibility is not ("public" or "link" or "private" or "withdrawn")) return Invalid("Visibilidade inválida.");
         var ct = http.RequestAborted;
         var release = await db.HomebrewReleases.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.AuthorId == actor, ct);
         if (release is null) return Results.NotFound();
+        if (Content(release)?.ImportedFrom is not null && input.Visibility is not ("private" or "withdrawn"))
+            return Invalid("A cópia da biblioteca é particular.");
         if (release.ModeratedAt is not null) return Results.Conflict(new { message = "Esta versão foi retirada pela moderação." });
         if (input.Visibility != "withdrawn" && await ValidateDependencies(db, release.Dependencies, release.ProjectId, release.Compatibility, ct) is { } issue) return Invalid(issue);
         var changed = await db.HomebrewReleases.Where(x => x.Id == id && x.AuthorId == actor && x.ModeratedAt == null)
@@ -138,10 +193,25 @@ public static partial class HomebrewEndpoints
     {
         if (CharacterResourceAccess.UserId(http) is not { } actor) return Results.Unauthorized();
         var ct = http.RequestAborted;
-        var release = await db.HomebrewReleases.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.Visibility != "withdrawn", ct);
+        var release = await db.HomebrewReleases.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.Visibility != "withdrawn" && (x.Visibility != "private" || x.AuthorId == actor), ct);
         if (release is null) return Results.NotFound();
         if (!release.AllowCopy && release.AuthorId != actor) return Results.StatusCode(403);
         if (await ValidateDependencies(db, release.Dependencies, release.ProjectId, release.Compatibility, ct) is { } issue) return Invalid(issue);
+        if (Content(release) is { } source)
+        {
+            if (source.ImportedFrom is not null) return Invalid("A versão já é uma cópia particular.");
+            var author = await db.Users.Where(u => u.Id == release.AuthorId).Select(u => u.DisplayName).SingleAsync(ct);
+            var imported = new HomebrewRelease
+            {
+                ProjectId = Guid.NewGuid(), AuthorId = actor, Name = release.Name, Description = release.Description,
+                Compatibility = release.Compatibility, Version = release.Version, Notes = release.Notes,
+                Visibility = "private", AllowCopy = false, Dependencies = release.Dependencies, ContentKind = release.ContentKind,
+                SchemaJson = JsonSerializer.Serialize(source with { ImportedFrom = id, Credits = author + " · " + source.Credits })
+            };
+            db.HomebrewReleases.Add(imported);
+            await db.SaveChangesAsync(ct);
+            return Results.Created($"/api/homebrews/{imported.Id}", new { imported.Id, imported.ContentKind });
+        }
         var name = release.Name.Length > 105 ? release.Name[..105] : release.Name;
         if (char.IsHighSurrogate(name[^1])) name = name[..^1];
         var copy = new RpgSystem { OwnerId = actor, Name = $"{name} {release.Version}", Description = release.Description, SchemaJson = release.SchemaJson };
@@ -155,7 +225,7 @@ public static partial class HomebrewEndpoints
         if (CharacterResourceAccess.UserId(http) is not { } actor) return Results.Unauthorized();
         if (input.Reason?.Trim().Length is not (>= 10 and <= 1000)) return Invalid("Descreva o motivo da denúncia em 10 a 1000 caracteres.");
         var ct = http.RequestAborted;
-        if (!await db.HomebrewReleases.AnyAsync(x => x.Id == id && x.Visibility != "withdrawn", ct)) return Results.NotFound();
+        if (!await db.HomebrewReleases.AnyAsync(x => x.Id == id && x.Visibility != "withdrawn" && (x.Visibility != "private" || x.AuthorId == actor), ct)) return Results.NotFound();
         await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO homebrew_reports (\"Id\", \"ReleaseId\", \"ReporterId\", \"Reason\", \"CreatedAt\") VALUES ({Guid.NewGuid()}, {id}, {actor}, {input.Reason.Trim()}, {DateTime.UtcNow}) ON CONFLICT (\"ReleaseId\", \"ReporterId\") DO NOTHING", ct);
         return Results.NoContent();
     }

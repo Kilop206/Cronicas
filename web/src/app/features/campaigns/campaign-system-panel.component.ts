@@ -8,7 +8,7 @@ import { ParanormalCampaignRulesComponent } from './paranormal-campaign-rules.co
 @Component({ selector: 'app-campaign-system-panel', standalone: true, imports: [CommonModule, FormsModule, RouterLink, ParanormalCampaignRulesComponent], template: `
   <section class="editor-panel campaign-system-panel"><div class="panel-heading"><span>REGRAS DA CAMPANHA</span><h2>Sistema de fichas</h2></div>
     <p class="room-note">Sem sistema, cada ficha aceita campos livres. Um sistema seu pode definir campos, seções e layout. Dados existentes são preservados ao trocar a definição.</p>
-    <label *ngIf="role === 'owner'">Sistema<select [(ngModel)]="selectedSystemId" name="system"><option value="">Ficha livre, sem sistema</option><option *ngFor="let item of systems()" [value]="item.id">{{ item.name }}</option></select></label>
+    <label *ngIf="role === 'owner'">Sistema<select [(ngModel)]="selectedSystemId" name="system"><option value="">Ficha livre, sem sistema</option><option *ngFor="let item of systems()" [value]="item.id">{{ item.name }} · {{item.rulesetVersion || "Livre"}} · v{{item.templateVersion}} · rev. {{item.revision}} · {{item.id.slice(0,8)}}</option></select></label>
     <p *ngIf="role === 'owner' && current()" class="room-note">Em uso: {{ current()?.name }}. Você pode mantê-lo ou escolher uma ficha criada por você.</p>
     <p *ngIf="role !== 'owner'">{{ current()?.name || 'Ficha livre' }}</p>
     <div class="form-actions"><button *ngIf="role === 'owner'" type="button" class="button button-small" [disabled]="busy() || selectedSystemId === (systemId || '')" (click)="save()">{{ busy() ? 'Salvando...' : 'Aplicar sistema' }}</button><a routerLink="/systems" class="text-link">Criar ou editar sistemas</a></div>

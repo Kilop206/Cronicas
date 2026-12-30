@@ -8,7 +8,8 @@ public sealed record ParanormalProgressionView(int Level, int Nex, bool Independ
     bool NarrativeCombat = false, ParanormalInventoryView? Inventory = null, ParanormalRitualView? Rituals = null,
     PursuitView? Pursuit = null, EngineeringTier[]? Engineering = null, bool DamageSteps = false,
     ParanormalDefensiveReactions? DefensiveReactions = null, ConsciousnessView? Consciousness = null,
-    ToxicologyView? Toxicology = null);
+    ToxicologyView? Toxicology = null, ParanormalBenefits? Benefits = null, int? Determination = null, bool NegativeAttributes = false, StudyRecord[]? Studies = null, StudyLimits? StudyLimits = null,
+    int SurvivorStage = 0, int EffortLimit = 0, int OriginDefense = 0, bool CountAmmo = false);
 
 public static class ParanormalProgression
 {
@@ -26,17 +27,33 @@ public static class ParanormalProgression
     public static ParanormalProgressionView Read(RuleState state, ParanormalCampaignRules? rules = null)
     {
         var nex = state.N("nex");
-        var independent = rules?.Has("nex-experiencia") == true;
-        var level = independent ? state.Get(LevelKey, state.Get(ExposureLevelKey,
+        var stage = ParanormalSurvivor.Stage(state);
+        var independent = stage == 0 && rules?.Has("nex-experiencia") == true;
+        var level = stage > 0 ? 0 : independent ? state.Get(LevelKey, state.Get(ExposureLevelKey,
             Math.Clamp(CoreLevel(nex), rules!.InitialLevel, rules.MaximumLevel))) : CoreLevel(nex);
-        var resources = BaseResources(state.Text("classe_regra"), level, state.N("vigor"), state.N("presenca"));
+        var resources = stage > 0 ? ParanormalSurvivor.Resources(state, stage) : BaseResources(ParanormalIdentity.Class(state), level, state.N("vigor"), state.N("presenca"));
+        if (resources is not null) resources = ParanormalOriginBenefits.Apply(state, level, ParanormalChoices.WithPassives(state, level, resources));
+        // OP p. 114. A class slot spent on Transcender forfeits the SAN gain at that milestone.
+        if (resources is not null && Classes.TryGetValue(ParanormalIdentity.Class(state), out var progression))
+            resources = resources with { San = resources.San - progression.StepSan * ParanormalChoices.Transcendences(state, level) };
         var attributes = rules?.Has("estudos-atributos") == true
             ? EstudosAttributeRules.Project(state.N("forca"), state.N("agilidade"), state.N("intelecto"), state.N("presenca"), state.N("vigor"))
             : null;
         if (attributes is not null && resources is not null) resources = resources with { San = resources.San + attributes.SanityBonus };
         var exposureEffort = ParanormalExposureRules.EffortBonus(state);
         if (resources is not null) resources = resources with { Pe = resources.Pe + exposureEffort };
-        return new(level, nex, independent, resources, attributes, exposureEffort);
+        var determination = rules?.Has("determinacao") == true && resources is not null
+            ? stage > 0 ? 4 + state.N("presenca") + (stage - 1) * 2 : BaseDetermination(ParanormalIdentity.Class(state), level, state.N("presenca")) : null;
+        return new(level, nex, independent, resources, attributes, exposureEffort, Determination: determination,
+            NegativeAttributes: D20Checks.SupportsNegative(rules), SurvivorStage: stage,
+            EffortLimit: ParanormalOriginBenefits.EffortLimit(state, level), OriginDefense: ParanormalOriginBenefits.Defense(state));
+    }
+
+    // SH, Jogando sem Sanidade. The table can consult PD without converting existing PE/SAN balances.
+    public static int? BaseDetermination(string id, int level, int presence)
+    {
+        var step = id switch { "combatente" => 3, "especialista" => 4, "ocultista" => 5, _ => 0 };
+        return level is >= 1 and <= 20 && step != 0 ? step * (level + 1) + level * presence : null;
     }
 
     // Livro de Regras pp. 23, 25, 31 e 37. Totais de classe antes de benefícios ou perdas de outras fontes.

@@ -11,19 +11,23 @@ public sealed record ParanormalCampaignRules
     public int CreationNexLimit { get; init; } = 99;
     public string InitialRank { get; init; } = "recruta";
     public int ExtraParanormalPowers { get; init; }
+    public bool AllowFreeCreation { get; init; } = true;
+    public string[] AllowedClasses { get; init; } = [];
+    public string[] AllowedEquipment { get; init; } = [];
     public string[] AllowedOrigins { get; init; } = [];
     public string[] AllowedPaths { get; init; } = [];
     public string[] AllowedMaterials { get; init; } = ["ordem-1.3"];
     public string[] ApprovalRequired { get; init; } = [];
+    public Guid[] ApprovedReleases { get; init; } = [];
     public string CustomRules { get; init; } = "";
 
     public static readonly string[] OptionalRules =
     [
-        "nex-experiencia", "combate-narrativo", "municao", "inspiracao-resoluta", "rituais-desconhecidos",
+        "nex-experiencia", "transcender-separado", "atributos-negativos", "determinacao", "combate-narrativo", "municao", "lesoes", "inspiracao-resoluta", "rituais-desconhecidos",
         "aprendizado-lento", "aprendizado-em-campo", "estudos-rituais", ParanormalPursuits.Option,
-        "guia-ameacas", "estudos-todas", "estudos-atributos", "estudos-origens", "estudos-idiomas", "estudos-ferimentos",
+        "guia-ameacas", "estudos-todas", "estudos-atributos", "estudos-origens", "estudos-trilhas", "estudos-poderes", "estudos-idiomas", "estudos-ferimentos",
         "estudos-toxicologia", "estudos-implantes", "estudos-psicologia", "estudos-engenharia",
-        "estudos-robotica", "estudos-drones", "estudos-vigilancia", "estudos-invasao",
+        "estudos-veiculos", "estudos-submerso", EstudosEquipment.CursesOption, "estudos-robotica", "estudos-drones", "estudos-vigilancia", "estudos-invasao",
         "estudos-investigacao", "estudos-interludio", "estudos-combate", EstudosDamageSteps.Option, "estudos-interacao-social",
         "estudos-anomalias", "estudos-mutacoes", "estudos-enxertos", "estudos-parasitas",
         "estudos-simbiose", "estudos-cerimonias", "estudos-pactos", "estudos-membrana", "estudos-relogios",
@@ -46,8 +50,14 @@ public sealed record ParanormalCampaignRules
         if (!Has("nex-experiencia") && new[] { InitialNex, MaximumNex, CreationNexLimit }.Any(nex => nex != 99 && nex % 5 != 0))
             return "Para progressão pelo NEX, informe múltiplos de 5 ou 99%.";
         if (!ParanormalInventory.ValidRank(InitialRank) || ExtraParanormalPowers is < 0 or > 20) return "Verifique patente e quantidade de poderes adicionais.";
+        if (!Keys(AllowedClasses) || AllowedClasses.Any(id => id == ParanormalSurvivor.Id ? !ParanormalSurvivor.Available(this) : !ParanormalIdentity.Classes.Any(c => c.Value == id)))
+            return "Selecione classes reconhecidas pelo sistema.";
+        if (!Keys(AllowedEquipment) || AllowedEquipment.Any(id => !ParanormalEquipmentCatalogue.Exists(id)))
+            return "Selecione equipamentos do catálogo.";
         if (!Keys(AllowedMaterials) || !Keys(AllowedOrigins) || !Keys(AllowedPaths) || !Keys(ApprovalRequired))
             return "Use identificadores de conteúdo únicos, com até 80 caracteres.";
+        if (ApprovedReleases is not { Length: <= 50 } || ApprovedReleases.Contains(Guid.Empty) ||
+            ApprovedReleases.Distinct().Count() != ApprovedReleases.Length) return "Informe até 50 versões distintas.";
         if (CustomRules is null || CustomRules.Length > 4000) return "O texto das regras personalizadas deve ter até 4.000 caracteres.";
         return null;
     }

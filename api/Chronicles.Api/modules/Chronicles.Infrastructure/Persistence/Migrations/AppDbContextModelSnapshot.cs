@@ -801,6 +801,10 @@ namespace Chronicles.Api.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
+                    b.Property<string>("ContentKind")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.PrimitiveCollection<Guid[]>("Dependencies")
                         .IsRequired()
                         .HasColumnType("uuid[]");
@@ -854,7 +858,7 @@ namespace Chronicles.Api.Migrations
 
                     b.ToTable("homebrew_releases", null, t =>
                         {
-                            t.HasCheckConstraint("CK_homebrew_visibility", "\"Visibility\" IN ('public', 'link', 'withdrawn')");
+                            t.HasCheckConstraint("CK_homebrew_visibility", "\"Visibility\" IN ('public', 'link', 'private', 'withdrawn')");
                         });
                 });
 

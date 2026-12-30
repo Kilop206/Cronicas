@@ -70,6 +70,7 @@ builder.Services.AddScoped<ManageCharacterSecrets>();
 builder.Services.AddScoped<ManageCharacterOverlay>();
 builder.Services.AddScoped<ICharacterSheetReader>(services => services.GetRequiredService<ICharacterWriteStore>());
 builder.Services.AddScoped<CreateCharacter>();
+builder.Services.AddScoped<GuideAgent>();
 builder.Services.AddScoped<SaveCharacter>();
 builder.Services.AddScoped<ReadCharacter>();
 builder.Services.AddScoped<ReadCharacterLifecycle>();
@@ -91,6 +92,8 @@ builder.Services.AddSingleton<SmtpEmailSender>();
 builder.Services.AddSignalR(options => options.MaximumReceiveMessageSize = 128 * 1024);
 builder.Services.AddSingleton<RoomRegistry>();
 builder.Services.AddSingleton<RoomAccessService>();
+// Preserve the validation problem envelope for malformed JSON in every environment.
+builder.Services.Configure<Microsoft.AspNetCore.Routing.RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>();
 builder.Services.AddSingleton(new IceConfiguration(builder.Configuration));

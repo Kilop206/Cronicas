@@ -271,6 +271,23 @@ export class ParanormalThreatGuideComponent implements OnChanges, OnDestroy {
     if (!this.current()) return ['Consulte o Guia novamente após alterar a referência.'];
     const sheet = this.draft.sheet;
     if (sheet.kind !== this.kind) warnings.push('A categoria da ficha difere da referência escolhida.');
+    if (sheet.challenge !== result.reference.vd)
+      warnings.push('VD · ' + sheet.challenge + ' na ficha, referência ' + result.reference.vd + '.');
+    if (sheet.kind === 'paranormal' && result.presence) {
+      const expected = result.presence;
+      const actual = sheet.presence;
+      if (!actual.enabled) warnings.push('Presença Perturbadora desativada na ficha.');
+      else {
+        if (actual.difficulty !== expected.difficulty) warnings.push('DT da Presença · ' + actual.difficulty + ' na ficha, referência ' + expected.difficulty + '.');
+        if (actual.damage !== expected.damage) warnings.push('Dano da Presença · ' + actual.damage + ' na ficha, referência ' + expected.damage + '.');
+        if (actual.immuneNex !== expected.immuneNex) warnings.push('Imunidade à Presença · confira o NEX de referência (' + (expected.immuneNex == null ? 'sem imunidade' : expected.immuneNex + '%') + ').');
+      }
+    }
+    for (const attack of sheet.attacks) {
+      if (attributes[attack.attribute] !== result.reference.attackDice || attack.bonus !== result.reference.attackBonus)
+        warnings.push((attack.name || 'Ataque') + ' · confira o atributo e o bônus de ataque com a referência de ' +
+          result.reference.attackDice + 'd20 +' + result.reference.attackBonus + '.');
+    }
     if (this.draft.maxHealth !== result.reference.health)
       warnings.push('PV máximos · ' + this.draft.maxHealth + ' na ficha, referência ' + result.reference.health + '.');
     if (sheet.defense !== result.reference.defense)
