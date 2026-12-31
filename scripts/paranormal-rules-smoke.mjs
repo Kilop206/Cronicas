@@ -157,6 +157,18 @@ const machineRoll = (await request(machineUrl+'/rules','POST',gm,{
 })).body;
 assert.equal(machineRoll.rolls[0].expression,'1d6+1d4');
 assert.deepEqual((await request(machineUrl,'GET',gm)).body,storedMachine);
+// Guia 0.2 pp. 2–4. Create separate, private NPC records from exact anchors.
+for (const [challenge,health,defense,damage] of [[0,5,10,2],[100,220,27,55],[500,1900,60,310],[1000,7000,70,1000]]) {
+  const guide = (await request(rulesPath+'/threat-guide?vd='+challenge,'GET',gm)).body.reference;
+  assert.deepEqual([guide.health,guide.defense,guide.damagePerRound],[health,defense,damage]);
+  const created = (await request(path+'/npcs','POST',gm,{...machineInput,name:'VD '+challenge,
+    health:guide.health,maxHealth:guide.health,secrets:'Nota exclusiva do mestre',
+    sheet:{challenge,defense:guide.defense}},201)).body;
+  const url = '/api/npcs/'+created.id;
+  const stored = (await request(url,'GET',gm)).body;
+  assert.deepEqual([stored.sheet.challenge,stored.maxHealth,stored.sheet.defense],[challenge,health,defense]);
+  await request(url,'GET',player,undefined,404);
+}
 const npc = (await request(`${path}/npcs`, 'POST', gm, {name:'Ameaça para teste', portraitUrl:null, appearance:'', personality:'',
   motivation:'', relationships:'', location:'', secrets:'Informação privada', status:'active', visibility:'gm', health:25, maxHealth:25,
   sheet:{challenge:250, speed:9, adaptiveCapacity:2, presence:{enabled:true,difficulty:15,damage:'2d6',immuneNex:25},

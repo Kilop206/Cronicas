@@ -4,6 +4,7 @@ public static class ParanormalGuideProgressionTests
     {
         void Check(bool value, string label) { if (!value) throw new InvalidOperationException(label); }
         VerifyOptions(Check);
+        VerifyEquipmentPolicy(Check);
         var anchors = new (int Vd, int Health, int Defense, int Dice, int Bonus, int Difficulty, int Dpr)[]
         {
             (0,5,10,1,0,10,2), (5,12,12,1,5,12,5), (40,90,20,3,10,17,28), (100,220,27,4,15,23,55),
@@ -96,6 +97,31 @@ public static class ParanormalGuideProgressionTests
         }
         VerifyCharacterProgression(Check);
         Console.WriteLine("Ordem: guias VD 0–1000, progressão separada e relógios validados.");
+    }
+
+    private static void VerifyEquipmentPolicy(Action<bool, string> check)
+    {
+        var rules = new ParanormalCampaignRules { RequireRequisitionApproval = true, AllowMasterOverload = true };
+        var state = new RuleState(new CharacterSheetState("Agente", null, null, 22, 22, 12, 12, 4, 4), campaignRules: rules);
+        state.Field("forca", 1);
+        var stored = new ParanormalItemProfile(1, 1, Carried: false, Requisitioned: true);
+        var initial = new ParanormalInventoryTotals().Add(2, stored);
+        var extra = initial.Add(1, stored);
+        check(ParanormalInventory.ValidateChange(state, false, new(), initial) is null &&
+            ParanormalInventory.ValidateChange(state, false, initial, extra) is not null &&
+            ParanormalInventory.ValidateChange(state, true, initial, extra) is null &&
+            ParanormalInventory.ValidateChange(state, false, extra, initial) is null,
+            "OP pp. 52–53, cota de Recruta e aprovação de excedentes armazenados.");
+        var loaded = initial.Add(11, stored with { Carried = true, Requisitioned = false });
+        check(ParanormalInventory.ValidateChange(state, false, initial, loaded) is not null &&
+            ParanormalInventory.ValidateChange(state, true, initial, loaded) is null &&
+            ParanormalInventory.ValidateChange(state, false, loaded, loaded.Add(-1, stored with { Carried = true, Requisitioned = false })) is null,
+            "Sobrecarga aprovada não impede retirar um item.");
+        var weapon = new EquippedWeapon(Guid.NewGuid(), 1, "Faca", "faca", ["cruel"]);
+        var snapshot = initial with { Equipped = [weapon] };
+        check(ParanormalInventoryTotals.SameSnapshot(snapshot, initial with { Equipped = [weapon with { Modifications = ["cruel"] }] }) &&
+            !ParanormalInventoryTotals.SameSnapshot(snapshot, initial with { Equipped = [weapon with { Version = 2 }] }),
+            "O ataque acompanha a versão do item, independentemente da instância em memória.");
     }
 
     private static void VerifyOptions(Action<bool, string> check)

@@ -70,6 +70,7 @@ for (const [id,nex,expected] of [['combatente',5,[22,4,12]],['especialista',5,[1
     assert.equal(before.baseResources.pv,28);
     assert.equal((await call(sheet(saved.id),player)).version,saved.version);
     const updated = (await command(player,saved,'nex-advance',10,null)).character;
+    assert.deepEqual([updated.maxHealth,updated.maxMana,updated.maxSanity],[28,8,15]);
     assert.equal((await rules(saved.id)).level,2);
     assert.equal((await rules(saved.id)).baseResources.pv,28);
     const chosen = (await command(player,updated,'path-select',0,'op-guerreiro')).character;
@@ -144,6 +145,7 @@ assert.deepEqual([ordinary.health,ordinary.mana,ordinary.sanity,initialStage.det
 assert.deepEqual([initialStage.survivorStage,initialStage.level,initialStage.nex,initialStage.effortLimit],[1,0,0,1]);
 assert.equal(initialStage.inventory.rank.id,'sobrevivente');
 assert.equal(initialStage.benefits.skills[0].name,'Saber é Poder');
+await command(player,ordinary,'survivor-training',5,'ocultista',403);
 await command(player,ordinary,'survivor-stage',2,null,403);
 await command(owner,ordinary,'survivor-stage',3,null,400);
 await command(player,ordinary,'nex-advance',5,null,400);
@@ -160,6 +162,7 @@ staged = (await command(player,staged,'attribute-increase',3,'vigor')).character
 assert.equal((await rules(staged.id)).baseResources.pv,21);
 staged = (await command(owner,staged,'survivor-stage',4,null)).character;
 staged = (await command(owner,staged,'survivor-stage',5,null)).character;
+assert.deepEqual([staged.maxHealth,staged.maxMana,staged.maxSanity],[25,8,16]);
 const veteran = await rules(staged.id);
 assert.deepEqual([veteran.level,veteran.survivorStage,veteran.baseResources.pv,veteran.determination],[0,5,25,14]);
 assert.ok(veteran.benefits.skills.some(x=>x.name==='Pancada Forte'));
@@ -245,6 +248,7 @@ assert.equal(advance.nex,65);
 await call(sheet(created.id)+'/advancement?target=15',player,undefined,404);
 const promoted = (await command(owner,created,'experience-level',15,null)).character;
 await command(player,created,'power-class',6,'eo-carona',409);
+assert.equal(promoted.maxMana,90);
 await command(owner,promoted,'nex-exposure',0,'moderada');
 const evolved = await rules(created.id);
 assert.deepEqual([evolved.level,evolved.nex],[15,66]);

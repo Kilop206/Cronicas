@@ -100,6 +100,24 @@ const legacyEdit = (await request(`${inventory}/${modified.id}`, 'PUT', player, 
 })).body;
 assert.deepEqual(legacyEdit.paranormal.modifications, ['discreta', 'perigosa']);
 
+// Condições de aprovação independem do peso e da posição no inventário.
+const strict = { ...settings, initialRank:'operador', allowedMaterials:['ordem-1.3','sobrevivendo-1.3'],
+  requireRequisitionApproval:true, allowMasterOverload:true };
+await request(rulesPath,'PUT',gm,{expectedRevision:1,settings:strict});
+const extra = item('Requisição excedente',{spaces:0,tier:2,carried:false,requisitioned:true});
+await add(extra,400);
+await request(inventory,'POST',gm,extra,201);
+const supply = (await add(item('Estoque',{spaces:0,tier:1,carried:false}))).body;
+await request(inventory+'/'+supply.id,'PUT',player,{...supply,paranormal:extra.paranormal},400);
+const over = item('Carga autorizada',{spaces:14,tier:0,carried:true});
+await add(over,400);
+const authorized = (await request(inventory,'POST',gm,over,201)).body;
+assert.equal((await readRules()).progression.inventory.overMaximum,true);
+await request(inventory+'/'+authorized.id+'?version='+authorized.version,'DELETE',gm,null,204);
+const concurrent = await Promise.all([1,2].map(n=> fetch(new URL(inventory,base),{method:'POST',
+  headers:{Cookie:player,'Content-Type':'application/json'},body: JSON.stringify(item('Categoria IV '+n,{...extra.paranormal,tier:4}))})));
+assert.deepEqual(concurrent.map(response=>response.status).sort(),[201,400]);
+assert.deepEqual((await readRules()).progression.inventory.requisitioned,[0,4,0,1]);
 if (process.env.ORDEM_SMOKE_WEB_URL) {
   const origin = new URL(process.env.ORDEM_SMOKE_WEB_URL);
   assert.ok(['127.0.0.1', 'localhost'].includes(origin.hostname));

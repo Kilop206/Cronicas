@@ -56,8 +56,22 @@ const bundle = await publish({...draft,kind:'pacote',publication:{...draft.publi
 assert.equal((await call(root+bundle.id,player)).dependencies[0].id,second.id);
 const results = await call('homebrews?kind=regra&mine=true',owner);
 assert.ok(results.items.some(c=>c.id===second.id) && results.items.every(c=>c.contentKind==='regra'));
+const approved = rulesPath+'/approved?page=1';
+await call(approved,player,undefined,404);
+const invite = await call(path+'/invites',owner,{role:'player'},201);
+await call('invites/'+invite.token+'/accept',player,{});
+const pinned = await call(approved,player);
+assert.equal(pinned.items.length,1);
+assert.equal(pinned.items[0].id,first.id);
+assert.equal(pinned.items[0].content.entries[0].effect,entry.effect);
 await call(root+first.id+'/visibility',owner,{visibility:'private'},204,'PATCH');
 await call(root+first.id,player,undefined,404);
+const withdrawn = await call(approved,player);
+assert.deepEqual(withdrawn.items,[]);
+assert.equal(withdrawn.unavailable,1);
+await call(rulesPath,owner,{expectedRevision:1,settings:{...settings,approvedReleases:[second.id]}},200,'PUT');
+const agent = await call(path+'/characters',owner,{name:'Consulta da campanha',health:22,maxHealth:22,mana:4,maxMana:4,
+  sanity:12,maxSanity:12,fields:{classe:'Combatente',classe_regra:'combatente',nex:5,forca:1,agilidade:2,intelecto:2,presenca:2,vigor:2}},201);
 assert.equal((await call(root+copy.id,player)).content.entries[0].effect,entry.effect);
 console.log('Conteúdo avulso, cópia privada, permissões, dependências, créditos e versão aprovada passaram.');
 
@@ -74,6 +88,18 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     page.setDefaultTimeout(25000);
     const errors = [];
     page.on('pageerror', e=>errors.push(e.message));
+    await page.goto(new URL('/characters/'+agent.id,url).href);
+    const book = page.locator('app-paranormal-compendium');
+    await book.getByText('Compêndio da ficha').click();
+    await book.getByLabel('Fonte').selectOption('Homebrew');
+    await book.getByLabel('Buscar no compêndio').fill('regra da campanha');
+    await book.locator('.results summary').filter({hasText:entry.name}).click();
+    await book.getByText('Decisão registrada pelo grupo.',{exact:true}).waitFor();
+    const importing = page.waitForResponse(r=>r.url().endsWith('/homebrews/'+second.id+'/copy'));
+    await book.getByRole('button',{name:'Copiar versão para minha biblioteca'}).click();
+    const imported = await (await importing).json();
+    assert.equal((await call(root+imported.id,owner)).content.importedFrom,second.id);
+    await book.getByText('Versão salva na biblioteca particular.').waitFor();
     await page.goto(new URL('/homebrews',url).href);
     await page.getByText('Publicar uma versão',{exact:true}).click();
     const form = page.locator('details form').first();
