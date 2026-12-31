@@ -70,3 +70,9 @@ node scripts/paranormal-content-smoke.mjs
 ```
 
 O teste de edição abre duas requisições concorrentes, preserva cópias, confere perfis pessoais, treinamento de Sobrevivente e rolagens com mudança de versão do equipamento. O teste de conteúdo confere versões aprovadas, retirada de acesso e cópia pelo compêndio. A variável da interface habilita Chromium. Sem ela só é exercitada a parte HTTP. Distribua as suítes em lotes para respeitar o limite de cadastros da instância de testes.
+
+## Recuperação de senha
+
+Com PostgreSQL descartável e API e preview em loopback, defina SMOKE_BASE_URL e ORDEM_SMOKE_WEB_URL como nos demais testes do Chromium. Para o cenário de entrega, inicie a API de testes com SMTP_HOST=127.0.0.1, SMTP_PORT=56587, SMTP_TLS=false, SMTP_FROM=recuperacao@example.test e sem BREVO_API_KEY. Execute `node scripts/recovery-smoke.mjs`. O processo abre uma caixa SMTP em loopback durante o teste e confere as duas partes MIME, o formulário, reenvio, reserva, sessão e login. Para testar sem provedor, reinicie a API sem as variáveis de envio e execute o mesmo script com RECOVERY_NO_EMAIL=1.
+
+HttpQualityTests valida o contrato HTTPS sem entregar e-mail externo. IdentityRecoveryTests verifica o banco, inclusive expiração e tentativa simultânea de uso. Não use dados de produção.

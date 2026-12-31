@@ -28,7 +28,7 @@ Ao adotar domínio próprio, atualize juntos a URL canônica, as tags sociais, o
 ## Serviços opcionais
 
 - Transmissão. `WEBRTC_STUN_URLS` aceita uma lista de servidores separada por vírgulas. Para habilitar relay, informe também `WEBRTC_TURN_URLS` (por exemplo `turn:relay.example.org:3478?transport=udp,turns:relay.example.org:5349?transport=tcp`) e `WEBRTC_TURN_SECRET`. Use um segredo de pelo menos 32 bytes igual ao `static-auth-secret` do coturn com `use-auth-secret`. Configure o certificado para `turns:`, o mapeamento de IP público em caso de NAT e as portas de relay do coturn no firewall. A API emite credenciais temporárias a membros da sala. Teste UDP e TCP/TLS entre redes distintas, troca de dispositivos, compartilhamentos simultâneos e encerramento. No OBS, abra uma Browser Source e verifique atualização de retrato e recursos e a resposta após revogar a URL.
-- Recuperação de senha. Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_FROM`, `SMTP_USERNAME` e `SMTP_PASSWORD` no Render. O Render Free bloqueia saída nas portas 25, 465 e 587. O provedor SMTP precisa oferecer uma porta permitida e compatível com STARTTLS. Teste entrega e consumo do link com uma conta descartável.
+- Recuperação de senha. Configure o envio no serviço da API seguindo as [instruções de recuperação](#recuperação-de-senha).
 - Moderação comunitária. `COMMUNITY_MODERATORS` contém os UUIDs das contas autorizadas, separados por vírgulas. Os moderadores podem decidir denúncias e retirar versões do catálogo. Mantenha o acesso restrito às contas designadas.
 - Encerramento de conta. Configure `PRIVACY_POLICY_VERSION`, `PRIVACY_CONTROLLER_NAME`, `PRIVACY_CONTACT` e `PRIVACY_RETENTION_DESCRIPTION` com os valores aprovados. Defina `ACCOUNT_CLOSURE_CAMPAIGNS=archive|block` e `ACCOUNT_CLOSURE_COMMUNITY=withdraw|keep`. Habilite `ACCOUNT_CLOSURE_ENABLED=true` após aprovação da política e validação com contas descartáveis. A descrição de retenção é exibida ao usuário. O agendamento e a expiração dos backups devem seguir a política aprovada pela operação.
 
@@ -45,3 +45,15 @@ Use uma conexão PostgreSQL direta, com TLS, em uma máquina autorizada e com ar
 - Em ambiente local, execute `node scripts/local-load.mjs` contra a API com uma base descartável. O script limita o volume e recusa origens externas.
 
 Nenhuma credencial de Neon ou Cloudflare pertence ao frontend, ao Blueprint ou ao repositório.
+
+## Recuperação de senha
+
+No painel do serviço cronicas-api do Render, abra Environment e defina SMTP_FROM com um remetente verificado. Para HTTPS, cadastre BREVO_API_KEY no mesmo serviço. A presença dessa chave seleciona a [API transacional da Brevo](https://developers.brevo.com/reference/send-transac-email). Salve e implante a configuração. Não coloque a chave no Angular, no repositório ou nos logs.
+
+Outra opção é SMTP. Deixe BREVO_API_KEY ausente e configure SMTP_HOST, SMTP_PORT, SMTP_TLS, SMTP_USERNAME, SMTP_PASSWORD e SMTP_FROM. Use uma porta de saída disponível com STARTTLS. O conector não usa TLS implícito. Não há reenvio automático por outro provedor em caso de erro.
+
+O pedido de e-mail usa uma fila limitada em memória e devolve 202 antes da consulta à conta. A aceitação não confirma entrega. O código de 20 caracteres vale por 15 minutos. O intervalo de reenvio é de dois minutos. Em caso de reinício antes do envio, solicite outro código. Sem configuração ou com fila cheia, o pedido retorna 503. Em caso de erro de envio, a API remove a tentativa e registra a categoria do erro sem incluir o código ou a chave.
+
+Em Preferências, o usuário conectado pode confirmar a senha atual para emitir um código reserva de 32 caracteres. Ele é exibido uma vez. Guarde-o em local seguro. É válido até ser substituído ou a senha ser redefinida. O banco armazena somente o resumo do código. Uma redefinição consome todos os códigos pendentes e revoga as sessões. A recuperação não pode ser feita só com o endereço de e-mail.
+
+Após ativar o remetente, confira entrega e troca de senha em uma conta de teste sob seu controle. Verifique os eventos do provedor em caso de rejeição ou bloqueio.

@@ -48,6 +48,10 @@ export class ApiService {
   updateProfile(displayName: string, bio: string, avatarUrl: string) { return this.http.patch<User>('/api/profile', { displayName, bio, avatarUrl }, { withCredentials: true }).pipe(tap(user => this.setUser(user))); }
   exportProfile() { return this.http.get('/api/profile/export', { withCredentials: true, responseType: 'blob' }); }
   updatePreferences(accent: Accent) { return this.http.patch<User>('/api/profile/preferences', { accent }, { withCredentials: true }).pipe(tap(user => this.setUser(user))); }
+  recoveryAddress = '';
+  issueRecoveryCode(password: string) {
+    return this.http.post<{code:string}>('/api/auth/password-reset/backup', {password}, {withCredentials:true});
+  }
   requestPasswordReset(email: string) { return this.http.post<void>('/api/auth/password-reset/request', { email }, { withCredentials: true }); }
   completePasswordReset(email: string, code: string, password: string) { return this.http.post<void>('/api/auth/password-reset/complete', { email, code, password }, { withCredentials: true }); }
   dashboard() { return this.http.get<Dashboard>('/api/dashboard', { withCredentials: true }); }
