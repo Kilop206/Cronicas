@@ -76,7 +76,7 @@ O [registro individual dos 163 rituais](RITUAL_TRACEABILITY.md) discrimina as fo
 | Alterações gerais em NEX 25% e 35% | SH p. 99 | Implementada | `ParanormalExposureRules`, bônus de Ocultismo treinado, penalidades escolhidas e referência de PE | `ParanormalGuideProgressionTests`, `paranormal-progression-smoke.mjs` |
 | Afinidade e Transcender | SH pp. 98–103 | Parcialmente implementada | Elegibilidade em NEX 50%. Conexão, poderes e alterações elementais pendentes. | `ParanormalGuideProgressionTests` |
 | Concessão de perícias das 19 origens do suplemento | SH pp. 8–13 | Implementada | `ParanormalOriginCatalogue` e `ParanormalTraining`; Profetizado escolhe a perícia ligada à premonição | `ParanormalCoverageTests` |
-| Poderes de origem, trilhas, classe Sobrevivente e poderes gerais | SH pp. 7–36 | Parcialmente implementada | ParanormalChoices.Tables inclui trilhas das classes básicas e poderes. Faltam Sobrevivente e efeitos de origem. | paranormal-guide-smoke.mjs |
+| Poderes de origem, trilhas, classe Sobrevivente e poderes gerais | SH pp. 7–36 | Parcialmente implementada | ParanormalChoices.Tables inclui trilhas das classes básicas e poderes. Sobrevivente e treinamento especial estão discriminados abaixo. Efeitos de origem permanecem parciais. | paranormal-guide-smoke.mjs |
 | Categoria e espaços dos novos equipamentos gerais | SH p. 40, tabela 1.5 | Implementada | `ParanormalEquipmentCatalogue` preenche o inventário com o material permitido, incluindo espaços fracionários | `ParanormalCoverageTests`, `paranormal-inventory-smoke.mjs` |
 | Rituais do suplemento | SH pp. 48–56 | Parcialmente implementada | `ritual-catalogue.json` identifica 16 opções e suas formas. Esfolar (p. 48) fornece os dados de dano nas três formas. Os demais efeitos específicos seguem pendentes. | `ParanormalCoverageTests` |
 | Novas armas e munição de estilingue | SH pp. 37–38, tabela 1.4 | Parcialmente implementada | `ParanormalWeaponCatalogue` fornece 11 armas, registra o meio espaço da shuriken e inclui as bolinhas de estilingue. O estilingue inclui Força no dano. Efeitos particulares, contagem de cartuchos e disparo simultâneo continuam no controle da mesa. | `ParanormalCoverageTests` |
@@ -186,3 +186,15 @@ O [registro individual dos 163 rituais](RITUAL_TRACEABILITY.md) discrimina as fo
 | OP 1.3, Transcender, p. 114 e poderes pp. 115–116 | ParanormalChoices e ParanormalProgression, SAN por marco e concessão separada | ParanormalGuideProgressionTests e paranormal-guide-smoke |
 | SH 1.3, Sobrevivente, pp. 30–32, tabela 1.2 e determinação p. 104 | ParanormalSurvivor, ParanormalTraining, ParanormalRituals e ParanormalProgression | ParanormalGuideProgressionTests, paranormal-guide-smoke |
 | OP 1.3, regras opcionais, pp. 174–175. SH 1.3, Sobrevivência e Munição p. 38 | ParanormalOptionalRolls, ParanormalEquipmentCatalogue, WeaponActions, saldo manual | ParanormalGuideProgressionTests, paranormal-guide-smoke |
+
+## Revisão de 31/12/2026
+
+| Fonte e seção | Implementação e escopo | Verificação |
+| --- | --- | --- |
+| OP 1.3, classes pp. 25–34, SH 1.3, NEX e Experiência p. 98 | ParanormalProgression.UpdateMaxima compara referências antes e depois de cada comando de progressão coberto. O acompanhamento automático é uma política da criação guiada. Mantém saldos e máximos divergentes. | paranormal-guide-smoke e paranormal-edition-smoke |
+| SH 1.3, Sobrevivente e treinamento especial, pp. 30–32, tabela 1.2 | ParanormalSurvivor.Train, ParanormalTraining.Special, ParanormalAttributes, ParanormalChoices e ParanormalRituals.RetainInitiated. Passagem a NEX 5%, com escolha do mestre, proficiências, perícias e preservação da trilha anterior. Parcial para combinações com regras opcionais. | paranormal-edition-smoke, paranormal-guide-smoke |
+| OP 1.3, patentes e carga, pp. 52–53 | ParanormalInventory.ValidateChange e EfCharacterInventoryStore. Cotas por categoria de requisição. Permissão de excedentes configurada pela mesa. | ParanormalGuideProgressionTests.VerifyEquipmentPolicy, paranormal-inventory-smoke |
+| OP 1.3, armas e modificações, pp. 54–61, tabelas 3.3 a 3.5. EO, revisão de 27/12, Atributos, Força | ParanormalWeaponCatalogue.CreateRow e WeaponActions. Perfil equipado na modalidade padrão. Crítico da Faca e modificação Cruel com dado de Força. Parcial para munição modificada e modos alternativos. | paranormal-edition-smoke e paranormal-rules-smoke |
+| Guia 0.2 experimental, tabela de VD pp. 2–4 | ParanormalThreatGuide.Tables e ParanormalThreatSchema. Gravação de ameaças nos VD 0, 100, 500 e 1000 com PV e Defesa de referência. | ParanormalGuideProgressionTests e paranormal-rules-smoke |
+
+Edição da base, aprovação, visibilidade, armazenamento de rascunhos e revisão otimista são políticas do Crônicas. O perfil Alpha & Ômega é uma configuração de campanha.

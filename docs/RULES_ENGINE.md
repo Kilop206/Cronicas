@@ -224,3 +224,13 @@ Uma interface com campo livre para registrar uma exceção não constitui implem
 ## Estado de Estudos
 
 `EstudosConsciousness` separa os dados individuais do estado corporal compartilhado. O domínio projeta o perfil alternativo para calcular os limites e validar a distribuição. `ExecuteCharacterRule` verifica o papel de mestre para criação e escolha inicial da missão. `EstudosToxicology` mantém a contagem por substância no corpo e separa testes de comandos de registro. `CharacterSheetValidation` protege os dois campos internos. A aplicação de qualquer resultado de dados continua manual.
+
+## Edição de Ordem, progressão e itens equipados
+
+A definição de autoria permanece no modelo Angular. O arquivo ordem-1.3-v8.json é um retrato versionado incorporado ao domínio e conferido por npm run test:plugins. Publique outra edição com uma nova chave e preserve a anterior. POST /api/systems/ordem/base materializa uma única referência por proprietário e edição sob bloqueio transacional. A edição gerenciada não aceita PUT, exclusão ou restauração sobre a própria base. Cópias permanecem editáveis.
+
+O estado op_perfil_pessoal usa bits de posição fixa. Acrescente novas opções ao final de ParanormalPersonal.Choices. A leitura com vínculo usa as regras da campanha. O controlador não aceita o perfil pessoal numa criação de campanha. op_limites_guiados identifica novas fichas que acompanham o cálculo. A comparação do máximo com a referência anterior não distingue um ajuste manual numericamente idêntico.
+
+Na rolagem de uma arma vinculada, a opção inclui o identificador e a versão do item. O domínio usa o inventário da ficha para resolver o perfil e calcular uma linha transitória. Não grava a linha ou consome munição. A infraestrutura compara as versões equipadas durante a confirmação. Para ajustes manuais de munição e modalidades alternativas, as linhas editáveis anteriores permanecem disponíveis.
+
+O compêndio lê versões aprovadas em páginas de cinco publicações. A consulta exige associação à campanha e revalida visibilidade pública. O conteúdo é texto para consulta e cópia explícita, sem interpretação como regra executável.

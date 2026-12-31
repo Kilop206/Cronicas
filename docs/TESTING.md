@@ -55,3 +55,18 @@ O mesmo smoke verifica o histórico de dados privados com dois usuários, rolage
 O teste de progressão cobre vínculo, invasão do campo reservado por edição direta, perfis alternados, PE, limite de cena e rolagem sem escrita. Os testes de cenas verificam perseguição e toxicologia. O de regras confere a durabilidade de ameaças e o dado de Força. Com `ORDEM_SMOKE_WEB_URL` definido, os testes de inventário, rituais e progressão exercitam o compêndio com a API local e uma ficha persistida. Confira também a edição de inventário que estava em curso antes de adicionar um item.
 
 Na mesma base descartável, execute também `node scripts/paranormal-content-smoke.mjs`. O teste usa as mesmas origens de loopback e, com Chromium habilitado, valida publicação privada e preparação de revisão. A suíte de persistência gera individual-homebrew-up.sql e testa duas aplicações e a proteção contra reversão com dados privados.
+
+## Edição gerenciada de Ordem e treinamento especial
+
+Com o PostgreSQL descartável, SMOKE_BASE_URL e ORDEM_SMOKE_WEB_URL de loopback configurados como descrito acima, execute os comandos abaixo.
+
+```powershell
+npm.cmd run test:plugins
+node scripts/paranormal-edition-smoke.mjs
+node scripts/paranormal-guide-smoke.mjs
+node scripts/paranormal-inventory-smoke.mjs
+node scripts/paranormal-rules-smoke.mjs
+node scripts/paranormal-content-smoke.mjs
+```
+
+O teste de edição abre duas requisições concorrentes, preserva cópias, confere perfis pessoais, treinamento de Sobrevivente e rolagens com mudança de versão do equipamento. O teste de conteúdo confere versões aprovadas, retirada de acesso e cópia pelo compêndio. A variável da interface habilita Chromium. Sem ela só é exercitada a parte HTTP. Distribua as suítes em lotes para respeitar o limite de cadastros da instância de testes.
