@@ -11,10 +11,11 @@ public static partial class WeaponActions
     private static string Text(JsonElement row, string key, string fallback = "") => row.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString()) ? value.GetString()! : fallback;
     private static int Number(JsonElement row, string key, int fallback = 0) => row.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) ? number : fallback;
     private static bool Flag(JsonElement row, string key) => row.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.True;
-    public static RuleAction? Describe(SystemDefinition system, RuleState s)
+    public static RuleAction? Describe(SystemDefinition system, RuleState s, RuleChoice[]? equipped = null)
     {
         if (!system.Fields.Any(field => field.Key == FieldKey)) return null;
         var choices = Rows(s).Select((row, i) => new RuleChoice(i.ToString(), Text(row, "nome"))).Where(choice => choice.Label.Length > 0).ToArray();
+        if (system.TemplateId == "ordem_paranormal" && equipped is not null) choices = [.. choices, .. equipped];
         if (choices.Length == 0) return null;
         return system.TemplateId == "ordem_paranormal"
             ? new("attack", "Rolar ataque", Options: choices, Hidden: true)
@@ -22,6 +23,13 @@ public static partial class WeaponActions
     }
     public static string Apply(SystemDefinition system, RuleState s, RuleCommand command, ParanormalCampaignRules? campaignRules = null)
     {
+        if (system.TemplateId == "ordem_paranormal" && command.Option?.StartsWith("item:", StringComparison.Ordinal) == true)
+        {
+            var item = s.Inventory?.Equipped?.SingleOrDefault(w => w.Option == command.Option)
+                ?? throw new ArgumentException("Arma alterada. Atualize a ficha.");
+            var attack = ParanormalWeaponCatalogue.CreateRow(system, s, item.Reference, null, new(item.Modifications), out _);
+            return RollParanormal(system, s, command, attack, item.Name, campaignRules);
+        }
         var rows = Rows(s);
         RuleState.Require(int.TryParse(command.Option, out var index) && index >= 0 && index < rows.Length, "Ataque não encontrado.");
         var row = rows[index]; var name = Text(row, "nome");

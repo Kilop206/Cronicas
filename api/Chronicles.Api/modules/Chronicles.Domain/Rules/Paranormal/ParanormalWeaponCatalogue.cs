@@ -85,6 +85,18 @@ public static class ParanormalWeaponCatalogue
 
     public static string Add(SystemDefinition system, RuleState state, string? reference, string? mode, WeaponModifications? modifications)
     {
+        var input = state.Fields.GetValueOrDefault(WeaponActions.FieldKey);
+        var rows = input.ValueKind == JsonValueKind.Array ? input.EnumerateArray().ToList() : [];
+        RuleState.Require(rows.Count < 30, "O modelo comporta até 30 ataques.");
+        var row = CreateRow(system, state, reference, mode, modifications, out var message);
+        rows.Add(row);
+        state.Fields[WeaponActions.FieldKey] = JsonSerializer.SerializeToElement(rows);
+        return message;
+    }
+
+    internal static JsonElement CreateRow(SystemDefinition system, RuleState state, string? reference, string? mode,
+        WeaponModifications? modifications, out string message)
+    {
         var entry = Entries.FirstOrDefault(item => item.Id == reference);
         RuleState.Require(entry?.Weapon is not null && ParanormalEquipmentCatalogue.Available(state.CampaignRules).Any(item => item.Id == reference),
             "Selecione uma arma permitida pelos materiais da campanha.");
@@ -97,9 +109,6 @@ public static class ParanormalWeaponCatalogue
         var baseKey = melee ? "per_luta" : "per_pontaria";
         RuleState.Require(system.Fields.Any(field => field.Key == baseKey && field.RollExpression is not null),
             "A ficha precisa da perícia de ataque correspondente.");
-        var input = state.Fields.GetValueOrDefault(WeaponActions.FieldKey);
-        var rows = input.ValueKind == JsonValueKind.Array ? input.EnumerateArray().ToList() : [];
-        RuleState.Require(rows.Count < 30, "O modelo comporta até 30 ataques.");
         var name = entry.Label + (thrown ? " (arremesso)" : twoHands ? " (duas mãos)" : "");
         var weaponMods = ParanormalWeaponModifications.Select(entry, modifications?.Weapon);
         var ammunition = ParanormalEquipmentCatalogue.Find(weapon.Ammunition);
@@ -123,9 +132,8 @@ public static class ParanormalWeaponCatalogue
         }
         if (columns.Any(column => column.Key == "municao" && column.Type == "number"))
             values["municao"] = -1;
-        rows.Add(JsonSerializer.SerializeToElement(values));
-        state.Fields[WeaponActions.FieldKey] = JsonSerializer.SerializeToElement(rows);
-        return $"Ataque registrado: {name}." + (weaponMods.Any(item => item.Id == "calibre-grosso") ? " Use munição de calibre grosso." : "");
+        message = $"Ataque registrado: {name}." + (weaponMods.Any(item => item.Id == "calibre-grosso") ? " Use munição de calibre grosso." : "");
+        return JsonSerializer.SerializeToElement(values);
     }
 
     private static ParanormalEquipmentEntry Core(string id, string name, int tier, decimal spaces, int page, ParanormalWeaponProfile profile) =>

@@ -36,7 +36,7 @@ public sealed class EfCharacterRuleStore(AppDbContext db) : ICharacterRuleStore
             var fresh = await Load(before.Id, change.ActorId, ct);
             if (fresh is null || !CharacterAccessPolicy.CanEdit(fresh.OwnerId, change.ActorId, fresh.Role) || fresh.Role != before.Role ||
                 fresh.CampaignId != before.CampaignId || fresh.State.Version != before.State.Version || fresh.SystemId != before.SystemId ||
-                fresh.CampaignRulesRevision != before.CampaignRulesRevision || fresh.Inventory != before.Inventory ||
+                fresh.CampaignRulesRevision != before.CampaignRulesRevision || !ParanormalInventoryTotals.SameSnapshot(fresh.Inventory, before.Inventory) ||
                 JsonSerializer.Serialize(fresh.System) != JsonSerializer.Serialize(before.System)) return null;
             var character = await db.Characters.SingleAsync(c => c.Id == before.Id, ct);
             var state = change.Result.Character;

@@ -11,6 +11,8 @@ public sealed record ParanormalCampaignRules
     public int CreationNexLimit { get; init; } = 99;
     public string InitialRank { get; init; } = "recruta";
     public int ExtraParanormalPowers { get; init; }
+    public bool RequireRequisitionApproval { get; init; }
+    public bool AllowMasterOverload { get; init; }
     public bool AllowFreeCreation { get; init; } = true;
     public string[] AllowedClasses { get; init; } = [];
     public string[] AllowedEquipment { get; init; } = [];

@@ -9,10 +9,25 @@ public sealed record ParanormalProgressionView(int Level, int Nex, bool Independ
     PursuitView? Pursuit = null, EngineeringTier[]? Engineering = null, bool DamageSteps = false,
     ParanormalDefensiveReactions? DefensiveReactions = null, ConsciousnessView? Consciousness = null,
     ToxicologyView? Toxicology = null, ParanormalBenefits? Benefits = null, int? Determination = null, bool NegativeAttributes = false, StudyRecord[]? Studies = null, StudyLimits? StudyLimits = null,
-    int SurvivorStage = 0, int EffortLimit = 0, int OriginDefense = 0, bool CountAmmo = false);
+    int SurvivorStage = 0, int EffortLimit = 0, int OriginDefense = 0, bool CountAmmo = false, RuleChoice[]? SpecialTraining = null, int FormerStage = 0);
 
 public static class ParanormalProgression
 {
+    public const string GuidedKey = "op_limites_guiados";
+
+    // Confirming progression never heals or spends. Only aligned maxima follow the new calculation.
+    internal static void UpdateMaxima(RuleState state, ParanormalResources? previous)
+    {
+        if (previous is null || state.Get(GuidedKey) == 0 || state.Fields.ContainsKey(EstudosConsciousness.Field)) return;
+        var next = Read(state, state.CampaignRules).BaseResources;
+        if (next is null) return;
+        static int Updated(int current, int maximum, int expected, int calculated) =>
+            maximum == expected && calculated >= current && calculated <= 9999 ? calculated : maximum;
+        state.ConfirmLimits(new(Updated(state.Health, state.MaxHealth, previous.Pv, next.Pv),
+            Updated(state.Mana, state.MaxMana, previous.Pe, next.Pe),
+            Updated(state.Sanity, state.MaxSanity, previous.San, next.San)));
+    }
+
     public const string LevelKey = "nivel_experiencia";
     internal const string ExposureLevelKey = "op_nivel_base_exposicao";
     private sealed record Advancement(int InitialPv, int InitialPe, int InitialSan, int StepPv, int StepPe, int StepSan);
@@ -32,6 +47,8 @@ public static class ParanormalProgression
         var level = stage > 0 ? 0 : independent ? state.Get(LevelKey, state.Get(ExposureLevelKey,
             Math.Clamp(CoreLevel(nex), rules!.InitialLevel, rules.MaximumLevel))) : CoreLevel(nex);
         var resources = stage > 0 ? ParanormalSurvivor.Resources(state, stage) : BaseResources(ParanormalIdentity.Class(state), level, state.N("vigor"), state.N("presenca"));
+        if (resources is not null && ParanormalSurvivor.FormerStage(state) > 0)
+            resources = ParanormalSurvivor.AgentResources(state, resources);
         if (resources is not null) resources = ParanormalOriginBenefits.Apply(state, level, ParanormalChoices.WithPassives(state, level, resources));
         // OP p. 114. A class slot spent on Transcender forfeits the SAN gain at that milestone.
         if (resources is not null && Classes.TryGetValue(ParanormalIdentity.Class(state), out var progression))

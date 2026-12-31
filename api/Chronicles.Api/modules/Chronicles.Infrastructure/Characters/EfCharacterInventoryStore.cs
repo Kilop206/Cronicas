@@ -73,25 +73,29 @@ public sealed class EfCharacterInventoryStore(AppDbContext db) : ICharacterInven
             return profile == before?.Paranormal ? null : LoadError("A ficha precisa estar vinculada a Ordem Paranormal.");
         if (profile.ValidateSelection(before?.Paranormal, sheet.CampaignRules, CharacterAccessPolicy.IsMaster(sheet.Role)) is { } issue)
             return LoadError(issue);
-        var previousSpaces = before?.Paranormal is { Carried: true } previous ? before.Quantity * previous.Spaces : 0;
-        var nextSpaces = profile.Carried ? values.Quantity * profile.Spaces : 0;
-        if (nextSpaces <= previousSpaces) return null;
         var totals = await ReadTotals(db, id, ct);
-        if (before?.Paranormal is { Carried: true, Reference: ParanormalEquipmentCatalogue.MilitaryBackpack })
-            totals = totals with { MilitaryBackpacks = totals.MilitaryBackpacks - before.Quantity };
-        if (profile is { Carried: true, Reference: ParanormalEquipmentCatalogue.MilitaryBackpack })
-            totals = totals with { MilitaryBackpacks = totals.MilitaryBackpacks + values.Quantity };
-        var capacity = ParanormalInventory.Capacity(new RuleState(sheet.State, campaignRules: sheet.CampaignRules), totals);
-        return totals.Spaces - previousSpaces + nextSpaces > 2 * capacity
-            ? LoadError($"O item excederia o máximo de {2 * capacity:0.##} espaços carregados. Guarde algum equipamento antes de continuar.")
-            : null;
+        var projected = before?.Paranormal is { } old ? totals.Add(-before.Quantity, old) : totals;
+        var state = new RuleState(sheet.State, campaignRules: sheet.CampaignRules);
+        var error = ParanormalInventory.ValidateChange(state, CharacterAccessPolicy.IsMaster(sheet.Role),
+            totals, projected.Add(values.Quantity, profile));
+        return error is null ? null : LoadError(error);
     }
 
     internal static async Task<ParanormalInventoryTotals> ReadTotals(AppDbContext db, Guid id, CancellationToken ct)
     {
         var rows = await db.CharacterInventoryItems.AsNoTracking().Where(item => item.CharacterId == id)
-            .Select(item => new { item.Quantity, item.ParanormalJson }).ToArrayAsync(ct);
-        return rows.Aggregate(new ParanormalInventoryTotals(), (total, item) => total.Add(item.Quantity, ReadProfile(item.ParanormalJson)));
+            .OrderBy(item => item.Id)
+            .Select(item => new { item.Id, item.Name, item.Version, item.Quantity, item.ParanormalJson }).ToArrayAsync(ct);
+        var totals = new ParanormalInventoryTotals();
+        var equipped = new List<EquippedWeapon>();
+        foreach (var item in rows)
+        {
+            var profile = ReadProfile(item.ParanormalJson);
+            totals = totals.Add(item.Quantity, profile);
+            if (item.Quantity > 0 && profile is { Equipped: true, Carried: true, Reference: { } reference })
+                equipped.Add(new(item.Id, item.Version, item.Name, reference, profile.Modifications));
+        }
+        return totals with { Equipped = equipped.ToArray() };
     }
 
     private static CharacterAssetResult<InventoryItemDocument> LoadError(string message) => new(

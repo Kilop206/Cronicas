@@ -6,12 +6,12 @@ public static partial class CharacterEndpoints
 {
     private static void MapRuleActions(RouteGroupBuilder api)
     {
-        api.MapGet("/characters/{id:guid}/advancement", async Task<IResult> (Guid id, int target, HttpContext http, ReadCharacterRules query) =>
+        api.MapGet("/characters/{id:guid}/advancement", async Task<IResult> (Guid id, int target, string? special, HttpContext http, ReadCharacterRules query) =>
         {
             if (UserId(http) is not { } actor) return Results.Unauthorized();
             try
             {
-                var preview = await query.PreviewAdvancement(id, actor, target, http.RequestAborted);
+                var preview = await query.PreviewAdvancement(id, actor, target, http.RequestAborted, special);
                 return preview is null ? Results.NotFound() : Results.Ok(preview);
             }
             catch (ArgumentException error) { return RuleError(error.Message); }

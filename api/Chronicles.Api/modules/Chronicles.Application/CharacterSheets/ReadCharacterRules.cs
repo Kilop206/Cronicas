@@ -6,7 +6,7 @@ public sealed record CharacterRulesQueryResult(CharacterSheetSnapshot Character,
 
 public sealed class ReadCharacterRules(ICharacterRuleStore store, RpgPluginRegistry registry)
 {
-    public async Task<object?> PreviewAdvancement(Guid id, Guid actor, int target, CancellationToken ct)
+    public async Task<object?> PreviewAdvancement(Guid id, Guid actor, int target, CancellationToken ct, string? special = null)
     {
         var current = await store.Load(id, actor, ct);
         if (current?.System is not { } system || !CharacterAccessPolicy.CanManage(current.OwnerId, actor, current.Role) ||
@@ -15,10 +15,12 @@ public sealed class ReadCharacterRules(ICharacterRuleStore store, RpgPluginRegis
         var independent = campaign?.Has("nex-experiencia") == true;
         var survivor = ParanormalSurvivor.Stage(new RuleState(current.State)) > 0;
         if ((survivor || independent) && !CharacterAccessPolicy.IsMaster(current.Role)) return null;
-        var command = new RuleCommand(survivor ? "survivor-stage" : independent ? "experience-level" : "nex-advance", target);
+        if (special is not null && (!survivor || target != 5)) throw new ArgumentException("Treinamento especial exige Sobrevivente e destino NEX 5%.");
+        var command = special is not null ? new RuleCommand("survivor-training", target, special) : new RuleCommand(survivor ? "survivor-stage" : independent ? "experience-level" : "nex-advance", target);
         var next = SheetRuleActions.Apply(system, current.State, command, _ => throw new InvalidOperationException(), campaign, current.Inventory);
         var after = SheetRuleActions.Describe(system, next.Character, campaign, current.Inventory).Progression!;
         return new { current.State.Version, current.CampaignRulesRevision, command.Action, target, after.Level, after.Nex, after.SurvivorStage,
+            command.Option, next.Message, next.Character.MaxHealth, next.Character.MaxMana, next.Character.MaxSanity,
             after.BaseResources, after.Benefits, after.Determination, after.AttributeProgression, after.Rituals,
             training = after.Training?.Stages.Select(s => new { s.Level, s.Budget, s.Used }) };
     }

@@ -66,7 +66,8 @@ public static class ParanormalAttributes
     public static int Permanent(RuleState state, string attribute)
     {
         var index = Array.FindIndex(Choices, choice => choice.Value == attribute);
-        return state.Get(InitialPrefix + attribute) - 1 + Milestones(state).Count(level => state.Get(AdvancementPrefix + level) == index + 1);
+        return state.Get(InitialPrefix + attribute) - 1 + Milestones(state).Count(level => state.Get(AdvancementPrefix + level) == index + 1)
+            + (ParanormalSurvivor.FormerStage(state) >= 3 && state.Get(AdvancementPrefix + 3) == index + 1 ? 1 : 0);
     }
 
     public static string? Validate(RuleState state)

@@ -24,6 +24,32 @@ internal static class ParanormalCampaignRuleEndpoints
             return Results.Ok(new { revision = campaign.ParanormalRulesRevision, settings = Read(campaign.ParanormalRulesJson) });
         });
 
+        group.MapGet("/approved", async Task<IResult> (Guid id, int page, HttpContext http, AppDbContext db) =>
+        {
+            if (Actor(http) is not { } actor) return Results.Unauthorized();
+            if (page is < 1 or > 10) return Invalid("Página de versões inválida.");
+            var ct = http.RequestAborted;
+            var campaign = await db.Campaigns.AsNoTracking()
+                .Where(c => c.Id == id && c.System != null && c.Memberships.Any(m => m.UserId == actor))
+                .Select(c => new { c.System!.SchemaJson, c.ParanormalRulesJson, c.ParanormalRulesRevision }).SingleOrDefaultAsync(ct);
+            if (campaign is null || !ParanormalThreatSchema.CampaignSupports(SystemDefinition.Read(campaign.SchemaJson)))
+                return Results.NotFound();
+            // Page the pinned ids, not the public feed. Withdrawal does not promote a different version.
+            var approved = Read(campaign.ParanormalRulesJson).ApprovedReleases;
+            var keys = approved.Skip((page - 1) * 5).Take(5).ToArray();
+            var releases = await db.HomebrewReleases.AsNoTracking()
+                .Where(x => keys.Contains(x.Id) && x.Visibility == "public" && x.ModeratedAt == null &&
+                    x.ContentKind != null && x.Compatibility == ParanormalHomebrew.Edition)
+                .OrderBy(x => x.Name).ThenBy(x => x.Id)
+                .Select(x => new { x.Id, x.Name, x.Version, Author = x.Author.DisplayName, x.SchemaJson,
+                    CanCopy = x.AllowCopy || x.AuthorId == actor }).ToArrayAsync(ct);
+            return Results.Ok(new { revision = campaign.ParanormalRulesRevision, more = approved.Length > page * 5,
+                unavailable = keys.Length - releases.Length, items = releases.Select(x => new
+                {
+                    x.Id, x.Name, x.Version, x.Author, x.CanCopy, Content = JsonSerializer.Deserialize<ParanormalHomebrew>(x.SchemaJson)
+                }) });
+        });
+
         group.MapGet("/content", async Task<IResult> (Guid id, string category, string? q, int page, HttpContext http, AppDbContext db) =>
         {
             if (Actor(http) is not { } actor) return Results.Unauthorized();
@@ -53,7 +79,7 @@ internal static class ParanormalCampaignRuleEndpoints
             if (input.Settings.Validate() is { } error) return Invalid(error);
             var added = input.Settings.ApprovedReleases.Except(Read(campaign.ParanormalRulesJson).ApprovedReleases).ToArray();
             if (added.Length > 0 && await db.HomebrewReleases.AsNoTracking().CountAsync(release =>
-                added.Contains(release.Id) && release.Visibility == "public" && release.ContentKind != null &&
+                added.Contains(release.Id) && release.ModeratedAt == null && release.Visibility == "public" && release.ContentKind != null &&
                 release.Compatibility == ParanormalHomebrew.Edition, ct) != added.Length)
                 return Invalid("Aprove somente versões públicas de conteúdo avulso de Ordem 1.3.");
             campaign.ParanormalRulesJson = JsonSerializer.Serialize(input.Settings);

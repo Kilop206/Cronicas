@@ -19,9 +19,12 @@ public static class CharacterSheetPersistence
                 RulesRevision = x.Character.Campaign == null ? 0 : x.Character.Campaign.ParanormalRulesRevision }).SingleOrDefaultAsync(ct);
         if (row is null) return null;
         var system = row.Schema is null ? null : SystemDefinition.Read(row.Schema);
-        return Snapshot(row.Character, row.Role, system, row.SystemId) with
+        var snapshot = Snapshot(row.Character, row.Role, system, row.SystemId);
+        return snapshot with
         {
-            CampaignRules = row.CampaignRules is not null && ParanormalThreatSchema.CampaignSupports(system)
+            CampaignRules = row.Character.CampaignId is null && ParanormalThreatSchema.CampaignSupports(system)
+                ? ParanormalPersonal.Read(snapshot.State)
+                : row.CampaignRules is not null && ParanormalThreatSchema.CampaignSupports(system)
                 ? JsonSerializer.Deserialize<ParanormalCampaignRules>(row.CampaignRules) : null,
             CampaignRulesRevision = row.RulesRevision
         };

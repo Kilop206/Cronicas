@@ -52,7 +52,8 @@ public sealed class EfCharacterWriteStore(AppDbContext db) : ICharacterWriteStor
             db.Characters.Add(character);
             foreach (var item in before.Equipment ?? [])
             {
-                var profile = new ParanormalItemProfile(item.Spaces, item.Tier, item.Carried, Reference: item.Id);
+                var profile = new ParanormalItemProfile(item.Spaces, item.Tier, item.Carried, before.Requisitioned, Reference: item.Id,
+                    Equipped: before.EquipWeapons && item.Carried && item.Weapon is not null);
                 db.CharacterInventoryItems.Add(new CharacterInventoryItem
                 {
                     CharacterId = character.Id, Name = item.Label,

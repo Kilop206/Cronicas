@@ -81,6 +81,26 @@ public static partial class ParanormalChoices
             skills.Add(new("Empenho", 1, id));
             if (progression.SurvivorStage == 5) skills.Add(new("Cicatrizado", 5, id));
         }
+        if (ParanormalSurvivor.FormerStage(state) is > 0 and var former)
+        {
+            skills.Add(new("Empenho", 1, ParanormalSurvivor.Id));
+            if (former == 5) skills.Add(new("Cicatrizado", 5, ParanormalSurvivor.Id));
+            var original = Paths.FirstOrDefault(p => p.Id == ParanormalSurvivor.FormerPath(state));
+            if (original is not null)
+            {
+                skills.Add(new(original.Skills[0], 2, original.Id));
+                if (former >= 4)
+                {
+                    var replacement = (original.Id, id) switch
+                    {
+                        ("sh-durao","combatente") => "Ataque Especial · custo reduzido em 1 PE",
+                        ("sh-esperto","especialista") => "Perito · custo reduzido em 1 PE",
+                        _ => original.Skills[1]
+                    };
+                    skills.Add(new(replacement, 4, original.Id));
+                }
+            }
+        }
         if (level > 0)
         {
             if (id == "combatente") skills.Add(new("Ataque especial", 1, id));

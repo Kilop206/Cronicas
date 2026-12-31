@@ -139,7 +139,7 @@ public static partial class HomebrewEndpoints
         var dependencies = (input.Dependencies ?? []).Distinct().ToArray();
         var issue = await ValidateDependencies(db, dependencies, id, compatibility, ct);
         if (issue is not null) return Invalid(issue);
-        var snapshot = definition with { History = null };
+        var snapshot = definition with { History = null, ManagedEdition = null };
         var release = new HomebrewRelease { ProjectId = id, AuthorId = actor, Name = project.Name, Description = project.Description,
             Compatibility = compatibility, Version = input.Version, Notes = input.Notes.Trim(), Visibility = input.Visibility,
             AllowCopy = input.AllowCopy, Dependencies = dependencies, SchemaJson = JsonSerializer.Serialize(snapshot) };

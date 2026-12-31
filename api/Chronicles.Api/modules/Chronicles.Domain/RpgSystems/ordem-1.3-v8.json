@@ -1,0 +1,1718 @@
+{
+  "name": "Ordem Paranormal RPG",
+  "description": "Painel de agente com atributos, perícias detalhadas, recursos, defesa, ataques e rituais.",
+  "definition": {
+    "fields": [
+      {
+        "key": "ataques_regras",
+        "label": "Ataques, dano e munição",
+        "section": "Regras",
+        "type": "table",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 12,
+        "columns": [
+          {
+            "key": "nome",
+            "label": "Ataque",
+            "type": "text"
+          },
+          {
+            "key": "base",
+            "label": "Perícia (ex.: per_luta)",
+            "type": "text"
+          },
+          {
+            "key": "dano",
+            "label": "Dano base",
+            "type": "text"
+          },
+          {
+            "key": "dano_extra",
+            "label": "Dano extra",
+            "type": "text"
+          },
+          {
+            "key": "margem",
+            "label": "Margem (2–20)",
+            "type": "number"
+          },
+          {
+            "key": "multiplicador",
+            "label": "Crítico (2–5)",
+            "type": "number"
+          },
+          {
+            "key": "municao",
+            "label": "Munição (−1: livre)",
+            "type": "number"
+          }
+        ],
+        "defaultValue": []
+      },
+      {
+        "key": "estado_regras",
+        "label": "Estado das regras",
+        "section": "Regras",
+        "type": "table",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 12,
+        "columns": [
+          {
+            "key": "chave",
+            "label": "Indicador",
+            "type": "text"
+          },
+          {
+            "key": "valor",
+            "label": "Valor",
+            "type": "number"
+          }
+        ],
+        "defaultValue": []
+      },
+      {
+        "key": "idiomas_regras",
+        "label": "Idiomas de Estudos do Outro Lado",
+        "section": "Progressão",
+        "type": "table",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 12,
+        "columns": [
+          {
+            "key": "nome",
+            "label": "Idioma",
+            "type": "text"
+          },
+          {
+            "key": "familia",
+            "label": "Família",
+            "type": "text"
+          },
+          {
+            "key": "pagos",
+            "label": "Pontos gastos",
+            "type": "number"
+          },
+          {
+            "key": "estudados",
+            "label": "Graus por estudo",
+            "type": "number"
+          },
+          {
+            "key": "nativo",
+            "label": "Nativo gratuito",
+            "type": "boolean"
+          },
+          {
+            "key": "sucessos",
+            "label": "Sucessos",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "key": "aparencia",
+        "label": "Aparência",
+        "section": "Identidade",
+        "type": "text",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 6
+      },
+      {
+        "key": "afinidade",
+        "label": "Afinidade",
+        "section": "Identidade",
+        "type": "text",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 6
+      },
+      {
+        "key": "classe_regra",
+        "label": "Classe para recursos",
+        "section": "Identidade",
+        "type": "select",
+        "options": [
+          "combatente",
+          "especialista",
+          "ocultista"
+        ],
+        "span": 3,
+        "min": null,
+        "max": null,
+        "defaultValue": null
+      },
+      {
+        "key": "vinculos",
+        "label": "Vínculos e histórico",
+        "section": "Identidade",
+        "type": "longtext",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 12
+      },
+      {
+        "key": "condicoes",
+        "label": "Condições e estados",
+        "section": "Combate",
+        "type": "list",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 12
+      },
+      {
+        "key": "proficiencias",
+        "label": "Proficiências",
+        "section": "Combate",
+        "type": "list",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 12
+      },
+      {
+        "key": "ataques",
+        "label": "Ataques",
+        "section": "Combate",
+        "type": "table",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 12,
+        "columns": [
+          {
+            "key": "nome",
+            "label": "Ataque",
+            "type": "text"
+          },
+          {
+            "key": "teste",
+            "label": "Teste",
+            "type": "dice"
+          },
+          {
+            "key": "dano",
+            "label": "Dano",
+            "type": "text"
+          },
+          {
+            "key": "especial",
+            "label": "Especial",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "rituais",
+        "label": "Rituais",
+        "section": "Paranormal",
+        "type": "table",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 12,
+        "columns": [
+          {
+            "key": "nome",
+            "label": "Ritual",
+            "type": "text"
+          },
+          {
+            "key": "elemento",
+            "label": "Elemento",
+            "type": "text"
+          },
+          {
+            "key": "custo",
+            "label": "Custo",
+            "type": "text"
+          },
+          {
+            "key": "efeito",
+            "label": "Efeito",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "key": "protecao",
+        "label": "Proteção",
+        "section": "Combate",
+        "type": "text",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 6
+      },
+      {
+        "key": "resistencias",
+        "label": "Resistências",
+        "section": "Combate",
+        "type": "longtext",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 12
+      },
+      {
+        "key": "carga_atual",
+        "label": "Espaços usados",
+        "section": "Inventário",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": null
+      },
+      {
+        "key": "carga_limite",
+        "label": "Limite de carga",
+        "section": "Inventário",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": null
+      },
+      {
+        "key": "iniciativa",
+        "label": "Iniciativa",
+        "section": "Combate",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": null
+      },
+      {
+        "key": "origem",
+        "label": "Origem",
+        "section": "Identidade",
+        "type": "text",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 6
+      },
+      {
+        "key": "classe",
+        "label": "Classe",
+        "section": "Identidade",
+        "type": "text",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 6
+      },
+      {
+        "key": "trilha",
+        "label": "Trilha",
+        "section": "Identidade",
+        "type": "text",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 6
+      },
+      {
+        "key": "nex",
+        "label": "NEX (%)",
+        "section": "Progressão",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": null
+      },
+      {
+        "key": "deslocamento",
+        "label": "Deslocamento",
+        "section": "Combate",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": null
+      },
+      {
+        "key": "equip_defesa",
+        "label": "Bônus do equipamento",
+        "section": "Combate",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": null
+      },
+      {
+        "key": "outros_defesa",
+        "label": "Outros bônus de defesa",
+        "section": "Combate",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": null
+      },
+      {
+        "key": "defesa",
+        "label": "Defesa",
+        "section": "Combate",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": null,
+        "formula": "10 + agilidade + equip_defesa + outros_defesa",
+        "rollExpression": null
+      },
+      {
+        "key": "bloqueio",
+        "label": "Bloqueio",
+        "section": "Combate",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": null
+      },
+      {
+        "key": "esquiva",
+        "label": "Esquiva",
+        "section": "Combate",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": null
+      },
+      {
+        "key": "agilidade",
+        "label": "Agilidade",
+        "section": "Atributos",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 1,
+        "formula": null,
+        "rollExpression": "{agilidade}d20kh1"
+      },
+      {
+        "key": "intelecto",
+        "label": "Intelecto",
+        "section": "Atributos",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 1,
+        "formula": null,
+        "rollExpression": "{intelecto}d20kh1"
+      },
+      {
+        "key": "vigor",
+        "label": "Vigor",
+        "section": "Atributos",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 1,
+        "formula": null,
+        "rollExpression": "{vigor}d20kh1"
+      },
+      {
+        "key": "presenca",
+        "label": "Presença",
+        "section": "Atributos",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 1,
+        "formula": null,
+        "rollExpression": "{presenca}d20kh1"
+      },
+      {
+        "key": "forca",
+        "label": "Força",
+        "section": "Atributos",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 1,
+        "formula": null,
+        "rollExpression": "{forca}d20kh1"
+      },
+      {
+        "key": "per_acrobacia",
+        "label": "Acrobacia",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{agilidade}d20kh1+{per_acrobacia}"
+      },
+      {
+        "key": "per_adestramento",
+        "label": "Adestramento",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{presenca}d20kh1+{per_adestramento}"
+      },
+      {
+        "key": "per_artes",
+        "label": "Artes",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{presenca}d20kh1+{per_artes}"
+      },
+      {
+        "key": "per_atletismo",
+        "label": "Atletismo",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{forca}d20kh1+{per_atletismo}"
+      },
+      {
+        "key": "per_ciencias",
+        "label": "Ciências",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{intelecto}d20kh1+{per_ciencias}"
+      },
+      {
+        "key": "per_crime",
+        "label": "Crime",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{agilidade}d20kh1+{per_crime}"
+      },
+      {
+        "key": "per_atualidades",
+        "label": "Atualidades",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{intelecto}d20kh1+{per_atualidades}"
+      },
+      {
+        "key": "per_pilotagem",
+        "label": "Pilotagem",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{agilidade}d20kh1+{per_pilotagem}"
+      },
+      {
+        "key": "per_profissao_1",
+        "label": "Profissão I",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{intelecto}d20kh1+{per_profissao_1}"
+      },
+      {
+        "key": "per_profissao_2",
+        "label": "Profissão II",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{intelecto}d20kh1+{per_profissao_2}"
+      },
+      {
+        "key": "per_diplomacia",
+        "label": "Diplomacia",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{presenca}d20kh1+{per_diplomacia}"
+      },
+      {
+        "key": "per_enganacao",
+        "label": "Enganação",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{presenca}d20kh1+{per_enganacao}"
+      },
+      {
+        "key": "per_fortitude",
+        "label": "Fortitude",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{vigor}d20kh1+{per_fortitude}"
+      },
+      {
+        "key": "per_furtividade",
+        "label": "Furtividade",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{agilidade}d20kh1+{per_furtividade}"
+      },
+      {
+        "key": "per_iniciativa",
+        "label": "Iniciativa",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{agilidade}d20kh1+{per_iniciativa}"
+      },
+      {
+        "key": "per_intimidacao",
+        "label": "Intimidação",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{presenca}d20kh1+{per_intimidacao}"
+      },
+      {
+        "key": "per_intuicao",
+        "label": "Intuição",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{presenca}d20kh1+{per_intuicao}"
+      },
+      {
+        "key": "per_investigacao",
+        "label": "Investigação",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{intelecto}d20kh1+{per_investigacao}"
+      },
+      {
+        "key": "per_luta",
+        "label": "Luta",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{forca}d20kh1+{per_luta}"
+      },
+      {
+        "key": "per_medicina",
+        "label": "Medicina",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{intelecto}d20kh1+{per_medicina}"
+      },
+      {
+        "key": "per_ocultismo",
+        "label": "Ocultismo",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{intelecto}d20kh1+{per_ocultismo}"
+      },
+      {
+        "key": "per_percepcao",
+        "label": "Percepção",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{presenca}d20kh1+{per_percepcao}"
+      },
+      {
+        "key": "per_pontaria",
+        "label": "Pontaria",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{agilidade}d20kh1+{per_pontaria}"
+      },
+      {
+        "key": "per_reflexos",
+        "label": "Reflexos",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{agilidade}d20kh1+{per_reflexos}"
+      },
+      {
+        "key": "per_religiao",
+        "label": "Religião",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{presenca}d20kh1+{per_religiao}"
+      },
+      {
+        "key": "per_sobrevivencia",
+        "label": "Sobrevivência",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{intelecto}d20kh1+{per_sobrevivencia}"
+      },
+      {
+        "key": "per_tatica",
+        "label": "Tática",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{intelecto}d20kh1+{per_tatica}"
+      },
+      {
+        "key": "per_tecnologia",
+        "label": "Tecnologia",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{intelecto}d20kh1+{per_tecnologia}"
+      },
+      {
+        "key": "per_vontade",
+        "label": "Vontade",
+        "section": "Perícias",
+        "type": "number",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 3,
+        "defaultValue": 0,
+        "formula": null,
+        "rollExpression": "{presenca}d20kh1+{per_vontade}"
+      },
+      {
+        "key": "pericias_detalhes",
+        "label": "Treino e outros modificadores",
+        "section": "Perícias",
+        "type": "table",
+        "min": null,
+        "max": null,
+        "options": null,
+        "span": 12,
+        "columns": [
+          {
+            "key": "chave",
+            "label": "Perícia",
+            "type": "text"
+          },
+          {
+            "key": "treino",
+            "label": "Treino",
+            "type": "number"
+          },
+          {
+            "key": "outros",
+            "label": "Outros",
+            "type": "number"
+          }
+        ],
+        "defaultValue": [
+          {
+            "chave": "per_acrobacia",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_adestramento",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_artes",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_atletismo",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_ciencias",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_crime",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_atualidades",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_pilotagem",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_profissao_1",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_profissao_2",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_diplomacia",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_enganacao",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_fortitude",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_furtividade",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_iniciativa",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_intimidacao",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_intuicao",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_investigacao",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_luta",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_medicina",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_ocultismo",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_percepcao",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_pontaria",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_reflexos",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_religiao",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_sobrevivencia",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_tatica",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_tecnologia",
+            "treino": 0,
+            "outros": 0
+          },
+          {
+            "chave": "per_vontade",
+            "treino": 0,
+            "outros": 0
+          }
+        ]
+      }
+    ],
+    "layout": {
+      "accentColor": "#9b8bc0",
+      "skin": "investigation",
+      "headerLabel": "CRÔNICAS / DOSSIÊ DO AGENTE",
+      "pages": [
+        {
+          "id": "dossie",
+          "title": "Dossiê do agente",
+          "blocks": [
+            {
+              "id": "identidade",
+              "kind": "identity",
+              "title": "Personagem",
+              "span": 8,
+              "key": null,
+              "text": null,
+              "style": "plain"
+            },
+            {
+              "id": "retrato",
+              "kind": "portrait",
+              "title": "Retrato",
+              "span": 4,
+              "key": null,
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_aparencia",
+              "kind": "field",
+              "title": "Aparência",
+              "span": 6,
+              "key": "aparencia",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_afinidade",
+              "kind": "field",
+              "title": "Afinidade",
+              "span": 6,
+              "key": "afinidade",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_classe_regra",
+              "kind": "field",
+              "title": "Classe para recursos",
+              "span": 3,
+              "key": "classe_regra",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_vinculos",
+              "kind": "field",
+              "title": "Vínculos e histórico",
+              "span": 12,
+              "key": "vinculos",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_origem",
+              "kind": "field",
+              "title": "Origem",
+              "span": 6,
+              "key": "origem",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_classe",
+              "kind": "field",
+              "title": "Classe",
+              "span": 6,
+              "key": "classe",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_trilha",
+              "kind": "field",
+              "title": "Trilha",
+              "span": 6,
+              "key": "trilha",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_nex",
+              "kind": "field",
+              "title": "NEX (%)",
+              "span": 3,
+              "key": "nex",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "recurso_health",
+              "kind": "resource",
+              "title": "PV",
+              "span": 4,
+              "key": "health",
+              "text": null,
+              "style": "accent"
+            },
+            {
+              "id": "recurso_mana",
+              "kind": "resource",
+              "title": "PE",
+              "span": 4,
+              "key": "mana",
+              "text": null,
+              "style": "accent"
+            },
+            {
+              "id": "recurso_sanity",
+              "kind": "resource",
+              "title": "SAN",
+              "span": 4,
+              "key": "sanity",
+              "text": null,
+              "style": "accent"
+            },
+            {
+              "id": "campo_defesa",
+              "kind": "field",
+              "title": "",
+              "span": 4,
+              "key": "defesa",
+              "text": null,
+              "style": "accent"
+            },
+            {
+              "id": "campo_bloqueio",
+              "kind": "field",
+              "title": "Bloqueio",
+              "span": 3,
+              "key": "bloqueio",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_esquiva",
+              "kind": "field",
+              "title": "Esquiva",
+              "span": 3,
+              "key": "esquiva",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_iniciativa",
+              "kind": "field",
+              "title": "Iniciativa",
+              "span": 3,
+              "key": "iniciativa",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_deslocamento",
+              "kind": "field",
+              "title": "Deslocamento",
+              "span": 3,
+              "key": "deslocamento",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_equip_defesa",
+              "kind": "field",
+              "title": "Bônus do equipamento",
+              "span": 3,
+              "key": "equip_defesa",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_outros_defesa",
+              "kind": "field",
+              "title": "Outros bônus de defesa",
+              "span": 3,
+              "key": "outros_defesa",
+              "text": null,
+              "style": "panel"
+            }
+          ]
+        },
+        {
+          "id": "aptidoes",
+          "title": "Aptidões e ação",
+          "blocks": [
+            {
+              "id": "nota_aptidoes",
+              "kind": "note",
+              "title": "Rolagens",
+              "span": 12,
+              "key": null,
+              "text": "Ajuste os atributos e bônus de perícia conforme sua mesa.",
+              "style": "plain"
+            },
+            {
+              "id": "campo_agilidade",
+              "kind": "field",
+              "title": "Agilidade",
+              "span": 3,
+              "key": "agilidade",
+              "text": null,
+              "style": "score"
+            },
+            {
+              "id": "campo_intelecto",
+              "kind": "field",
+              "title": "Intelecto",
+              "span": 3,
+              "key": "intelecto",
+              "text": null,
+              "style": "score"
+            },
+            {
+              "id": "campo_vigor",
+              "kind": "field",
+              "title": "Vigor",
+              "span": 3,
+              "key": "vigor",
+              "text": null,
+              "style": "score"
+            },
+            {
+              "id": "campo_presenca",
+              "kind": "field",
+              "title": "Presença",
+              "span": 3,
+              "key": "presenca",
+              "text": null,
+              "style": "score"
+            },
+            {
+              "id": "campo_forca",
+              "kind": "field",
+              "title": "Força",
+              "span": 3,
+              "key": "forca",
+              "text": null,
+              "style": "score"
+            },
+            {
+              "id": "campo_per_acrobacia",
+              "kind": "field",
+              "title": "Acrobacia",
+              "span": 6,
+              "key": "per_acrobacia",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_atletismo",
+              "kind": "field",
+              "title": "Atletismo",
+              "span": 6,
+              "key": "per_atletismo",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_crime",
+              "kind": "field",
+              "title": "Crime",
+              "span": 6,
+              "key": "per_crime",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_pilotagem",
+              "kind": "field",
+              "title": "Pilotagem",
+              "span": 6,
+              "key": "per_pilotagem",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_fortitude",
+              "kind": "field",
+              "title": "Fortitude",
+              "span": 6,
+              "key": "per_fortitude",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_furtividade",
+              "kind": "field",
+              "title": "Furtividade",
+              "span": 6,
+              "key": "per_furtividade",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_iniciativa",
+              "kind": "field",
+              "title": "Iniciativa",
+              "span": 6,
+              "key": "per_iniciativa",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_luta",
+              "kind": "field",
+              "title": "Luta",
+              "span": 6,
+              "key": "per_luta",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_pontaria",
+              "kind": "field",
+              "title": "Pontaria",
+              "span": 6,
+              "key": "per_pontaria",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_reflexos",
+              "kind": "field",
+              "title": "Reflexos",
+              "span": 6,
+              "key": "per_reflexos",
+              "text": null,
+              "style": "compact"
+            }
+          ]
+        },
+        {
+          "id": "investigacao",
+          "title": "Investigação e presença",
+          "blocks": [
+            {
+              "id": "campo_per_adestramento",
+              "kind": "field",
+              "title": "Adestramento",
+              "span": 6,
+              "key": "per_adestramento",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_artes",
+              "kind": "field",
+              "title": "Artes",
+              "span": 6,
+              "key": "per_artes",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_ciencias",
+              "kind": "field",
+              "title": "Ciências",
+              "span": 6,
+              "key": "per_ciencias",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_atualidades",
+              "kind": "field",
+              "title": "Atualidades",
+              "span": 6,
+              "key": "per_atualidades",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_profissao_1",
+              "kind": "field",
+              "title": "Profissão I",
+              "span": 6,
+              "key": "per_profissao_1",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_profissao_2",
+              "kind": "field",
+              "title": "Profissão II",
+              "span": 6,
+              "key": "per_profissao_2",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_diplomacia",
+              "kind": "field",
+              "title": "Diplomacia",
+              "span": 6,
+              "key": "per_diplomacia",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_enganacao",
+              "kind": "field",
+              "title": "Enganação",
+              "span": 6,
+              "key": "per_enganacao",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_intimidacao",
+              "kind": "field",
+              "title": "Intimidação",
+              "span": 6,
+              "key": "per_intimidacao",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_intuicao",
+              "kind": "field",
+              "title": "Intuição",
+              "span": 6,
+              "key": "per_intuicao",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_investigacao",
+              "kind": "field",
+              "title": "Investigação",
+              "span": 6,
+              "key": "per_investigacao",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_medicina",
+              "kind": "field",
+              "title": "Medicina",
+              "span": 6,
+              "key": "per_medicina",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_ocultismo",
+              "kind": "field",
+              "title": "Ocultismo",
+              "span": 6,
+              "key": "per_ocultismo",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_percepcao",
+              "kind": "field",
+              "title": "Percepção",
+              "span": 6,
+              "key": "per_percepcao",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_religiao",
+              "kind": "field",
+              "title": "Religião",
+              "span": 6,
+              "key": "per_religiao",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_sobrevivencia",
+              "kind": "field",
+              "title": "Sobrevivência",
+              "span": 6,
+              "key": "per_sobrevivencia",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_tatica",
+              "kind": "field",
+              "title": "Tática",
+              "span": 6,
+              "key": "per_tatica",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_tecnologia",
+              "kind": "field",
+              "title": "Tecnologia",
+              "span": 6,
+              "key": "per_tecnologia",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_per_vontade",
+              "kind": "field",
+              "title": "Vontade",
+              "span": 6,
+              "key": "per_vontade",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_pericias_detalhes",
+              "kind": "field",
+              "title": "Treino e outros modificadores",
+              "span": 6,
+              "key": "pericias_detalhes",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "campo_idiomas_regras",
+              "kind": "field",
+              "title": "Idiomas de Estudos do Outro Lado",
+              "span": 12,
+              "key": "idiomas_regras",
+              "text": null,
+              "style": "panel"
+            }
+          ]
+        },
+        {
+          "id": "arsenal",
+          "title": "Arsenal e rituais",
+          "blocks": [
+            {
+              "id": "campo_protecao",
+              "kind": "field",
+              "title": "Proteção",
+              "span": 6,
+              "key": "protecao",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_resistencias",
+              "kind": "field",
+              "title": "Resistências",
+              "span": 12,
+              "key": "resistencias",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_proficiencias",
+              "kind": "field",
+              "title": "Proficiências",
+              "span": 12,
+              "key": "proficiencias",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_ataques",
+              "kind": "field",
+              "title": "Ataques",
+              "span": 12,
+              "key": "ataques",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_condicoes",
+              "kind": "field",
+              "title": "Condições e estados",
+              "span": 12,
+              "key": "condicoes",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_rituais",
+              "kind": "field",
+              "title": "Rituais",
+              "span": 12,
+              "key": "rituais",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_carga_atual",
+              "kind": "field",
+              "title": "Espaços usados",
+              "span": 3,
+              "key": "carga_atual",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "campo_carga_limite",
+              "kind": "field",
+              "title": "Limite de carga",
+              "span": 3,
+              "key": "carga_limite",
+              "text": null,
+              "style": "panel"
+            },
+            {
+              "id": "colecao_inventario",
+              "kind": "inventory",
+              "title": "Inventário",
+              "span": 12,
+              "key": null,
+              "text": null,
+              "style": "plain"
+            },
+            {
+              "id": "colecao_habilidades",
+              "kind": "abilities",
+              "title": "Habilidades e poderes",
+              "span": 12,
+              "key": null,
+              "text": null,
+              "style": "plain"
+            }
+          ]
+        },
+        {
+          "id": "registros",
+          "title": "Registros",
+          "blocks": [
+            {
+              "id": "colecao_historico",
+              "kind": "history",
+              "title": "Histórico do personagem",
+              "span": 12,
+              "key": null,
+              "text": null,
+              "style": "plain"
+            },
+            {
+              "id": "estado_regras",
+              "kind": "field",
+              "title": "Estado das regras",
+              "span": 12,
+              "key": "estado_regras",
+              "text": null,
+              "style": "compact"
+            },
+            {
+              "id": "ataques_regras",
+              "kind": "field",
+              "title": "Ataques, dano e munição",
+              "span": 12,
+              "key": "ataques_regras",
+              "text": null,
+              "style": "compact"
+            }
+          ]
+        }
+      ]
+    },
+    "templateId": "ordem_paranormal",
+    "templateVersion": 8,
+    "rulesetVersion": "1.3",
+    "rendererMode": "specialized",
+    "npcTemplates": []
+  }
+}

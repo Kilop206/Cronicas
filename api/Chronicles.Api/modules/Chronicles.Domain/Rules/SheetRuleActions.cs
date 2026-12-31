@@ -36,7 +36,7 @@ public static class SheetRuleActions
             "call_of_cthulhu_7e" => CthulhuRules.Describe(s),
             _ => throw new ArgumentException("Nenhum executor compilado para este sistema.")
         };
-        var weapon = WeaponActions.Describe(system, s);
+        var weapon = WeaponActions.Describe(system, s, view.Progression?.Inventory?.Equipped);
         if (system.TemplateId == "call_of_cthulhu_7e") view = view with { Actions = [.. view.Actions, .. CthulhuOccupationRules.Actions(system, s)], Occupation = CthulhuOccupationRules.Describe(system, s) };
         if (system.Fields.Any(f => f.Key == WeaponActions.FieldKey))
         {
@@ -113,6 +113,10 @@ public static class SheetRuleActions
             if (D20Conditions.Handles(command.Action)) { var conditionMessage = D20Conditions.Apply(s, command); return new(s.Export(), conditionMessage, s.Rolls.ToArray()); }
             if (command.Action == "test") { var testMessage = D20Checks.Test(system, s, command); return new(input, testMessage, s.Rolls.ToArray()); }
         }
+        var previousLimits = system.TemplateId == "ordem_paranormal" && command.Action is
+            "nex-advance" or "experience-level" or "survivor-stage" or "survivor-training" or "path-select" or
+            "attribute-increase" or "power-class" or "power-free" or "nex-exposure"
+            ? ParanormalProgression.Read(s, campaignRules).BaseResources : null;
         var message = system.TemplateId switch
         {
             "ordem_paranormal" => ParanormalRules.Apply(s, command, campaignRules, system),
@@ -121,6 +125,7 @@ public static class SheetRuleActions
             "call_of_cthulhu_7e" => CthulhuRules.Apply(s, command),
             _ => throw new ArgumentException("Nenhum executor compilado para este sistema.")
         };
+        if (previousLimits is not null) ParanormalProgression.UpdateMaxima(s, previousLimits);
         var rollOnly = system.TemplateId == "ordem_paranormal" && (ParanormalRituals.IsQuery(command.Action) || EstudosEngineering.Handles(command.Action) ||
             EstudosToxicology.Query(command.Action) ||
             command.Action is "injury-test" or "injury-location" or "resolute-inspiration" or "resolute-recovery" or
@@ -162,7 +167,7 @@ public static class SheetRuleActions
                     return "A origem está vinculada ao treinamento registrado.";
                 if (!ruleExecution && !restoringHistory && old.State.Keys.Any(k => k.StartsWith("op_trilha_", StringComparison.Ordinal)) &&
                     next.Text("trilha") != old.Text("trilha")) return "A trilha está vinculada à progressão.";
-                var managed = next.State.Keys.Union(old.State.Keys).Where(key => key == ParanormalSurvivor.StageKey || ParanormalOriginBenefits.Reserved(key) ||
+                var managed = next.State.Keys.Union(old.State.Keys).Where(key => key is ParanormalProgression.GuidedKey or ParanormalPersonal.Key || ParanormalSurvivor.Reserved(key) || key == ParanormalSurvivor.StageKey || ParanormalOriginBenefits.Reserved(key) ||
                     ParanormalAttributes.Reserved(key) || ParanormalChoices.Reserved(key) || EstudosCatalogue.Reserved(key) ||
                     ParanormalTemporaryPoints.Reserved(key) ||
                     ParanormalExposureRules.Reserved(key) || EstudosLanguages.Reserved(key) || ParanormalTraining.Reserved(key) ||

@@ -20,7 +20,7 @@ public sealed class ExecuteCharacterRule(ICharacterRuleStore store, RpgPluginReg
         var engine = plugins.RulesFor(current.System);
         var paranormal = engine is CompiledRulesPlugin && ParanormalThreatSchema.CampaignSupports(current.System);
         if (paranormal && !master && (command.Action is "consciousness-create" or "consciousness-mission" or
-            "survivor-stage" or "experience-level" or "nex-exposure" or "language-budget" or "language-permanent-intellect" or "estudos-intellect-skill" or "inventory-rank" ||
+            "survivor-training" or "survivor-stage" or "experience-level" or "nex-exposure" or "language-budget" or "language-permanent-intellect" or "estudos-intellect-skill" or "inventory-rank" ||
             command.Action == "language-native" && EstudosLanguages.HasNative(current.State) ||
             command.Action == "training-initial" && current.CampaignId is not null &&
                 ParanormalOriginCatalogue.RequiresMaster(current.CampaignRules, command.Training?.OriginId) ||
@@ -30,9 +30,11 @@ public sealed class ExecuteCharacterRule(ICharacterRuleStore store, RpgPluginReg
             ParanormalRituals.NeedsMaster(current.CampaignRules, command) ||
             command.Action == "weapon-catalogue-add" && ParanormalWeaponCatalogue.RequiresMaster(current.CampaignRules, command.Option, command.WeaponModifications)))
             return new(Failure: RuleFailure.Forbidden, Message: "Esta ação de progressão precisa ser confirmada pelo mestre.");
-        if (paranormal && command.Action is "nex-advance" or "experience-level" or "survivor-stage" && command.RulesRevision is { } reviewed &&
+        if (paranormal && command.Action is "nex-advance" or "experience-level" or "survivor-stage" or "survivor-training" && command.RulesRevision is { } reviewed &&
             reviewed != current.CampaignRulesRevision)
             return new(Failure: RuleFailure.Conflict, Message: "As regras mudaram. Refaça a prévia.");
+        if (paranormal && command.Action == "survivor-training" && command.RulesRevision is null)
+            return Invalid("Revise o treinamento antes de confirmar.");
         var custom = command.Action == "declarative-effect";
         var effect = custom ? current.System.CustomEffects?.FirstOrDefault(item => item.Id == command.Option) : null;
         if (custom && effect is null) return Invalid("Efeito indisponível nesta versão da ficha.");

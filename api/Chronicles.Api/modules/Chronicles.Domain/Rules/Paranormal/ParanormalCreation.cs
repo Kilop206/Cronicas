@@ -6,7 +6,7 @@ public sealed record AgentPick(string Id, int Stage = 0);
 public sealed record AgentDraft(string Name, string ClassId, int Nex, ParanormalAttributeAllocation? Attributes,
     ParanormalTrainingSelection? Training = null, string? Path = null, AgentPick[]? Powers = null,
     AgentPick[]? Rituals = null, string[]? Equipment = null, string? Affinity = null, string? Appearance = null,
-    string? PortraitUrl = null, string[]? Increases = null, string[]? Studies = null);
+    string? PortraitUrl = null, string[]? Increases = null, string[]? Studies = null, PersonalSetup? Personal = null, bool Requisitioned = false, bool EquipWeapons = false);
 public sealed record AgentProposal(CharacterSheetState Sheet, ParanormalEquipmentEntry[] Equipment, ParanormalProgressionView Progression,
     ParanormalTrainingView Training, decimal Load, decimal Capacity, int[] Milestones, string[] Conflicts);
 
@@ -24,6 +24,8 @@ public static class ParanormalCreation
         var state = new RuleState(new CharacterSheetState(draft.Name?.Trim() ?? "", draft.PortraitUrl, null, 0, 0, 0, 0, 0, 0),
             campaignRules: rules);
         void Set(string key, string value) => state.Fields[key] = JsonSerializer.SerializeToElement(value);
+        if (draft.Personal is { } personal) state.Set(ParanormalPersonal.Key, ParanormalPersonal.Encode(personal.Options));
+        state.Set(ParanormalProgression.GuidedKey, 1);
         Set("classe", selected.Label);
         if (survivor) state.Set(ParanormalSurvivor.StageKey, 1);
         else Set("classe_regra", selected.Value);
@@ -103,15 +105,15 @@ public static class ParanormalCreation
             var item = available.FirstOrDefault(e => e.Id == id) ?? throw new ArgumentException("Equipamento indisponível.");
             RuleState.Require(master || rules?.ApprovalRequired.Any(key => key == id || key == item.Material) != true,
                 "O equipamento exige aprovação do mestre.");
-            if (item.Weapon is not null && !equipment.Contains(item) && ParanormalWeaponCatalogue.CanAdd(system))
+            if (!draft.EquipWeapons && item.Weapon is not null && !equipment.Contains(item) && ParanormalWeaponCatalogue.CanAdd(system))
                 ParanormalWeaponCatalogue.Add(system, state, item.Id, null, null);
             equipment.Add(item);
-            totals = totals.Add(1, new(item.Spaces, item.Tier, item.Carried, Reference: id));
+            totals = totals.Add(1, new(item.Spaces, item.Tier, item.Carried, draft.Requisitioned, Reference: id));
         });
         if (survivor && (equipment.Count(e => e.Tier == 1) > 1 || equipment.Any(e => e.Tier > 1)))
             conflicts.Add("Sobrevivente pode começar com um item de categoria I e itens de categoria 0 compatíveis com a origem.");
         var capacity = ParanormalInventory.Capacity(state, totals);
-        if (totals.Spaces > capacity * 2) conflicts.Add("Os equipamentos excedem a carga máxima. Retire itens antes de criar.");
+        if (ParanormalInventory.ValidateChange(state, master, new(), totals) is { } loadError) conflicts.Add(loadError);
         var progress = ParanormalProgression.Read(state, rules);
         if (rules is not null && ParanormalProgression.ValidateNex(progress.Nex, rules, true) is { } error) conflicts.Add(error);
         var limits = progress.BaseResources ?? throw new ArgumentException("Confira os atributos e o nível.");

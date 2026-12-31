@@ -59,9 +59,21 @@ public sealed record ParanormalItemProfile(decimal Spaces, int? Tier, bool Carri
     }
 }
 
-public sealed record ParanormalInventoryTotals(decimal Spaces = 0, int Unclassified = 0,
-    int TierOne = 0, int TierTwo = 0, int TierThree = 0, int TierFour = 0, int MilitaryBackpacks = 0, int Armor = 0, int Shield = 0)
+public sealed record EquippedWeapon(Guid Id, int Version, string Name, string Reference, string[]? Modifications)
 {
+    public string Option => $"item:{Id:N}:{Version}";
+}
+
+public sealed record ParanormalInventoryTotals(decimal Spaces = 0, int Unclassified = 0,
+    int TierOne = 0, int TierTwo = 0, int TierThree = 0, int TierFour = 0, int MilitaryBackpacks = 0, int Armor = 0, int Shield = 0, EquippedWeapon[]? Equipped = null)
+{
+    public static bool SameSnapshot(ParanormalInventoryTotals? first, ParanormalInventoryTotals? second)
+    {
+        if (first is null || second is null) return first is null && second is null;
+        return first with { Equipped = null } == second with { Equipped = null } &&
+            (first.Equipped ?? []).Select(w => w.Option).SequenceEqual((second.Equipped ?? []).Select(w => w.Option));
+    }
+
     public ParanormalInventoryTotals Add(int quantity, ParanormalItemProfile? profile)
     {
         if (profile is null) return this with { Unclassified = Unclassified + 1 };
@@ -91,7 +103,7 @@ public sealed record ParanormalInventoryTotals(decimal Spaces = 0, int Unclassif
 
 public sealed record ParanormalRank(string Id, string Name, int Prestige, string Credit, int[] Limits);
 public sealed record ParanormalInventoryView(decimal Spaces, int Unclassified, decimal Capacity, decimal Maximum, bool Overloaded,
-    bool OverMaximum, ParanormalRank Rank, int[] Requisitioned, ParanormalEquipmentEntry[] Catalogue, int DefenseBonus = 0);
+    bool OverMaximum, ParanormalRank Rank, int[] Requisitioned, ParanormalEquipmentEntry[] Catalogue, int DefenseBonus = 0, RuleChoice[]? Equipped = null);
 
 public static class ParanormalInventory
 {
@@ -123,11 +135,35 @@ public static class ParanormalInventory
             ?? Ranks.FirstOrDefault(rank => rank.Id == state.CampaignRules?.InitialRank) ?? Ranks[0];
     }
 
+    private static ParanormalRank EffectiveRank(RuleState state) => ParanormalSurvivor.Stage(state) > 0
+        ? new ParanormalRank("sobrevivente", "Sem patente", 0, "—", [1,0,0,0]) : Rank(state);
+
+    private static int[] Counts(ParanormalInventoryTotals totals) =>
+        [totals.TierOne, totals.TierTwo, totals.TierThree, totals.TierFour];
+
+    public static string? ValidateChange(RuleState state, bool master, ParanormalInventoryTotals before, ParanormalInventoryTotals after)
+    {
+        if (!master && state.CampaignRules?.RequireRequisitionApproval == true)
+        {
+            var rank = EffectiveRank(state);
+            var old = Counts(before);
+            var current = Counts(after);
+            for (var i = 0; i < rank.Limits.Length; i++)
+                if (current[i] > old[i] && current[i] > rank.Limits[i])
+                    return $"Categoria {i+1} · {rank.Name} permite {rank.Limits[i]} requisições. Peça ao mestre para registrar o excedente.";
+        }
+        var maximum = Capacity(state, after) * 2;
+        if (after.Spaces > maximum && after.Spaces - maximum > before.Spaces - Capacity(state, before) * 2 &&
+            !(master && state.CampaignRules?.AllowMasterOverload == true))
+            return $"O item excederia o máximo de {maximum:0.##} espaços carregados. Guarde algum equipamento antes de continuar.";
+        return null;
+    }
+
     public static ParanormalInventoryView Read(RuleState state, ParanormalInventoryTotals totals)
     {
         var capacity = Capacity(state, totals);
         return new(totals.Spaces, totals.Unclassified, capacity, capacity * 2, totals.Spaces > capacity,
-            totals.Spaces > capacity * 2, ParanormalSurvivor.Stage(state) > 0 ? new ParanormalRank("sobrevivente", "Sem patente", 0, "—", [1,0,0,0]) : Rank(state), [totals.TierOne, totals.TierTwo, totals.TierThree, totals.TierFour],
+            totals.Spaces > capacity * 2, EffectiveRank(state), Counts(totals),
             ParanormalEquipmentCatalogue.Available(state.CampaignRules), totals.Armor + totals.Shield);
     }
 

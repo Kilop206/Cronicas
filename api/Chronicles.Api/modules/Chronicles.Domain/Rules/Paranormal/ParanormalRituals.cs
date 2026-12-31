@@ -56,6 +56,13 @@ public static class ParanormalRituals
             rules?.ApprovalRequired.Any(key => key == ritual.Material || key == ritual.Id) == true;
     }
 
+    internal static void RetainInitiated(RuleState state)
+    {
+        var ritual = state.State.SingleOrDefault(item => Reserved(item.Key) && item.Value == 4);
+        RuleState.Require(ritual.Key is not null, "Escolha o ritual de Iniciado antes do treinamento.");
+        state.Set(ritual.Key!, Granted);
+    }
+
     public static string? Validate(RuleState state)
     {
         foreach (var pair in state.State.Where(pair => Reserved(pair.Key)))

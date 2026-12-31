@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Chronicles.Api.Data;
 using Chronicles.Api.Models;
@@ -19,7 +20,14 @@ public static class SystemEndpoints
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
             var systems = await db.RpgSystems.AsNoTracking().Where(x => x.OwnerId == userId).OrderBy(x => x.Name).ToListAsync();
-            return Results.Ok(systems.Select(system=>View(system)));
+            return Results.Ok(Library(systems));
+        });
+
+        api.MapPost("/systems/ordem/base", async Task<IResult> (HttpContext http, AppDbContext db) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+            var system = await new EfParanormalEditionStore(db).GetOrCreate(userId, http.RequestAborted);
+            return Results.Ok(View(system));
         });
 
         api.MapGet("/systems/{id:guid}", async Task<IResult> (Guid id, HttpContext http, AppDbContext db) =>
@@ -49,6 +57,7 @@ public static class SystemEndpoints
             var system = await db.RpgSystems.FromSqlInterpolated($"SELECT * FROM rpg_systems WHERE \"Id\" = {id} AND \"OwnerId\" = {userId} FOR UPDATE").SingleOrDefaultAsync();
             if (system is null) return Results.NotFound();
             var previous = SystemDefinition.Read(system.SchemaJson);
+            if (previous.ManagedEdition is not null) return ManagedConflict();
             if (input.Revision is { } expected && expected != previous.Revision)
                 return Results.Conflict(new { message = "O modelo mudou. Recarregue antes de salvar." });
             var errors = Validate(input);
@@ -82,6 +91,7 @@ public static class SystemEndpoints
             var system = await db.RpgSystems.FromSqlInterpolated($"SELECT * FROM rpg_systems WHERE \"Id\" = {id} AND \"OwnerId\" = {userId} FOR UPDATE").SingleOrDefaultAsync();
             if (system is null) return Results.NotFound();
             var current = SystemDefinition.Read(system.SchemaJson);
+            if (current.ManagedEdition is not null) return ManagedConflict();
             if (input.ExpectedRevision != current.Revision) return Results.Conflict(new { message = "O modelo mudou. Recarregue antes de restaurar." });
             var target = current.History?.LastOrDefault(item => item.Revision == revision);
             if (target is null) return Results.NotFound();
@@ -98,6 +108,7 @@ public static class SystemEndpoints
             await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
             var system = await db.RpgSystems.FromSqlInterpolated($"SELECT * FROM rpg_systems WHERE \"Id\" = {id} AND \"OwnerId\" = {userId} FOR UPDATE").SingleOrDefaultAsync(http.RequestAborted);
             if (system is null) return Results.NotFound();
+            if (SystemDefinition.Read(system.SchemaJson).ManagedEdition is not null) return ManagedConflict();
             if (await db.Campaigns.AnyAsync(x => x.SystemId == id)) return Results.Conflict(new { message = "Remova este sistema das campanhas antes de excluí-lo." });
             if (await db.RpgSystemVersions.AnyAsync(x => x.RpgSystemId == id)) return Results.Conflict(new { message = "Este sistema possui versões fixadas em fichas e precisa ser preservado." });
             if (await db.Npcs.AnyAsync(x => x.TemplateSystemId == id)) return Results.Conflict(new { message = "Há NPCs vinculados aos modelos deste sistema." });
@@ -136,10 +147,35 @@ public static class SystemEndpoints
     private static SystemRevision Snapshot(RpgSystem system, SystemDefinition definition) => new(definition.Revision,
         system.UpdatedAt, system.Name, system.Description, definition.Fields, definition.Layout,
         definition.TemplateId, definition.TemplateVersion, definition.RulesetVersion, definition.RendererMode, definition.NpcTemplates, definition.CthulhuOccupations, definition.CustomEffects);
-    private static object View(RpgSystem system,bool includeThreats=true)
+    private static IResult ManagedConflict() =>
+        Results.Conflict(new { message = "A edição do Crônicas é fixa. Crie uma personalização para editar." });
+
+    private static IEnumerable<object> Library(IEnumerable<RpgSystem> systems)
     {
-        var definition = SystemDefinition.Read(system.SchemaJson);
-        return new { system.Id, system.OwnerId, system.Name, system.Description, fields = definition.Fields, layout = definition.Layout,
+        var seen = new Dictionary<(string, string), List<(Guid Id, JsonNode Schema)>>();
+        foreach (var system in systems.OrderBy(s => s.Name).ThenBy(s => s.CreatedAt).ThenBy(s => s.Id))
+        {
+            var definition = SystemDefinition.Read(system.SchemaJson);
+            if (definition.TemplateId != "ordem_paranormal" || definition.ManagedEdition is not null)
+            {
+                yield return View(system, parsed: definition);
+                continue;
+            }
+            var key = (system.Name, system.Description);
+            if (!seen.TryGetValue(key, out var matches)) seen[key] = matches = [];
+            var schema = ParanormalEdition.Comparable(definition);
+            var equivalent = ParanormalEdition.Current.Matches(system.Name, system.Description, schema);
+            var match = matches.FirstOrDefault(item => JsonNode.DeepEquals(schema, item.Schema));
+            if (match.Id == Guid.Empty) matches.Add((system.Id, schema));
+            yield return View(system, parsed: definition, equivalent: equivalent, duplicateOf: match.Id == Guid.Empty ? null : match.Id);
+        }
+    }
+
+    private static object View(RpgSystem system, bool includeThreats = true, SystemDefinition? parsed = null,
+        bool equivalent = false, Guid? duplicateOf = null)
+    {
+        var definition = parsed ?? SystemDefinition.Read(system.SchemaJson);
+        return new { system.Id, system.OwnerId, system.Name, system.Description, definition.ManagedEdition, equivalent, duplicateOf, fields = definition.Fields, layout = definition.Layout,
             definition.TemplateId, definition.TemplateVersion, definition.RulesetVersion, definition.RendererMode,
             definition.Revision, definition.CustomEffects, npcTemplates = (definition.NpcTemplates ?? []).Where(t=>includeThreats||t.Sheet is null), cthulhuOccupations = definition.CthulhuOccupations, revisions = (definition.History ?? []).Select(item => new { item.Revision, item.SavedAt, item.Name }),
             system.CreatedAt, system.UpdatedAt };

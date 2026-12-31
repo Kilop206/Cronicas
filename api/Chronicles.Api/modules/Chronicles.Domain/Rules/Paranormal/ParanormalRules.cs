@@ -9,6 +9,8 @@ public static class ParanormalRules
         {
             Studies = EstudosCatalogue.Read(s), StudyLimits = EstudosCatalogue.Limits(s),
             Benefits = ParanormalChoices.Read(s, progression),
+            SpecialTraining = ParanormalSurvivor.TrainingOptions(s),
+            FormerStage = ParanormalSurvivor.FormerStage(s),
             CountAmmo = rules?.Has("municao") == true && system?.Fields.Any(f => f.Key == WeaponActions.FieldKey &&
                 f.Columns?.Any(c => c.Key == "municao" && c.Type == "number") == true) == true,
             DamageSteps = rules?.Has(EstudosDamageSteps.Option) == true,
@@ -58,7 +60,25 @@ public static class ParanormalRules
             actions = [.. actions, new("path-select", "Escolher trilha", Hidden: true)];
         if (s.Inventory is { } totals)
         {
-            progression = progression with { Inventory = ParanormalInventory.Read(s, totals) };
+            var inventory = ParanormalInventory.Read(s, totals);
+            if (system is not null && ParanormalWeaponCatalogue.CanAdd(system) && totals.Equipped is { Length: > 0 } equipped)
+            {
+                var allowed = inventory.Catalogue.Where(e => e.Weapon is not null).ToDictionary(e => e.Id);
+                var choices = new List<RuleChoice>();
+                foreach (var item in equipped)
+                {
+                    if (!allowed.TryGetValue(item.Reference, out var entry) ||
+                        item.Modifications is { Length: > 0 } && !ParanormalWeaponModifications.MaterialAllowed(rules)) continue;
+                    var skill = entry.Weapon!.Style == "melee" ? "per_luta" : "per_pontaria";
+                    if (!system.Fields.Any(field => field.Key == skill && field.RollExpression is not null)) continue;
+                    var mods = ParanormalWeaponModifications.Select(entry, item.Modifications);
+                    var damage = ParanormalWeaponModifications.WeaponDamage(entry.Weapon.Damage, mods);
+                    var label = item.Name == entry.Label ? item.Name : $"{item.Name} · {entry.Label}";
+                    choices.Add(new(item.Option, $"{label} · {damage}" + (mods.Length == 0 ? "" : " · " + string.Join(", ", mods.Select(m => m.Label)))));
+                }
+                inventory = inventory with { Equipped = choices.ToArray() };
+            }
+            progression = progression with { Inventory = inventory };
             if (progression.SurvivorStage == 0) actions = [.. actions, new("inventory-rank", "Registrar patente", Options: ParanormalInventory.RankOptions)];
         }
         if (system is not null && ParanormalWeaponCatalogue.CanAdd(system))
@@ -97,6 +117,8 @@ public static class ParanormalRules
                 actions = [.. actions, new("ritual-unknown-check", "Rolar tentativa de ritual desconhecido", Hidden: true),
                     new("ritual-disaster", "Rolar desastre paranormal", Hidden: true)];
         }
+        if (progression.SpecialTraining is { Length: > 0 } special)
+            actions = [.. actions, new("survivor-training", "Treinamento especial", Options: special, Hidden: true)];
         if (progression.SurvivorStage is > 0 and < 5)
             actions = [.. actions, new("survivor-stage", "Avançar estágio após a missão", Hidden: true)];
         if (progression.SurvivorStage == 0 && !progression.IndependentNex && system?.Fields.Any(f => f.Key == "nex" && f.Type == "number") == true)
@@ -275,6 +297,8 @@ public static class ParanormalRules
             case "relax":
                 RuleState.Require(command.Amount is >= 1 and <= 50, "Informe de 1 a 50 participantes.");
                 return $"Recuperação no interlúdio: {RuleState.Recovery(progression.Level, command.Option) + command.Amount} SAN.";
+            case "survivor-training":
+                return ParanormalSurvivor.Train(system!, s, command.Option);
             case "survivor-stage":
                 return ParanormalSurvivor.Advance(s, command.Amount);
             case "nex-advance":

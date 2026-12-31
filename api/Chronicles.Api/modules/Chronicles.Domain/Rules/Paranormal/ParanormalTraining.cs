@@ -68,7 +68,7 @@ public static class ParanormalTraining
         var intellect = ParanormalAttributes.Permanent(state, "intelecto");
         var stages = registered ? Levels.Where(stage => stage <= level).Select(stage =>
         {
-            var budget = stage == 0 ? intellect - initial.Intelecto + (ParanormalSurvivor.Path(state, "esperto") ? 1 : 0) : training.Advancement + intellect;
+            var budget = stage == 0 ? intellect - initial.Intelecto + state.Get(ParanormalSurvivor.ExtraSkills) + (ParanormalSurvivor.Path(state, "esperto") ? 1 : 0) : training.Advancement + intellect;
             var used = skills.Count(skill => state.Get(Key(stage, skill.Value)) > 0);
             if (stage == 0) used -= state.Get(Prefix + "saldo_inicial");
             return new ParanormalTrainingStage(stage, budget, used,
@@ -137,6 +137,21 @@ public static class ParanormalTraining
             "A perícia ou o saldo de treinamento não está disponível neste marco.");
         state.Set(Key(stage!.Level, command.Option!), stage.Level == 0 ? 1 : Bonus(state, command.Option!) / 5 + 1);
         return "Treinamento de perícia registrado.";
+    }
+
+    internal static void Special(SystemDefinition system, RuleState state, string id, string[] fixedSkills, int free)
+    {
+        var granted = 0;
+        foreach (var skill in fixedSkills)
+        {
+            RuleState.Require(Skills(system).Any(s=>s.Value == skill), "Perícia ausente na definição desta ficha.");
+            if (Bonus(state, skill) > 0) { free++; continue; }
+            state.Set(Key(0, skill), 1);
+            granted++;
+        }
+        state.Set(Prefix + "saldo_inicial", state.Get(Prefix + "saldo_inicial") + granted);
+        state.Set(Initial, ClassId(id));
+        state.Set(ParanormalSurvivor.ExtraSkills, free);
     }
 
     private static string[] ReadChoices(ParanormalTrainingView view, string[]? choices, int count)

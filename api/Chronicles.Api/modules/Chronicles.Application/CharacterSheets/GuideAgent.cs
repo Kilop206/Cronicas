@@ -22,7 +22,10 @@ public sealed class GuideAgent(ICharacterWriteStore store, RpgPluginRegistry plu
         try
         {
             var master = CharacterAccessPolicy.IsMaster(context.Role);
-            var proposal = ParanormalCreation.Build(system, context.CampaignRules, input.Draft, master);
+            if (input.CampaignId is not null && input.Draft.Personal is not null)
+                return Fail(CharacterWriteFailure.Invalid, "Use as opções definidas pelo mestre da campanha.");
+            var settings = input.Draft.Personal is { } personal ? ParanormalPersonal.Rules(personal) : context.CampaignRules;
+            var proposal = ParanormalCreation.Build(system, settings, input.Draft, master);
             var sheet = proposal.Sheet;
             var errors = CharacterSheetValidation.Validate(sheet) ??
                 CharacterSheetValidation.ValidateFields(system, sheet.Fields, allowGm: master, ruleExecution: true, newCharacter: true,
@@ -30,7 +33,7 @@ public sealed class GuideAgent(ICharacterWriteStore store, RpgPluginRegistry plu
             if (errors is not null) proposal = proposal with { Conflicts = [.. proposal.Conflicts, .. errors.Values.SelectMany(v => v)] };
             if (!commit) return new(Preview: proposal);
             if (proposal.Conflicts.Length != 0) return Fail(CharacterWriteFailure.Invalid, string.Join(" ", proposal.Conflicts));
-            return new(Result: await store.Create(context with { Equipment = proposal.Equipment }, sheet with { Version = 1 }, actor, ct));
+            return new(Result: await store.Create(context with { Equipment = proposal.Equipment, Requisitioned = input.Draft.Requisitioned, EquipWeapons = input.Draft.EquipWeapons }, sheet with { Version = 1 }, actor, ct));
         }
         catch (ArgumentException error) { return Fail(CharacterWriteFailure.Invalid, error.Message); }
     }
@@ -45,14 +48,17 @@ public sealed class GuideAgent(ICharacterWriteStore store, RpgPluginRegistry plu
                 .All(key => system.Fields.Any(f => f.Key == key)), context.CampaignRules?.AllowFreeCreation ?? true);
     }
 
-    public async Task<object?> Options(Guid actor, Guid? campaignId, Guid systemId, CancellationToken ct)
+    public async Task<object?> Options(Guid actor, Guid? campaignId, Guid systemId, CancellationToken ct, string[]? personal = null)
     {
         var context = await store.LoadCreationContext(campaignId, actor, ct, systemId);
         if (context?.System is not { } system || context.Role == "spectator" || context.SystemId != systemId ||
             !ParanormalThreatSchema.CampaignSupports(system) || plugins.RulesFor(system) is not CompiledRulesPlugin) return null;
-        var rules = context.CampaignRules;
+        if (campaignId.HasValue && personal is not null) throw new ArgumentException("Perfil pessoal indisponível na campanha.");
+        var rules = personal is null ? context.CampaignRules : ParanormalPersonal.Rules(new(personal));
         return new
         {
+            personalChoices = campaignId is null ? ParanormalPersonal.Choices : [],
+            ranks = ParanormalInventory.RankOptions,
             system.Revision, rulesRevision = context.CampaignRulesRevision, initialNex = rules?.InitialNex ?? 5,
             rank = ParanormalInventory.RankName(rules?.InitialRank ?? "recruta"), limit = rules?.CreationNexLimit ?? 99,
             free = rules?.AllowFreeCreation ?? true, master = CharacterAccessPolicy.IsMaster(context.Role),

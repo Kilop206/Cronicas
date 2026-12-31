@@ -14,11 +14,16 @@ public static partial class CharacterEndpoints
             var mode = await guide.Mode(campaignId, actor, http.RequestAborted);
             return mode is null ? Results.NotFound() : Results.Ok(mode);
         });
-        api.MapGet("/characters/ordem/options", async Task<IResult> (Guid? campaignId, Guid systemId, HttpContext http, GuideAgent guide) =>
+        api.MapGet("/characters/ordem/options", async Task<IResult> (Guid? campaignId, Guid systemId, string? personal, HttpContext http, GuideAgent guide) =>
         {
             if (UserId(http) is not { } actor) return Results.Unauthorized();
-            var options = await guide.Options(actor, campaignId, systemId, http.RequestAborted);
-            return options is null ? Results.NotFound() : Results.Ok(options);
+            try
+            {
+                var options = await guide.Options(actor, campaignId, systemId, http.RequestAborted,
+                    personal?.Split(',', StringSplitOptions.RemoveEmptyEntries));
+                return options is null ? Results.NotFound() : Results.Ok(options);
+            }
+            catch (ArgumentException error) { return Results.ValidationProblem(new Dictionary<string,string[]> { ["personal"] = [error.Message] }); }
         });
         api.MapPost("/characters/ordem/preview", async Task<IResult> (GuideRequest input, HttpContext http, GuideAgent guide) =>
         {
