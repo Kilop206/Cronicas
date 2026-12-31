@@ -10,7 +10,7 @@ type SheetRow = Record<string, SheetCellValue>;
 
 @Component({ selector: 'app-sheet-weapon-list', standalone: true, imports: [CommonModule, FormsModule, SheetCollectionFieldComponent], template: `
   <section *ngIf="field()" class="weapon-list" aria-label="Ataques do personagem">
-    <div *ngIf="mode !== 'print' && rows().length" class="weapon-config"><label *ngIf="!paranormal() && system.templateId !== 'call_of_cthulhu_7e'">Defesa do alvo<input type="number" aria-label="Defesa do alvo dos ataques" [(ngModel)]="target" [ngModelOptions]="{standalone:true}" min="0" max="9999"></label>
+    <div *ngIf="mode !== 'print' && (rows().length || equipped.length)" class="weapon-config"><label *ngIf="!paranormal() && system.templateId !== 'call_of_cthulhu_7e'">Defesa do alvo<input type="number" aria-label="Defesa do alvo dos ataques" [(ngModel)]="target" [ngModelOptions]="{standalone:true}" min="0" max="9999"></label>
       <label class="hostile-confirm" *ngIf="system.templateId==='dnd_5e' && system.templateVersion===5"><input type="checkbox" aria-label="Alvo dos ataques é criatura hostil" [(ngModel)]="hostile" [ngModelOptions]="{standalone:true}"> Alvo é criatura hostil</label>
       <ng-container *ngIf="barbarianAttacks()">
         <label class="hostile-confirm"><input type="checkbox" aria-label="Ataque fora do meu turno" [(ngModel)]="outsideTurn" (ngModelChange)="reckless=false" [ngModelOptions]="{standalone:true}"> Fora do meu turno (reação)</label>
@@ -29,6 +29,18 @@ type SheetRow = Record<string, SheetCellValue>;
     </div>
     <p *ngIf="barbarianAttacks() && ruleState('descuidado_exposto')" role="status">Ataque Descuidado: ataques contra você têm vantagem até o início do seu próximo turno. {{ ruleState('descuidado_turno') && !outsideTurn ? 'Seus ataques com arma corpo a corpo e FOR recebem vantagem neste turno.' : '' }}</p>
     <p *ngIf="barbarianAttacks() && ruleState('nivel_barbaro')>=9">Crítico Brutal acrescenta dados da arma em críticos corpo a corpo. Informe somente o dano da arma em Dano base; efeitos adicionais pertencem a Dano extra.</p>
+    @for (item of equipped; track item.value) {
+      <div class="weapon-row">
+        <div><strong>{{item.label}}</strong><small>Equipada · inventário</small></div>
+        @if (mode !== 'print' && character.canEdit) {
+          <div class="weapon-rolls">
+            <button type="button" [disabled]="!ready || busy()" (click)="attack(item.value)">Rolar ataque</button>
+            <button type="button" [disabled]="!ready || busy()" (click)="attack(item.value,'attack-damage')">{{narrativeActive() ? 'Dano narrativo' : 'Rolar dano'}}</button>
+            <button type="button" [disabled]="!ready || busy()" (click)="attack(item.value,'attack-critical')">{{narrativeActive() ? 'Crítico narrativo' : 'Rolar dano crítico'}}</button>
+          </div>
+        }
+      </div>
+    }
     <div *ngFor="let row of rows(); let index=index" class="weapon-row"><div><strong>{{ text(row,'nome') || 'Ataque sem nome' }}</strong><small>{{ baseLabel(row) }}<span *ngIf="ammo(row) >= 0"> · munição {{ ammo(row) }}</span></small></div><div class="damage"><b>{{ text(row,'dano') || '1' }}</b><small *ngIf="text(row,'dano_extra')">+ {{ text(row,'dano_extra') }} extra</small></div>
       <button *ngIf="!paranormal() && mode !== 'print' && character.canEdit" type="button" [disabled]="!ready || busy() || ammo(row) === 0 || !text(row,'nome')" [attr.aria-label]="'Atacar com ' + text(row,'nome')" (click)="attack(index)">{{ busy() ? '…' : 'Rolar' }}</button>
       <div *ngIf="paranormal() && mode !== 'print' && character.canEdit" class="weapon-rolls">
@@ -54,7 +66,7 @@ type SheetRow = Record<string, SheetCellValue>;
         }
       </div>
     </div>
-    <p *ngIf="!rows().length">Nenhum ataque registrado neste modelo.</p>
+    <p *ngIf="!rows().length && !equipped.length">Nenhum ataque registrado neste modelo.</p>
     @if (mode !== 'print' && weapons().length) {
       <details class="weapon-manager">
         <summary>Catálogo de armas</summary>
@@ -124,6 +136,7 @@ export class SheetWeaponListComponent {
   @Input({ required: true }) character!: Character;
   @Input({ required: true }) draft!: CharacterInput;
   @Input({ required: true }) system!: RpgSystem;
+  @Input() equipped: {value:string;label:string}[] = [];
   @Input() ready = false;
   @Input() isMaster = false;
   @Input() narrativeAvailable = false;
@@ -227,7 +240,7 @@ export class SheetWeaponListComponent {
       error: error => this.error.set(apiError(error))
     });
   }
-  attack(index: number, action = 'attack') {
+  attack(index: number | string, action = 'attack') {
     if (!this.character.canEdit || !this.ready || this.busy()) return;
     this.busy.set(true); this.working.emit(true); this.error.set(''); this.message.set(''); this.rolls.set([]);
     this.api.applyCharacterRule(this.character.id, this.character.version, {

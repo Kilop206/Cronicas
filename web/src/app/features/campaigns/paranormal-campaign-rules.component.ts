@@ -15,6 +15,8 @@ import { ParanormalCampaignRules } from '../../core/models/paranormal-campaign-r
           <legend>Progressão da campanha</legend>
           <button type="button" *ngIf="canEdit" (click)="alpha(value)">Preencher Alpha &amp; Ômega</button>
           <label class="check"><input type="checkbox" name="free" [(ngModel)]="value.allowFreeCreation">Permitir criação livre</label>
+          <label class="check"><input type="checkbox" name="quota" [(ngModel)]="value.requireRequisitionApproval">Somente o mestre pode registrar requisições acima da cota da patente</label>
+          <label class="check"><input type="checkbox" name="load" [(ngModel)]="value.allowMasterOverload">Permitir ao mestre registrar carga acima do máximo</label>
           <div class="limits">
             <label>Nível inicial<input name="initialLevel" type="number" [(ngModel)]="value.initialLevel" min="1" [max]="value.maximumLevel" required></label>
             <label>Nível máximo<input name="maximumLevel" type="number" [(ngModel)]="value.maximumLevel" [min]="value.initialLevel" max="20" required></label>

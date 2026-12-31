@@ -43,36 +43,69 @@ export class AgentGuideComponent implements OnInit, OnDestroy {
   readonly requirement = requirement;
   draft: Draft = { name:'', portraitUrl:'', appearance:'', classId:'', nex:5,
     attributes:{ agilidade:1, forca:1, intelecto:1, presenca:1, vigor:1 }, increases:[], studies:[],
-    training:{originId:'', origin:[], class:[], choices:[]}, path:'', powers:[], rituals:[], equipment:[], affinity:'' };
+    training:{originId:'', origin:[], class:[], choices:[]}, path:'', powers:[], rituals:[], equipment:[], equipWeapons:true, affinity:'' };
   step = 0;
   query = '';
   source = '';
   stage = 0;
   status = '';
   private get key() { return ['agent.v1',this.api.user()?.id,this.campaignId,this.systemId].join('.'); }
+  private catalogue?: Subscription;
+  refreshing = signal(false);
   ngOnInit() {
-    this.api.guideOptions(this.systemId,this.campaignId).subscribe({
-      next: options => {
-        this.options.set(options);
-        this.draft.name = this.initialName;
-        this.draft.classId = options.classes[0]?.value ?? '';
-        this.draft.nex = this.survivor() ? 0 : options.initialNex;
-        try {
-          const saved = localStorage.getItem(this.key);
-          if (saved) {
-            const previous: Draft = JSON.parse(saved);
-            if (previous?.attributes && previous.training && Array.isArray(previous.equipment)) {
-              this.draft = previous;
-              this.draft.studies ??= [];
-              this.status = 'Rascunho recuperado neste navegador.';
-            }
-          }
-        } catch { this.status = 'Não foi possível ler o rascunho.'; }
-        if (this.points() === this.initialPoints()) this.update();
-      }, error: e => this.error.set(apiError(e))
-    });
+    this.draft.name = this.initialName;
+    try {
+      const saved = localStorage.getItem(this.key);
+      if (saved) {
+        const previous: Draft = JSON.parse(saved);
+        if (previous?.attributes && previous.training && Array.isArray(previous.equipment)) {
+          this.draft = previous;
+          this.draft.studies ??= [];
+          this.status = 'Rascunho recuperado neste navegador.';
+        }
+      }
+    } catch { this.status = 'Não foi possível ler o rascunho.'; }
+    if (this.campaignId) delete this.draft.personal;
+    else if (!Array.isArray(this.draft.personal?.options)) this.draft.personal = {options:[],level:1,rank:'recruta'};
+    this.reloadOptions();
   }
-  ngOnDestroy() { this.pending?.unsubscribe(); }
+  reloadOptions() {
+    this.catalogue?.unsubscribe();
+    this.pending?.unsubscribe();
+    this.preview.set(null); this.error.set(''); this.refreshing.set(true);
+    this.catalogue = this.api.guideOptions(this.systemId,this.campaignId,this.draft.personal?.options)
+      .pipe(finalize(()=>this.refreshing.set(false))).subscribe({
+        next: options => {
+          this.options.set(options);
+          if (!this.draft.classId) {
+            this.draft.classId = options.classes[0]?.value ?? '';
+            this.draft.nex = this.survivor() ? 0 : options.initialNex;
+          }
+          if (this.points() === this.initialPoints()) this.update();
+        }, error: e => this.error.set(apiError(e))
+      });
+  }
+  option(key: string, checked: boolean) {
+    const profile = this.draft.personal;
+    if (!profile) return;
+    const horror = 'sobrevivendo-1.3';
+    const dependent = ['nex-experiencia','determinacao','atributos-negativos','rituais-desconhecidos','combate-narrativo','perseguicoes'];
+    const keys = new Set(profile.options);
+    if (checked) {
+      keys.add(key);
+      if (dependent.includes(key)) keys.add(horror);
+    } else {
+      keys.delete(key);
+      if (key === horror) for (const choice of dependent) keys.delete(choice);
+    }
+    profile.options = [...keys];
+    if (!keys.has('nex-experiencia')) profile.level = 1;
+    this.source = '';
+    this.persistDraft();
+    this.reloadOptions();
+  }
+  rankLabel() { return this.options()?.ranks.find(r=>r.value===this.draft.personal?.rank)?.label ?? this.options()?.rank; }
+  ngOnDestroy() { this.pending?.unsubscribe(); this.catalogue?.unsubscribe(); }
   discard() {
     if (!confirm('Descartar o rascunho deste personagem neste navegador?')) return;
     try { localStorage.removeItem(this.key); this.back.emit(); }
@@ -88,6 +121,7 @@ export class AgentGuideComponent implements OnInit, OnDestroy {
     const available = this.preview()?.progression.attributeProgression?.availableLevels ?? [];
     return [...(this.preview()?.milestones ?? available)];
   }
+  availableClass() { return this.options()?.classes.some(c => c.value === this.draft.classId); }
   survivor() { return this.draft.classId === 'sobrevivente'; }
   initialPoints() { return this.survivor() ? 8 : 9; }
   changeClass() {
@@ -132,11 +166,14 @@ export class AgentGuideComponent implements OnInit, OnDestroy {
     const {revision,rulesRevision} = this.options()!;
     return {systemId:this.systemId, campaignId:this.campaignId, revision, rulesRevision, draft:this.draft};
   }
+  private persistDraft() {
+    try { localStorage.setItem(this.key, JSON.stringify(this.draft)); this.status = 'Rascunho salvo neste navegador.'; }
+    catch { this.status = 'Armazenamento local indisponível.'; }
+  }
   update() {
     this.pending?.unsubscribe();
     this.error.set('');
-    try { localStorage.setItem(this.key, JSON.stringify(this.draft)); this.status = 'Rascunho salvo neste navegador.'; }
-    catch { this.status = 'Armazenamento local indisponível.'; }
+    this.persistDraft();
     if (this.points() !== this.initialPoints() || !Number.isInteger(this.draft.nex)) {
       this.preview.set(null);
       if (this.step >= 1) this.error.set('Informe o NEX e distribua os ' + this.initialPoints() + ' pontos de atributo.');

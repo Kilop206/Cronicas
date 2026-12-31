@@ -24,22 +24,6 @@ import { SHEET_TEMPLATES } from '../../system-templates';
 import { calculateSheet } from '../sheets/rules/sheet-rules';
 
 // HTTP fills optional keys with null. Ignore those keys, but preserve field order and all concrete defaults.
-function definitionKey(value: unknown): string {
-  return JSON.stringify(value, (_, child) => {
-    if (!child || typeof child !== 'object' || Array.isArray(child)) return child;
-    return Object.fromEntries(Object.entries(child).filter(([,v]) => v != null).sort(([a],[b]) => a.localeCompare(b)));
-  });
-}
-
-const orderTemplate = SHEET_TEMPLATES.find(t => t.id === 'ordem_paranormal')!;
-const orderDefinition = definitionKey([orderTemplate.fields,orderTemplate.layout]);
-function matchesOrderTemplate(system: RpgSystem): boolean {
-  return system.templateId === orderTemplate.id && system.templateVersion === orderTemplate.version &&
-    system.rulesetVersion === orderTemplate.rulesetVersion && system.name === orderTemplate.name &&
-    system.description === orderTemplate.summary && !system.customEffects?.length && !system.npcTemplates.length &&
-    system.rendererMode === 'specialized' && definitionKey([system.fields,system.layout]) === orderDefinition;
-}
-
 const emptyCharacter = (): CharacterInput => ({ name: '', portraitUrl: null, backgroundUrl: null, health: 10, maxHealth: 10, sanity: 10, maxSanity: 10, mana: 10, maxMana: 10, fields: {}, version: 1 });
 
 @Component({ standalone: true, imports: [CommonModule, FormsModule, RouterLink, SheetTransfersComponent, AgentGuideComponent], template: `
@@ -57,9 +41,9 @@ const emptyCharacter = (): CharacterInput => ({ name: '', portraitUrl: null, bac
       <label>Nome<input name="name" [(ngModel)]="newName" required minlength="2" maxlength="120" placeholder="Nome do personagem"></label>
       <label *ngIf="!campaignId">Sistema<select name="system" [(ngModel)]="systemChoice" [disabled]="saving() || systemsLoading()">
         <option value="">Ficha livre</option>
-        <optgroup *ngIf="personalSystems().length" label="Meus sistemas"><option *ngFor="let system of personalSystems()" [value]="system.id">{{system.name}} · {{system.templateId==='ordem_paranormal' ? (baseIds().has(system.id) ? 'Base Crônicas · ' : 'Personalizado · ') : ''}}{{system.rulesetVersion || "Livre"}} · v{{system.templateVersion}} · rev. {{system.revision}} · {{system.id.slice(0,8)}}</option></optgroup>
+        <optgroup *ngIf="personalSystems().length" label="Meus sistemas"><option *ngFor="let system of personalSystems()" [value]="system.id">{{system.name}} · {{system.templateId==='ordem_paranormal' ? (system.managedEdition ? 'Base Crônicas · ' : system.equivalent ? 'Cópia da base · ' : 'Personalizado · ') : ''}}{{system.rulesetVersion || "Livre"}} · v{{system.templateVersion}} · rev. {{system.revision}} · {{system.id.slice(0,8)}}</option></optgroup>
         <optgroup *ngIf="availableTemplates().length" label="Modelos prontos"><option *ngFor="let template of availableTemplates()" [value]="'template:' + template.id">{{template.name}} · Crônicas · {{template.rulesetVersion}} · v{{template.version}}</option></optgroup>
-      </select><small *ngIf="systemChoice.startsWith('template:')">Uma cópia do modelo será salva em Seus sistemas.</small></label>
+      </select><small *ngIf="systemChoice.startsWith('template:')">{{systemChoice === 'template:ordem_paranormal' ? 'A edição fixa do Crônicas ficará disponível em Seus sistemas.' : 'Uma cópia do modelo será salva em Seus sistemas.'}}</small></label>
       <a *ngIf="!campaignId" routerLink="/systems" class="text-link">Gerenciar meus sistemas</a>
       @if (orderSystem()) {
         <button class="button" type="button" [disabled]="saving() || systemsLoading()" (click)="startGuide()">Criação guiada de Ordem</button>
@@ -94,20 +78,20 @@ export class CharactersPage {
   }
   private saveTemplate() {
     const template = SHEET_TEMPLATES.find(item => this.systemChoice === 'template:' + item.id)!;
-    return this.api.createSystem({
+    const save = template.id === 'ordem_paranormal' ? this.api.ordemBase() : this.api.createSystem({
       name: template.name, description: template.summary, fields: template.fields, layout: template.layout,
       templateId: template.id, templateVersion: template.version, rulesetVersion: template.rulesetVersion,
       rendererMode: 'specialized', npcTemplates: [], cthulhuOccupations: template.cthulhuOccupations ?? null
-    }).pipe(tap(system => {
-      this.personalSystems.update(systems => [...systems, system]);
+    });
+    return save.pipe(tap(system => {
+      this.personalSystems.update(systems => [...systems.filter(s=>s.id!==system.id), system]);
       this.systemChoice = system.id;
     }));
   }
   personalSystems = signal<RpgSystem[]>([]); systemChoice = '';
   systemsLoading = signal(false);
-  baseIds = computed(() => new Set(this.personalSystems().filter(matchesOrderTemplate).map(system => system.id)));
   availableTemplates = computed(() => SHEET_TEMPLATES.filter(template => !this.personalSystems().some(system =>
-    (template.id !== orderTemplate.id || this.baseIds().has(system.id)) &&
+    (template.id !== 'ordem_paranormal' || !!system.managedEdition) &&
     system.templateId === template.id && system.templateVersion === template.version && system.rulesetVersion === template.rulesetVersion)));
   characters = signal<Character[]>([]); role = signal<string | null>(null); loading = signal(true); saving = signal(false); error = signal(''); newName = '';
   query='';sort='name';status='active';deletedNotice=this.route.snapshot.queryParamMap.get('deleted')==='1';

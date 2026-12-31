@@ -1,5 +1,8 @@
 import { AgentOptions, describeStudy, matchesClass, requirement } from '../../../../core/models/agent-guide';
-import { Component, computed, input, output, signal } from '@angular/core';
+import { ApiService, apiError } from '../../../../api';
+import type { ApprovedContent } from '../../../../core/contracts/api-models';
+import { finalize } from 'rxjs';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import type { RitualDefinition } from '../../../../core/models/paranormal-rituals';
 import type { ParanormalProgression } from '../../rules/d20-rule-roll-context';
 
@@ -22,9 +25,10 @@ export interface CompendiumEntry {
   preview: string;
   requirement?: string;
   masterOnly?: boolean;
+  release?: ApprovedContent;
 }
 
-export function catalogueEntries(model: ParanormalProgression, rituals: RitualDefinition[], options?: AgentOptions, classId = '') {
+export function catalogueEntries(model: ParanormalProgression, rituals: RitualDefinition[], options?: AgentOptions, classId = '', releases: ApprovedContent[] = []) {
   const entries: CompendiumEntry[] = [];
   for (const [id, name, page] of [['combatente','Combatente',25],['especialista','Especialista',29],['ocultista','Ocultista',33]] as const) {
     entries.push({id,name,kind:'Classe',source:'ordem-1.3',page,preview:'Consulte recursos, treinamento e habilidades na Progressão.'});
@@ -100,7 +104,15 @@ export function catalogueEntries(model: ParanormalProgression, rituals: RitualDe
       requirement: origin.slots.map(group => group.map(s => s.label).join(' ou ')).join(' + ')
     });
   }
-  return entries.map(entry => ({ ...entry, search: normalize([entry.name, entry.preview, entry.requirement].join(' ')) }))
+  const kinds: Record<string,string> = {origem:'Origem',trilha:'Trilha',poder:'Poder',ritual:'Ritual',
+    equipamento:'Equipamento',maldicao:'Maldição',ameaca:'Ameaça',regra:'Regra opcional'};
+  for (const release of releases) {
+    release.content.entries.forEach((entry,index) => entries.push({
+      id:release.id+'-'+index, kind:kinds[entry.kind] ?? entry.kind, name:entry.name, source:'Homebrew', release,
+      requirement:entry.requirements, preview:[entry.action,entry.cost,entry.effect].filter(Boolean).join(' · ')
+    }));
+  }
+  return entries.map(entry => ({ ...entry, search: normalize([entry.name, entry.preview, entry.requirement, entry.release?.name, entry.release?.author].join(' ')) }))
     .sort((a,b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
 
@@ -128,6 +140,15 @@ export function catalogueEntries(model: ParanormalProgression, rituals: RitualDe
         @if (loading()) { <p role="status">Buscando rituais…</p> }
         @if (error()) { <p role="alert">{{ error() }} <button type="button" (click)="retry.emit()">Recarregar rituais</button></p> }
         <div role="status">{{ matches().length }} resultado(s) {{ message() }}</div>
+        @if (contentLoading()) { <p role="status">Consultando versões aprovadas…</p> }
+        @if (contentError()) {
+          <p role="alert">{{contentError()}}</p>
+          <button type="button" (click)="reload.update(more)">Recarregar versões</button>
+        }
+        @if (unavailable()) { <p>{{unavailable()}} versão(ões) aprovada(s) indisponível(is).</p> }
+        @if (moreContent()) {
+          <button type="button" [disabled]="contentLoading()" (click)="loadMore()">Carregar mais homebrews aprovados</button>
+        }
         <div class="results">
           @for (row of matches().slice(0, limit()); track row.kind + ':' + row.id) {
             <details #entry (toggle)="reveal(entry)">
@@ -135,7 +156,14 @@ export function catalogueEntries(model: ParanormalProgression, rituals: RitualDe
                 @if (row.page) { · p. {{ row.page }} } @if (row.element) { · {{ row.element }} }</small></summary>
               @if (row.requirement) { <strong>{{ row.requirement }}</strong> }
               @if (row.preview) { <p>{{ row.preview }}</p> }
-              @if (row.kind === 'Ritual') {
+              @if (row.release; as release) {
+                <p>{{release.name}} · v{{release.version}} · {{release.author}} · {{release.content.credits}}</p>
+                <small>Versão aprovada pelo mestre. A mesa decide como aplicar o efeito.</small>
+                @if (copied().includes(release.id)) { <p role="status">Versão salva na biblioteca particular.</p> }
+                @else if (release.canCopy) {
+                  <button type="button" [disabled]="copying()" (click)="copy(release.id)">Copiar versão para minha biblioteca</button>
+                }
+              } @else if (row.kind === 'Ritual') {
                 <button type="button" (click)="choose.emit(row); book.open = false">Abrir em Rituais</button>
               } @else if (row.kind === 'Origem') {
                 @if (row.masterOnly && requiresMaster()) { <p>Requer confirmação do mestre.</p> }
@@ -183,6 +211,57 @@ export class ParanormalCompendiumComponent {
   reveal(entry: HTMLDetailsElement) {
     if (entry.open) entry.scrollIntoView({block:'center', inline:'nearest'});
   }
+  private readonly api = inject(ApiService);
+  readonly campaign = input<string | null>();
+  readonly reload = signal(0);
+  readonly releases = signal<ApprovedContent[]>([]);
+  readonly unavailable = signal(0);
+  readonly contentLoading = signal(false);
+  readonly contentError = signal('');
+  readonly moreContent = signal(false);
+  readonly copied = signal<string[]>([]);
+  readonly copying = signal(false);
+  private page = 0;
+  private revision = 0;
+  private request?: import('rxjs').Subscription;
+  constructor() {
+    effect(onCleanup => {
+      const campaign = this.campaign();
+      const open = this.open();
+      this.reload();
+      this.page = 0;
+      this.releases.set([]);
+      this.unavailable.set(0);
+      this.moreContent.set(false);
+      this.contentError.set('');
+      if (campaign && open) untracked(() => this.loadMore());
+      onCleanup(() => this.request?.unsubscribe());
+    });
+  }
+  loadMore() {
+    const id = this.campaign();
+    if (!id || this.contentLoading()) return;
+    this.contentLoading.set(true);
+    this.request = this.api.approvedContent(id,this.page+1).pipe(finalize(()=>this.contentLoading.set(false))).subscribe({
+      next: result => {
+        if (this.page && this.revision !== result.revision) { this.reload.update(this.more); return; }
+        this.page++;
+        this.revision = result.revision;
+        this.releases.update(old => [...old,...result.items]);
+        this.unavailable.update(n => n+result.unavailable);
+        this.moreContent.set(result.more);
+      }, error: e => this.contentError.set(apiError(e))
+    });
+  }
+  copy(id: string) {
+    if (this.copying()) return;
+    this.copying.set(true);
+    this.contentError.set('');
+    this.api.copyHomebrew(id).pipe(finalize(()=>this.copying.set(false))).subscribe({
+      next: () => this.copied.update(ids => [...ids,id]),
+      error: e => this.contentError.set(apiError(e))
+    });
+  }
   readonly options = input<AgentOptions>();
   readonly classId = input('');
   register(row: CompendiumEntry, stage: number) { this.choose.emit({...row,action:'power-class',stage}); }
@@ -205,7 +284,7 @@ export class ParanormalCompendiumComponent {
   readonly element = signal('');
   readonly limit = signal(24);
   readonly more = (n: number) => n + 24;
-  readonly entries = computed(() => catalogueEntries(this.model(), this.rituals(), this.options(), this.classId()));
+  readonly entries = computed(() => catalogueEntries(this.model(), this.rituals(), this.options(), this.classId(), this.releases()));
   readonly kinds = computed(() => distinct(this.entries().map(e => e.kind)));
   readonly sources = computed(() => distinct(this.entries().map(e => e.source)));
   readonly elements = computed(() => distinct(this.entries().map(e => e.element ?? '')));

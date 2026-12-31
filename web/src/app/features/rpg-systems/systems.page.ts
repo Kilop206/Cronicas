@@ -34,16 +34,32 @@ function layoutFromFields(fields: SystemField[]): SheetLayout {
 
 @Component({ standalone: true, imports: [CommonModule, RouterLink], template: `
   <main class="page"><div class="page-heading"><div><span class="overline">REGRAS DO ARQUIVO</span><h1>Seus sistemas</h1><p>Crie fichas livres ou componha páginas, campos e recursos para a sua mesa.</p></div><div class="form-actions"><a routerLink="/homebrews" class="button secondary">Homebrews comunitários</a><a routerLink="/systems/new" class="button">Criar sistema</a></div></div>
+    <section class="editor-panel">
+      <span class="overline">BASE MANTIDA PELO CRÔNICAS</span>
+      <h2>Ordem Paranormal RPG · 1.3 · v8</h2>
+      <p>Use a mesma edição nas suas campanhas. Escolha suplementos e regras em cada campanha.</p>
+      <button class="button" type="button" (click)="openBase()" [disabled]="loading()">Usar base de Ordem</button>
+      <a class="text-link" routerLink="/systems/new" [queryParams]="{ preset:'ordem_paranormal' }">Criar personalização</a>
+    </section>
     <section class="template-catalog"><div class="section-heading"><div><span class="overline">PONTOS DE PARTIDA</span><h2>Modelos prontos para editar</h2><p>Escolha um sistema, ajuste os campos e salve sua própria versão. Modelos não oficiais com visual do Crônicas.</p></div></div>
-      <div class="system-grid"><a *ngFor="let template of templates" [routerLink]="['/systems', 'new']" [queryParams]="{ preset: template.id }" class="system-card"><span class="overline">MODELO NÃO OFICIAL</span><h2>{{ template.name }}</h2><p>{{ template.summary }}</p><small>{{ template.fields.length }} campos · usar modelo →</small></a></div>
+      <div class="system-grid"><a *ngFor="let template of templates" [routerLink]="['/systems', 'new']" [queryParams]="{ preset: template.id }" class="system-card"><span class="overline">PERSONALIZAR · v{{template.version}} · {{template.rulesetVersion}}</span><h2>{{ template.name }}</h2><p>{{ template.summary }}</p><small>{{ template.fields.length }} campos · usar modelo →</small></a></div>
     </section>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div><div *ngIf="loading()" class="loading">Carregando sistemas...</div>
     <div *ngIf="!loading() && !systems().length" class="empty-state"><h2>Nenhum sistema criado</h2><p>Comece com uma ficha livre ou modele uma ficha estruturada do seu jeito.</p><a routerLink="/systems/new" class="button">Criar meu sistema</a></div>
-    <div class="system-grid"><a *ngFor="let system of systems()" [routerLink]="['/systems', system.id]" class="system-card"><span class="overline">{{ system.layout ? 'FICHA DIAGRAMADA' : system.fields.length ? 'FICHA ESTRUTURADA' : 'FICHA LIVRE' }}</span><h2>{{ system.name }}</h2><p>{{ system.description || 'Sistema sem descrição.' }}</p><small>{{ system.templateId ? system.rulesetVersion + " · modelo v" + system.templateVersion + " · " : "" }}Personalizado · rev. {{system.revision}} · {{system.id.slice(0,8)}} · {{ system.fields.length }} campos · abrir →</small></a></div>
+    <div class="system-grid"><a *ngFor="let system of systems()" [routerLink]="['/systems', system.id]" class="system-card"><span class="overline">{{ system.managedEdition ? 'BASE CRÔNICAS' : system.equivalent ? 'CÓPIA DA BASE' : system.layout ? 'FICHA DIAGRAMADA' : system.fields.length ? 'FICHA ESTRUTURADA' : 'FICHA LIVRE' }}</span><h2>{{ system.name }}</h2><p>{{ system.description || 'Sistema sem descrição.' }}</p><small>{{ system.templateId ? system.rulesetVersion + " · modelo v" + system.templateVersion + " · " : "" }}{{system.managedEdition ? 'Edição fixa' : 'Personalizado'}} · rev. {{system.revision}} · {{system.id.slice(0,8)}} · {{ system.fields.length }} campos · abrir →</small><small *ngIf="system.duplicateOf">Definição idêntica a {{system.duplicateOf.slice(0,8)}}. Vínculos preservados.</small></a></div>
   </main>`, styles: [`.template-catalog { margin: 30px 0 42px; } .template-catalog .section-heading { margin-bottom: 18px; }`] })
 export class SystemsPage implements OnInit {
   private api = inject(ApiService); systems = signal<RpgSystem[]>([]); loading = signal(true); error = signal('');
   templates = SHEET_TEMPLATES;
+  private router = inject(Router);
+  openBase() {
+    if (this.loading()) return;
+    this.loading.set(true); this.error.set('');
+    this.api.ordemBase().pipe(finalize(()=>this.loading.set(false))).subscribe({
+      next: system => void this.router.navigate(['/characters'],{ queryParams: { system:system.id } }),
+      error: error => this.error.set(apiError(error))
+    });
+  }
   ngOnInit() { this.api.systems().pipe(finalize(() => this.loading.set(false))).subscribe({ next: items => this.systems.set(items.filter(item => item.ownerId === this.api.user()?.id)), error: e => this.error.set(apiError(e)) }); }
 }
 
@@ -51,6 +67,9 @@ export class SystemsPage implements OnInit {
   <main class="page system-designer"><a routerLink="/systems" class="back-link">← Seus sistemas</a>
     <div class="page-heading"><div><span class="overline">ATELIÊ DE FICHAS</span><h1>{{ isNew ? 'Criar sistema' : name }}</h1><p>Desenhe a organização da ficha sem código executável. Cada campo é validado pela API.</p></div><a *ngIf="!isNew && !loading() && !readonly() && !error()" routerLink="/characters" [queryParams]="{ system: id }" class="button">Criar ficha pessoal</a></div>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div><div *ngIf="loading()" class="loading">Abrindo sistema...</div>
+    <p *ngIf="managedEdition" class="notice">Base Crônicas · {{managedEdition}} · edição fixa.
+      <a routerLink="/systems/new" [queryParams]="{preset:'ordem_paranormal'}">Criar uma personalização</a>
+    </p>
     <form *ngIf="!loading()" (ngSubmit)="save()" #form="ngForm" class="designer-layout">
       <section class="editor-panel designer-controls"><div class="panel-heading"><span>IDENTIDADE</span><h2>Definição do sistema</h2></div>
         <label>Nome<input name="name" [(ngModel)]="name" required minlength="3" maxlength="120" [disabled]="readonly()"></label>
@@ -176,11 +195,12 @@ export class SystemEditorPage implements OnInit {
   selectedPreviewPage = 'principal';
   fields: SystemField[] = []; loading = signal(!this.isNew); busy = signal(false); saved = signal(false); error = signal('');
   ngOnInit() { if (this.isNew) { const preset = this.route.snapshot.queryParamMap.get('preset'); if (preset) this.applyPreset(preset); this.baseline = this.editorState(); return; } this.api.system(this.id).pipe(finalize(() => this.loading.set(false))).subscribe({ next: system => this.useSystem(system), error: e => this.error.set(apiError(e)) }); }
-  private useSystem(system: RpgSystem) { this.name = system.name; this.description = system.description; this.fields = system.fields.map(f => ({ ...f, span: f.span || 6, options: f.options?.slice() || null })); this.layout = system.layout || layoutFromFields(this.fields); this.selectedPreviewPage = this.layout.pages[0].id; this.mode = (system.layout || this.fields.length) ? 'structured' : 'free'; this.ownerId = system.ownerId; this.templateId = system.templateId; this.templateVersion = system.templateVersion || 1; this.rulesetVersion = system.rulesetVersion; this.rendererMode = system.rendererMode || 'specialized'; this.revision = system.revision || 1; this.revisions = system.revisions || []; this.npcTemplates = structuredClone(system.npcTemplates || []); this.customEffects = structuredClone(system.customEffects || []); this.cthulhuOccupations = structuredClone(system.cthulhuOccupations || null); this.originalFieldKeys = new Set(system.fields.map(field => field.key)); this.fieldRenames = {}; this.rulesUpgradeNotice = ''; this.jsonDraft = JSON.stringify(this.fields, null, 2); this.baseline = this.editorState(); }
+  managedEdition?: string | null;
+  private useSystem(system: RpgSystem) { this.managedEdition = system.managedEdition; this.name = system.name; this.description = system.description; this.fields = system.fields.map(f => ({ ...f, span: f.span || 6, options: f.options?.slice() || null })); this.layout = system.layout || layoutFromFields(this.fields); this.selectedPreviewPage = this.layout.pages[0].id; this.mode = (system.layout || this.fields.length) ? 'structured' : 'free'; this.ownerId = system.ownerId; this.templateId = system.templateId; this.templateVersion = system.templateVersion || 1; this.rulesetVersion = system.rulesetVersion; this.rendererMode = system.rendererMode || 'specialized'; this.revision = system.revision || 1; this.revisions = system.revisions || []; this.npcTemplates = structuredClone(system.npcTemplates || []); this.customEffects = structuredClone(system.customEffects || []); this.cthulhuOccupations = structuredClone(system.cthulhuOccupations || null); this.originalFieldKeys = new Set(system.fields.map(field => field.key)); this.fieldRenames = {}; this.rulesUpgradeNotice = ''; this.jsonDraft = JSON.stringify(this.fields, null, 2); this.baseline = this.editorState(); }
   addNpcTemplate() { if (this.npcTemplates.length >= 12) return; this.npcTemplates.push({ id: `npc_${crypto.randomUUID().replaceAll('-', '')}`, name: 'Novo modelo', appearance: '', personality: '', motivation: '', relationships: '', location: '', status: 'active', visibility: 'gm', health: 10, maxHealth: 10 }); }
   addThreatToTemplate(npc:NpcTemplate){npc.sheet=blankThreatSheet();this.saved.set(false);}
   removeNpcTemplate(index: number) { this.npcTemplates.splice(index, 1); }
-  readonly() { return !this.isNew && this.ownerId !== this.api.user()?.id; }
+  readonly() { return !this.isNew && (!!this.managedEdition || this.ownerId !== this.api.user()?.id); }
   matchingTemplate() { return this.templates.find(template => template.id === this.templateId && template.version === this.templateVersion) || null; }
   latestRulesTemplate() { if (this.isNew || this.readonly() || this.mode !== 'structured' || this.templateId === 'dnd_5e' && this.rulesetVersion !== '2014') return null; return this.templates.find(template => template.id === this.templateId && template.version > this.templateVersion) || null; }
   prepareRulesUpgrade() {

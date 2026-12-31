@@ -4,9 +4,9 @@
   </div>
   @if (error()) { <p class="notice error" role="alert">{{error()}}</p> }
   @if (options(); as o) {
-    <small role="status">{{status}}</small>
+    <small role="status">{{refreshing() ? "Carregando opções…" : status}}</small>
     <button type="button" class="text-link" [disabled]="saving()" (click)="discard()">Descartar rascunho</button>
-    <fieldset [disabled]="saving()">
+    <fieldset [disabled]="saving() || refreshing()">
       <label>Etapa
         <select [ngModel]="step" (ngModelChange)="go($event)">
           @for (title of steps; track title) { <option [ngValue]="$index">{{$index+1}} · {{title}}</option> }
@@ -22,8 +22,33 @@
       }
       <h3>{{steps[step]}}</h3>
       @if (step === 0) {
+        @if (draft.personal; as profile) {
+          <details>
+            <summary>Livro de Regras · suplementos e regras da ficha ({{profile.options.length}})</summary>
+            <div class="grid">
+              @for (choice of o.personalChoices; track choice.value) {
+                <label><input type="checkbox" [checked]="profile.options.includes(choice.value)"
+                  (change)="option(choice.value, $any($event.target).checked)"> {{choice.label}}</label>
+              }
+            </div>
+            <small>Opções de Sobrevivendo ao Horror ativam o suplemento. Ao vincular a ficha, prevalecem as regras da campanha.</small>
+          </details>
+          @if (!survivor()) {
+            <div class="grid">
+              <label>Patente<select [(ngModel)]="profile.rank" (ngModelChange)="update()">
+                @for (rank of o.ranks; track rank.value) {<option [value]="rank.value">{{rank.label}}</option>}
+              </select></label>
+              @if (profile.options.includes('nex-experiencia')) {
+                <label>Nível inicial<input type="number" min="1" max="20" [(ngModel)]="profile.level" (ngModelChange)="update()"></label>
+              }
+            </div>
+          }
+        }
         <div class="grid">
           <label>Nome do agente<input [(ngModel)]="draft.name" maxlength="120" (ngModelChange)="update()"></label>
+          @if (draft.classId && !availableClass()) {
+            <p role="alert">A classe escolhida não está disponível. Revise os suplementos ou escolha outra classe.</p>
+          }
           <label>Classe<select [(ngModel)]="draft.classId" (ngModelChange)="changeClass()">
             @for (c of o.classes; track c.value) { <option [value]="c.value">{{c.label}}</option> }
           </select></label>
@@ -32,7 +57,7 @@
         @if (survivor()) {
           <p>Sobrevivente · NEX 0% · Sem patente · Um item de categoria I e itens de categoria 0 compatíveis com a origem.</p>
         } @else {
-          <p>{{o.rank}} · Limite de criação {{o.limit}}% · {{o.options.includes('nex-experiencia') ? 'Nível independente' : 'Progressão por NEX'}}</p>
+          <p>{{rankLabel()}} · Limite de criação {{o.limit}}% · {{o.options.includes('nex-experiencia') ? 'Nível independente' : 'Progressão por NEX'}}</p>
         }
         <label>Aparência<input [(ngModel)]="draft.appearance" (ngModelChange)="update()" maxlength="120"></label>
         <label>Retrato (URL HTTPS)<input type="url" [(ngModel)]="draft.portraitUrl" (ngModelChange)="update()"></label>
@@ -145,6 +170,9 @@
             <small>Outras fontes de aprendizado ficam no grimório da ficha.</small>
           }
           @case (7) {
+            <label><input type="checkbox" [(ngModel)]="draft.equipWeapons" (ngModelChange)="update()"> Vincular armas carregadas ao combate</label>
+            <small>{{draft.equipWeapons ? 'As rolagens acompanham as armas equipadas e suas modificações.' : 'Os ataques serão registrados como cópias editáveis na ficha.'}}</small>
+            <label><input type="checkbox" [(ngModel)]="draft.requisitioned" (ngModelChange)="update()"> Requisitar os itens iniciais pela patente</label>
             @for (id of draft.equipment; track $index) {
               <button type="button" (click)="draft.equipment.splice($index,1);update()">{{label(id)}} ×</button>
             }
@@ -188,8 +216,8 @@
             }
           }
           @case (9) {
-            <p>{{p.sheet.name}} · {{p.sheet.fields['classe']}} · {{p.sheet.fields['origem']}} · {{p.sheet.fields['trilha'] || 'Sem trilha'}} · {{survivor() ? 'Sem patente' : o.rank}}</p>
-            <p>Defesa {{+p.sheet.fields['defesa']! + (p.progression.originDefense ?? 0)}} · Deslocamento base {{p.sheet.fields['deslocamento']}} m · {{draft.equipment.length}} itens</p>
+            <p>{{p.sheet.name}} · {{p.sheet.fields['classe']}} · {{p.sheet.fields['origem']}} · {{p.sheet.fields['trilha'] || 'Sem trilha'}} · {{survivor() ? 'Sem patente' : rankLabel()}}</p>
+            <p>Defesa {{+p.sheet.fields['defesa']! + (p.progression.originDefense ?? 0)}} · Deslocamento base {{p.sheet.fields['deslocamento']}} m · {{draft.equipment.length}} itens {{draft.requisitioned ? "requisitados" : ""}}</p>
             @for (ability of p.progression.benefits?.skills; track $index) { <div>{{survivor() ? 'Estágio' : 'Nível'}} {{ability.level}} · {{ability.name}}</div> }
             @for (pick of draft.powers.concat(draft.rituals); track $index) { <div>{{label(pick.id)}} · {{pick.stage || 'Gratuito'}}</div> }
             @for (id of draft.equipment.concat(draft.studies); track $index) { <div>{{label(id)}}</div> }

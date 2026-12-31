@@ -39,7 +39,7 @@ export interface CthulhuOccupation { id: string; name: string; points: string; c
 export interface CthulhuOccupationDefinition { skills: { key: string; formula: string }[]; occupations: CthulhuOccupation[]; skillCap?: number | null; personalCredit?: boolean; }
 export interface NpcTemplate { id: string; name: string; appearance: string; personality: string; motivation: string; relationships: string; location: string; status: Npc['status']; visibility: Npc['visibility']; health: number; maxHealth: number; sheet?:import('../models/paranormal-threat').ParanormalThreatSheet|null; }
 export interface DeclarativeEffect { id: string; label: string; resource: 'health' | 'sanity' | 'mana'; delta: number; masterOnly?: boolean; when?: { field: string; comparison: 'atLeast' | 'atMost' | 'equal'; value: number } | null; }
-export interface RpgSystem { customEffects?: DeclarativeEffect[] | null; id: string; ownerId: string | null; name: string; description: string; fields: SystemField[]; layout: SheetLayout | null; templateId: string | null; templateVersion: number; rulesetVersion: string | null; rendererMode: 'specialized' | 'layout' | null; revision: number; revisions: SystemRevision[]; npcTemplates: NpcTemplate[]; cthulhuOccupations?: CthulhuOccupationDefinition | null; createdAt: string; updatedAt: string; }
+export interface RpgSystem { managedEdition?: string | null; equivalent?: boolean; duplicateOf?: string | null; customEffects?: DeclarativeEffect[] | null; id: string; ownerId: string | null; name: string; description: string; fields: SystemField[]; layout: SheetLayout | null; templateId: string | null; templateVersion: number; rulesetVersion: string | null; rendererMode: 'specialized' | 'layout' | null; revision: number; revisions: SystemRevision[]; npcTemplates: NpcTemplate[]; cthulhuOccupations?: CthulhuOccupationDefinition | null; createdAt: string; updatedAt: string; }
 export interface CampaignMember { userId: string; displayName: string; role: string; joinedAt: string; }
 export interface World { id: string; ownerId: string; name: string; description: string; createdAt: string; updatedAt: string; }
 export interface WorldDetail extends World { campaigns: { campaignId: string; name: string; role: string; era?: string | null }[]; }
@@ -69,6 +69,9 @@ export interface AccountClosure {
 export interface CommunityEntry { kind: string; name: string; effect: string; requirements: string; cost: string; action: string; }
 export interface CommunityContent { credits: string; entries: CommunityEntry[]; importedFrom?: string | null; }
 export interface HomebrewRelease { contentKind?: string | null; id: string; name: string; description: string; version: string; compatibility: string; visibility: string; publishedAt: string; author: string; }
+export interface ApprovedContent {
+  id: string; name: string; author: string; version: string; canCopy: boolean; content: CommunityContent;
+}
 export interface HomebrewDetails extends HomebrewRelease {
   content?: CommunityContent | null;
   notes: string; owner: boolean; canCopy: boolean; moderated: boolean; unavailableDependencies: number;

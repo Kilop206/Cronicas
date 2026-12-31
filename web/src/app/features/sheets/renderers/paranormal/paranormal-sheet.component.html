@@ -120,7 +120,7 @@
           </div>
         }
         @if (choiceMessage()) { <p role="status">{{choiceMessage()}}</p> }
-        <app-paranormal-compendium [model]="model" [options]="choices()" [classId]="textValue('classe_regra') || textValue('classe').toLowerCase()" [canEdit]="character.canEdit" [requiresMaster]="!!character.campaignId && !isMaster"
+        <app-paranormal-compendium [campaign]="character.campaignId" [model]="model" [options]="choices()" [classId]="textValue('classe_regra') || textValue('classe').toLowerCase()" [canEdit]="character.canEdit" [requiresMaster]="!!character.campaignId && !isMaster"
           [rituals]="ritualPanel()?.entries() ?? []" [loading]="!!ritualPanel()?.loading()" [error]="ritualPanel()?.catalogueError() ?? ''"
           [busy]="!rulesReady || choiceBusy() || !inventoryPanel() || !!inventoryPanel()?.busy() || !!inventoryPanel()?.loading()"
           [message]="inventoryPanel()?.referenceMessage() ?? ''"
@@ -225,6 +225,7 @@
           [countAmmo]="ruleContext.progression()?.countAmmo === true"
           [damageStepsAvailable]="ruleContext.progression()?.damageSteps === true"
           [narrativeAvailable]="ruleContext.progression()?.narrativeCombat === true"
+          [equipped]="ruleContext.progression()?.inventory?.equipped ?? []"
           [catalogue]="ruleContext.progression()?.inventory?.catalogue ?? []"
           (working)="working.emit($event)" (applied)="restored.emit($event)" (changed)="changed.emit()" />
         <app-sheet-collection-field *ngIf="legacyAttacks() as attack" [field]="attack" [draft]="draft"

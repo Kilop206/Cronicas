@@ -9,15 +9,25 @@ import type { Advancement, ParanormalProgression } from '../../rules/d20-rule-ro
   selector: 'app-paranormal-progression',
   imports: [CommonModule, FormsModule],
   template: `
-    @if (model && character.canEdit && (model.survivorStage ? isMaster && model.survivorStage < 5 : !model.independentNex || isMaster)) {
+    @if (model && character.canEdit && (model.survivorStage ? isMaster && (model.survivorStage < 5 || model.specialTraining?.length) : !model.independentNex || isMaster)) {
       <details class="progression-tools">
         <summary>Prévia de evolução · {{model.survivorStage ? 'estágio ' + model.survivorStage : 'nível ' + model.level}} · NEX {{model.nex}}%</summary>
         <div class="progression-grid">
+          @if (model.specialTraining?.length) {
+            <label>Destino<select [(ngModel)]="special" (ngModelChange)="plan.set(null)" [ngModelOptions]="standalone">
+              <option value="">Manter Sobrevivente</option>
+              @for (choice of model.specialTraining; track choice.value) {
+                <option [value]="choice.value">Treinamento especial · {{choice.label}}</option>
+              }
+            </select></label>
+          }
+          @if (!special) {
           <label>{{model.survivorStage ? 'Próximo estágio após a missão' : model.independentNex ? 'Novo nível' : 'Novo NEX (%)'}}
             <input type="number" [(ngModel)]="target" (ngModelChange)="plan.set(null)" [ngModelOptions]="standalone"
               min="1" [max]="model.survivorStage ? model.survivorStage + 1 : model.independentNex ? 20 : 99">
           </label>
-          <button type="button" [disabled]="!available() || !target" (click)="preview()">Revisar evolução</button>
+          }
+          <button type="button" [disabled]="!available() || (!special && (!target || model.survivorStage === 5))" (click)="preview()">Revisar evolução</button>
         </div>
         @if (plan(); as next) {
           <p>{{next.survivorStage ? 'Estágio ' + next.survivorStage : 'Nível ' + next.level}} · NEX {{next.nex}}%</p>
@@ -35,7 +45,9 @@ import type { Advancement, ParanormalProgression } from '../../rules/d20-rule-ro
           @for (slot of next.rituals?.classSlots; track slot.level) {
             <div>Nível {{slot.level}} · {{slot.remaining}} ritual(is) até {{slot.maximumCircle}}º círculo</div>
           }
-          <p>O avanço preserva os valores atuais e máximos. Para recalcular, use Aplicar máximos básicos no modo de edição.</p>
+          <p>{{next.message}}</p>
+          <p>Máximos a salvar · PV {{character.maxHealth}} → {{next.maxHealth}} · PE {{character.maxMana}} → {{next.maxMana}} · SAN {{character.maxSanity}} → {{next.maxSanity}}</p>
+          <small>Os saldos atuais e máximos personalizados são mantidos. Confira as referências na edição da ficha.</small>
           <button type="button" [disabled]="!available() || next.version !== character.version" (click)="confirmAdvance(next)">Confirmar evolução</button>
         }
       </details>
@@ -153,7 +165,7 @@ import type { Advancement, ParanormalProgression } from '../../rules/d20-rule-ro
             <label>Marco de treinamento
               <select [(ngModel)]="trainingLevel" [ngModelOptions]="standalone" (ngModelChange)="trainingSkill = ''">
                 @for (stage of training.stages; track stage.level) {
-                  <option [ngValue]="stage.level">{{ stage.level === 0 ? 'Aumentos de Intelecto' : model?.independentNex ? 'Nível ' + stage.level : 'NEX ' + stage.level * 5 + '%' }} · {{ stage.budget - stage.used }} restantes</option>
+                  <option [ngValue]="stage.level">{{ stage.level === 0 ? 'Treinamentos adicionais' : model?.independentNex ? 'Nível ' + stage.level : 'NEX ' + stage.level * 5 + '%' }} · {{ stage.budget - stage.used }} restantes</option>
                 }
               </select>
             </label>
@@ -274,19 +286,20 @@ export class ParanormalProgressionComponent implements OnChanges {
   readonly error = signal('');
   readonly busy = signal(false);
   readonly rolls = signal<{ expression: string; rolls: number[]; total: number }[]>([]);
+  special = '';
   target = 0;
   readonly plan = signal<Advancement | null>(null);
   preview() {
     if (!this.available()) return;
     this.error.set(''); this.plan.set(null); this.busy.set(true);
-    this.api.previewAdvancement(this.character.id,this.target).pipe(finalize(()=>this.busy.set(false))).subscribe({
-      next: plan => { if (this.target === plan.target && plan.version === this.character.version) this.plan.set(plan); },
+    this.api.previewAdvancement(this.character.id,this.special ? 5 : this.target,this.special).pipe(finalize(()=>this.busy.set(false))).subscribe({
+      next: plan => { if ((plan.option ?? '') === this.special && (this.special || this.target === plan.target) && plan.version === this.character.version) this.plan.set(plan); },
       error: error => this.error.set(apiError(error))
     });
   }
   confirmAdvance(plan: Advancement) {
     if (this.plan() !== plan || plan.version !== this.character.version) return;
-    this.run(plan.action,plan.target,null,plan.campaignRulesRevision);
+    this.run(plan.action,plan.target,plan.option,plan.campaignRulesRevision);
   }
   initial: Record<string, number> = {};
   attribute = 'agilidade';
@@ -313,6 +326,7 @@ export class ParanormalProgressionComponent implements OnChanges {
     if (this.character.id === this.initializedFor) return;
     this.initializedFor = this.character.id;
     this.originId = ''; this.originSkills = ['', '']; this.classSkills = []; this.freeSkills = [];
+    this.special = '';
     this.trainingLevel = 0; this.trainingSkill = ''; this.masterySkill = ''; this.trainingExpanded = false;
     for (const item of this.attributesList) {
       const value = this.character.fields[item.key];

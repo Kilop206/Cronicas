@@ -18,6 +18,7 @@ export interface Benefits {
   powers: {power: Power; level: number; free: boolean; transcended: boolean}[];
 }
 export interface GuideOptions {
+  personalChoices: { value:string; label:string }[]; ranks: {value:string;label:string}[];
   revision: number; rulesRevision: number; initialNex: number; rank: string; limit: number; master: boolean;
   free: boolean; options: string[]; materials: string[]; classes: {value: string; label: string}[];
   choices: AgentOptions; equipment: ParanormalEquipmentEntry[];
@@ -25,9 +26,10 @@ export interface GuideOptions {
 }
 export interface PickAt { id: string; stage: number }
 export interface Draft {
+  personal?: { options:string[]; level:number; rank:string };
   name: string; portraitUrl: string; appearance: string; classId: string; nex: number; attributes: Record<string, number>;
   training: { originId: string; origin: string[]; class: string[]; choices: string[] };
-  path: string; powers: PickAt[]; rituals: PickAt[]; equipment: string[]; affinity: string; increases: string[]; studies: string[];
+  path: string; powers: PickAt[]; rituals: PickAt[]; equipment: string[]; requisitioned?: boolean; equipWeapons?: boolean; affinity: string; increases: string[]; studies: string[];
 }
 export interface GuideRequest { campaignId: string | null; systemId: string; rulesRevision: number; revision: number; draft: Draft }
 export interface Proposal {

@@ -89,6 +89,7 @@ export class ApiService {
   deleteEncounterParticipant(id: string) { return this.http.delete<void>(`/api/encounter-participants/${id}`, { withCredentials: true }); }
   advanceEncounter(id: string, round: number, turn: number, previous = false) { return this.http.post<Encounter>(`/api/encounters/${id}/advance`, {}, { params: { round, turn, previous }, withCredentials: true }); }
   deleteEncounter(id: string) { return this.http.delete<void>(`/api/encounters/${id}`, { withCredentials: true }); }
+  ordemBase() { return this.http.post<RpgSystem>('/api/systems/ordem/base', {}, {withCredentials:true}); }
   systems() { return this.http.get<RpgSystem[]>('/api/systems', { withCredentials: true }); }
   system(id: string) { return this.http.get<RpgSystem>(`/api/systems/${id}`, { withCredentials: true }); }
   createSystem(data: Pick<RpgSystem, 'name' | 'description' | 'fields' | 'layout' | 'templateId' | 'templateVersion' | 'rulesetVersion' | 'rendererMode' | 'npcTemplates'> & Pick<RpgSystem, 'cthulhuOccupations' | 'customEffects'>) { return this.http.post<RpgSystem>('/api/systems', data, { withCredentials: true }); }
@@ -133,6 +134,10 @@ export class ApiService {
     return this.http.get<{ items: {id: string; name: string; source: string}[]; more: boolean }>(
       '/api/campaigns/' + id + '/paranormal-rules/content', { params: { category, q, page }, withCredentials: true });
   }
+  approvedContent(id: string, page: number) {
+    return this.http.get<{ revision:number; more:boolean; unavailable:number; items:import('../contracts/api-models').ApprovedContent[] }>(
+      `/api/campaigns/${id}/paranormal-rules/approved`, {params:{page},withCredentials:true});
+  }
   paranormalCampaignRules(id: string) { return this.http.get<ParanormalCampaignRuleDocument>(`/api/campaigns/${id}/paranormal-rules`, {withCredentials:true}); }
   paranormalClocks(id: string) { return this.http.get<ParanormalClock[]>(`/api/campaigns/${id}/paranormal-clocks`, {withCredentials:true}); }
   createParanormalClock(id: string, input: ParanormalClockInput) { return this.http.post<ParanormalClock>(`/api/campaigns/${id}/paranormal-clocks`, input, {withCredentials:true}); }
@@ -172,15 +177,15 @@ export class ApiService {
   deleteAbility(id: string, abilityId: string, version: number) { return this.http.delete<void>(`/api/characters/${id}/abilities/${abilityId}`, { params: { version }, withCredentials: true }); }
   createCharacter(campaignId: string | null, data: CharacterInput, systemId?: string) { return this.http.post<Character>(campaignId ? `/api/campaigns/${campaignId}/characters` : '/api/characters', campaignId ? data : { character: data, systemId: systemId || undefined }, { withCredentials: true }); }
   characterRules(id: string) { return this.http.get<{ supported: boolean; rules?: unknown }>(`/api/characters/${id}/rules`, { withCredentials: true }); }
-  previewAdvancement(id: string, target: number) {
-    return this.http.get<import('../../features/sheets/rules/d20-rule-roll-context').Advancement>('/api/characters/' + id + '/advancement', {params:{target},withCredentials:true});
+  previewAdvancement(id: string, target: number, special = '') {
+    return this.http.get<import('../../features/sheets/rules/d20-rule-roll-context').Advancement>('/api/characters/' + id + '/advancement', {params:{target,...(special ? {special} : {})},withCredentials:true});
   }
   agentCatalogue(id: string) { return this.http.get<AgentOptions>('/api/characters/' + id + '/agent-catalogue', { withCredentials: true }); }
   creationMode(campaignId: string) {
     return this.http.get<{systemId: string | null; guided: boolean; free: boolean}>('/api/campaigns/' + campaignId + '/character-creation', { withCredentials: true });
   }
-  guideOptions(systemId: string, campaignId: string | null) {
-    return this.http.get<GuideOptions>('/api/characters/ordem/options', { params: {systemId, ...(campaignId ? {campaignId} : {})}, withCredentials: true });
+  guideOptions(systemId: string, campaignId: string | null, options?: string[]) {
+    return this.http.get<GuideOptions>('/api/characters/ordem/options', { params: {systemId, ...(options ? {personal:options.join(',')} : {}), ...(campaignId ? {campaignId} : {})}, withCredentials: true });
   }
   previewAgent(request: GuideRequest) { return this.http.post<Proposal>('/api/characters/ordem/preview', request, { withCredentials: true }); }
   createAgent(request: GuideRequest) { return this.http.post<Character>('/api/characters/ordem', request, { withCredentials: true }); }

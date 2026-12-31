@@ -8,6 +8,8 @@ export interface ParanormalCampaignRules {
   creationNexLimit: number;
   initialRank: string;
   extraParanormalPowers: number;
+  requireRequisitionApproval?: boolean;
+  allowMasterOverload?: boolean;
   allowFreeCreation: boolean;
   allowedClasses: string[];
   allowedEquipment: string[];
@@ -80,6 +82,7 @@ export interface WeaponModification { id: string; label: string; spacesReduction
 export interface ParanormalInventoryView {
   defenseBonus: number; spaces: number; unclassified: number; capacity: number; maximum: number; overloaded: boolean; overMaximum: boolean;
   rank: { id: string; name: string; prestige: number; credit: string; limits: number[] };
+  equipped?: {value:string;label:string}[];
   requisitioned: number[]; catalogue: ParanormalEquipmentEntry[];
 }
 export interface ThreatControlBudget {

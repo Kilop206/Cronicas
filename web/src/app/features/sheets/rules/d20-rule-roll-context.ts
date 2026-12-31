@@ -14,6 +14,7 @@ export interface EstudosOrigin {
 }
 export type Advancement = Pick<ParanormalProgression,'survivorStage'|'level'|'nex'|'baseResources'|'benefits'|'determination'|'attributeProgression'|'rituals'> & {
   version: number; campaignRulesRevision: number; action: string; target: number;
+  option: string | null; message: string; maxHealth: number; maxMana: number; maxSanity: number;
   training?: {level:number;budget:number;used:number}[];
 };
 export type ParanormalProgression = {
@@ -24,7 +25,7 @@ export type ParanormalProgression = {
   studies?: {status?:string;entry:import('../../../core/models/agent-guide').StudyReference;amount:number}[];
   toxicology?: import('../../../core/models/paranormal-scene-rules').ToxicologyView | null;
   consciousness?: import('../renderers/paranormal/paranormal-consciousness.component').Consciousness | null;
-  survivorStage?: number; effortLimit?: number; originDefense?: number;
+  specialTraining?: RuleChoice[]; formerStage?: number; survivorStage?: number; effortLimit?: number; originDefense?: number;
   level: number; nex: number; independentNex: boolean; exposureEffort?: number;
   extraAttributes?: { additionalMovement: number; strengthDie?: string | null } | null;
   attributeProgression?: { initial: Record<string, number> | null; availableLevels: number[] } | null;
