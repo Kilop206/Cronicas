@@ -88,7 +88,11 @@ builder.Services.AddHostedService<OutboxWorker>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<SessionService>();
 builder.Services.AddScoped<PasswordRecoveryService>();
-builder.Services.AddSingleton<SmtpEmailSender>();
+builder.Services.AddHttpClient(nameof(RecoverySender))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<RecoverySender>();
+builder.Services.AddSingleton<RecoveryQueue>();
+builder.Services.AddHostedService(provider => provider.GetRequiredService<RecoveryQueue>());
 builder.Services.AddSignalR(options => options.MaximumReceiveMessageSize = 128 * 1024);
 builder.Services.AddSingleton<RoomRegistry>();
 builder.Services.AddSingleton<RoomAccessService>();
@@ -250,22 +254,30 @@ auth.MapPost("/logout", async Task<IResult> (HttpContext http, SessionService se
     return Results.NoContent();
 });
 
-auth.MapPost("/password-reset/request", async Task<IResult> (ResetRequest input, PasswordRecoveryService recovery) =>
+auth.MapPost("/password-reset/backup", async Task<IResult> (BackupRequest input, HttpContext http, PasswordRecoveryService recovery) =>
+{
+    if (CurrentUserId(http) is not { } actor) return Results.Unauthorized();
+    http.Response.Headers.CacheControl = "no-store";
+    if (input.Password is not { Length: >= 1 and <= 128 } || await recovery.IssueBackupAsync(actor, input.Password) is not { } code)
+        return Results.Problem("Confira sua senha atual.", statusCode: 400);
+    return Results.Ok(new { code });
+}).RequireRateLimiting("auth");
+
+auth.MapPost("/password-reset/request", IResult (ResetRequest input, RecoverySender recovery, RecoveryQueue queue) =>
 {
     if (!recovery.IsConfigured)
-        return Results.Problem("A recuperação por email ainda não está configurada.", statusCode: 503);
+        return Results.Problem("O envio por e-mail está indisponível. Se você guardou um código reserva, use-o para continuar.", statusCode: 503);
     var email = input.Email?.Trim().ToLowerInvariant() ?? "";
     if (!new EmailAddressAttribute().IsValid(email) || email.Length > 320)
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["email"] = ["Informe um email válido."] });
-    await recovery.RequestAsync(email);
-    return Results.Accepted();
+    return queue.TryEnqueue(email) ? Results.Accepted() : Results.Problem("Tente novamente em alguns minutos.", statusCode: 503);
 }).RequireRateLimiting("auth");
 
 auth.MapPost("/password-reset/complete", async Task<IResult> (ResetCompleteRequest input, PasswordRecoveryService recovery) =>
 {
     var email = input.Email?.Trim().ToLowerInvariant() ?? "";
     var code = input.Code?.Trim() ?? "";
-    if (!new EmailAddressAttribute().IsValid(email) || email.Length > 320 || !System.Text.RegularExpressions.Regex.IsMatch(code, "^[0-9a-fA-F]{20}$") || input.Password is null || input.Password.Length is < 12 or > 128)
+    if (!new EmailAddressAttribute().IsValid(email) || email.Length > 320 || !System.Text.RegularExpressions.Regex.IsMatch(code, "^(?:[0-9a-fA-F]{20}|[0-9a-fA-F]{32})$") || input.Password is null || input.Password.Length is < 12 or > 128)
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["reset"] = ["Verifique email, código e senha de 12 a 128 caracteres."] });
     return await recovery.CompleteAsync(email, code, input.Password)
         ? Results.NoContent()
@@ -333,6 +345,7 @@ static object ToUser(User user) => new { user.Id, user.Email, user.DisplayName, 
 
 record RegisterRequest(string Email, string DisplayName, string Password);
 record LoginRequest(string Email, string Password);
+record BackupRequest(string Password);
 record ResetRequest(string Email);
 record ResetCompleteRequest(string Email, string Code, string Password);
 record ProfileRequest(string DisplayName, string? Bio, string? AvatarUrl);

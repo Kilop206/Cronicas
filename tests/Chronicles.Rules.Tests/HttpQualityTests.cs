@@ -47,6 +47,31 @@ public static class HttpQualityTests
         Check(email.AlternateViews[0].ContentType.MediaType == "text/plain" && email.AlternateViews[1].ContentType.MediaType == "text/html", "multipart types are explicit");
         using var reader = new StreamReader(email.AlternateViews[1].ContentStream);
         var html = await reader.ReadToEndAsync(); Check(html.Contains("&lt;unsafe&gt;") && !html.Contains("<unsafe>"), "HTML does not interpolate unsafe tokens");
+        var config = new Microsoft.Extensions.Configuration.ConfigurationManager();
+        config["SMTP_FROM"] = "sender@example.test";
+        var sender = new RecoverySender(config, new MailTransport());
+        Check(!sender.IsConfigured, "sender alone is insufficient");
+        config["BREVO_API_KEY"] = "local-test-only";
+        Check(sender.IsConfigured, "HTTPS configuration");
+        await sender.SendResetCodeAsync("recipient@example.test", "0123456789ABCDEF0123");
         Console.WriteLine("HTTP quality: cache, indexing, security headers, cross-site writes and multipart email passed.");
+    }
+
+    private sealed class MailTransport : HttpMessageHandler, IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(this);
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+            var body = json.RootElement;
+            if (request.Method != HttpMethod.Post || request.RequestUri?.AbsoluteUri != "https://api.brevo.com/v3/smtp/email" ||
+                request.Headers.GetValues("api-key").Single() != "local-test-only" ||
+                body.GetProperty("sender").GetProperty("email").GetString() != "sender@example.test" ||
+                body.GetProperty("to")[0].GetProperty("email").GetString() != "recipient@example.test" ||
+                !body.GetProperty("textContent").GetString()!.Contains("0123456789ABCDEF0123") ||
+                !body.GetProperty("htmlContent").GetString()!.Contains("0123456789ABCDEF0123"))
+                throw new InvalidOperationException("Unexpected recovery transport contract.");
+            return new HttpResponseMessage(System.Net.HttpStatusCode.Created);
+        }
     }
 }

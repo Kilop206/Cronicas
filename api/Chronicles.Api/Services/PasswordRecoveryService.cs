@@ -10,33 +10,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Chronicles.Api.Services;
 
-public sealed class SmtpEmailSender(IConfiguration configuration)
-{
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(configuration["SMTP_HOST"])
-        && !string.IsNullOrWhiteSpace(configuration["SMTP_FROM"]);
-
-    public async Task SendResetCodeAsync(string destination, string code)
-    {
-        if (!IsConfigured) throw new InvalidOperationException("SMTP não configurado.");
-        using var message = RecoveryEmail.Create(configuration["SMTP_FROM"]!, destination, code);
-        using var client = new SmtpClient(configuration["SMTP_HOST"]!, configuration.GetValue("SMTP_PORT", 587))
-        {
-            EnableSsl = configuration.GetValue("SMTP_TLS", true),
-            DeliveryMethod = SmtpDeliveryMethod.Network,
-            Timeout = 10000
-        };
-        var username = configuration["SMTP_USERNAME"];
-        if (!string.IsNullOrWhiteSpace(username))
-            client.Credentials = new NetworkCredential(username, configuration["SMTP_PASSWORD"]);
-        await client.SendMailAsync(message);
-    }
-}
-
 public static class RecoveryEmail
 {
-    public static MailMessage Create(string sender, string destination, string code)
+    public const string Subject = "Seu código de recuperação — Crônicas";
+
+    public static (string Text, string Html) Body(string code)
     {
-        var message = new MailMessage(sender, destination) { Subject = "Seu código de recuperação — Crônicas", SubjectEncoding = Encoding.UTF8 };
         var text = $"Crônicas\n\nSeu código de recuperação é {code}. Ele expira em 15 minutos e pode ser usado uma vez.\n\nVolte à tela de recuperação do Crônicas e informe o código. Nunca compartilhe este código. Se você não solicitou a troca de senha, ignore esta mensagem.";
         var html = $"""
             <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"></head>
@@ -47,6 +26,13 @@ public static class RecoveryEmail
             <p>Ele expira em 15 minutos e pode ser usado uma vez.</p><p>Volte à tela de recuperação do Crônicas e informe o código. Nunca compartilhe este código.</p>
             <p>Se você não solicitou a troca de senha, ignore esta mensagem.</p></td></tr></table></body></html>
             """;
+        return (text, html);
+    }
+
+    public static MailMessage Create(string sender, string destination, string code)
+    {
+        var message = new MailMessage(new MailAddress(sender), new MailAddress(destination)) { Subject = Subject, SubjectEncoding = Encoding.UTF8 };
+        var (text, html) = Body(code);
         message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(text, Encoding.UTF8, MediaTypeNames.Text.Plain));
         message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(html, Encoding.UTF8, MediaTypeNames.Text.Html));
         return message;
@@ -54,16 +40,21 @@ public static class RecoveryEmail
 }
 
 public sealed class PasswordRecoveryService(
-    AppDbContext db, IPasswordHasher<User> hasher, SmtpEmailSender emailSender, ILogger<PasswordRecoveryService> logger, RoomAccessService rooms)
+    AppDbContext db, IPasswordHasher<User> hasher, RecoverySender emailSender, ILogger<PasswordRecoveryService> logger, RoomAccessService rooms)
 {
-    public bool IsConfigured => emailSender.IsConfigured;
+    // The user row is also locked by SessionService when issuing a session.
+    private Task<User?> LockUser(string email) => db.Users
+        .FromSqlInterpolated($"SELECT * FROM users WHERE \"Email\" = {email} AND \"ClosedAt\" IS NULL FOR UPDATE")
+        .SingleOrDefaultAsync();
 
     public async Task RequestAsync(string email)
     {
-        var user = await db.Users.SingleOrDefaultAsync(x => x.Email == email);
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var user = await LockUser(email);
         if (user is null) return;
-        var recent = await db.PasswordResetCodes.AnyAsync(x => x.UserId == user.Id && x.CreatedAt > DateTime.UtcNow.AddMinutes(-2));
-        if (recent) return;
+        var since = DateTime.UtcNow.AddMinutes(-2);
+        if (await db.PasswordResetCodes.AnyAsync(x => x.UserId == user.Id && x.CreatedAt > since &&
+            x.UsedAt == null && x.ExpiresAt != DateTime.MaxValue)) return;
         var code = Convert.ToHexString(RandomNumberGenerator.GetBytes(10));
         var reset = new PasswordResetCode
         {
@@ -73,24 +64,43 @@ public sealed class PasswordRecoveryService(
         };
         db.PasswordResetCodes.Add(reset);
         await db.SaveChangesAsync();
+        await transaction.CommitAsync();
         try
         {
             await emailSender.SendResetCodeAsync(user.Email, code);
         }
         catch (Exception exception)
         {
-            logger.LogError(exception, "Falha no envio de recuperação de senha para usuário {UserId}", user.Id);
+            logger.LogError("Falha no envio de recuperação de senha ({ErrorType}, {Status}).",
+                exception.GetType().Name, (exception as HttpRequestException)?.StatusCode);
             db.PasswordResetCodes.Remove(reset);
             await db.SaveChangesAsync();
         }
     }
 
+    // PostgreSQL infinity distinguishes a revocable backup code from a short-lived email code.
+    public async Task<string?> IssueBackupAsync(Guid id, string password)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var user = await db.Users.FromSqlInterpolated($"SELECT * FROM users WHERE \"Id\" = {id} AND \"ClosedAt\" IS NULL FOR UPDATE")
+            .SingleOrDefaultAsync();
+        if (user is null || hasher.VerifyHashedPassword(user, user.PasswordHash, password) == PasswordVerificationResult.Failed)
+            return null;
+        await db.PasswordResetCodes.Where(x => x.UserId == id && x.ExpiresAt == DateTime.MaxValue && x.UsedAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.UsedAt, DateTime.UtcNow));
+        var code = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        db.PasswordResetCodes.Add(new() { UserId = id, CodeHash = Hash(code), ExpiresAt = DateTime.MaxValue });
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        return code;
+    }
+
     public async Task<bool> CompleteAsync(string email, string code, string password)
     {
-        var user = await db.Users.SingleOrDefaultAsync(x => x.Email == email);
-        if (user is null) return false;
         var hash = Hash(code.ToUpperInvariant());
         await using var transaction = await db.Database.BeginTransactionAsync();
+        var user = await LockUser(email);
+        if (user is null) return false;
         var changed = await db.PasswordResetCodes
             .Where(x => x.UserId == user.Id && x.CodeHash == hash && x.UsedAt == null && x.ExpiresAt > DateTime.UtcNow)
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.UsedAt, DateTime.UtcNow));

@@ -30,10 +30,10 @@ public static class IdentityRecoveryTests
             seed.UserSessions.Add(new() { UserId = user.Id, TokenHash = Hash("session"), ExpiresAt = DateTime.UtcNow.AddDays(1) });
             await seed.SaveChangesAsync();
         }
-        var services = new ServiceCollection(); services.AddLogging(); services.AddSignalR();
+        var services = new ServiceCollection(); services.AddLogging(); services.AddSignalR(); services.AddHttpClient();
         using var provider = services.BuildServiceProvider();
         var rooms = new RoomAccessService(new RoomRegistry(), provider.GetRequiredService<IHubContext<CampaignRoomHub>>());
-        PasswordRecoveryService Recovery(AppDbContext db) => new(db, hasher, new SmtpEmailSender(new ConfigurationBuilder().Build()), NullLogger<PasswordRecoveryService>.Instance, rooms);
+        PasswordRecoveryService Recovery(AppDbContext db) => new(db, hasher, new RecoverySender(new ConfigurationBuilder().Build(), provider.GetRequiredService<IHttpClientFactory>()), NullLogger<PasswordRecoveryService>.Instance, rooms);
         await using (var db = context()) Check(await Recovery(db).CompleteAsync(user.Email, code.ToLowerInvariant(), "replacement-password-123"), "valid case-insensitive code succeeds");
         await using (var db = context())
         {
@@ -44,6 +44,26 @@ public static class IdentityRecoveryTests
             Check(!await Recovery(db).CompleteAsync(user.Email, code, "replayed-password-123"), "used code cannot be replayed");
             Check(!await Recovery(db).CompleteAsync(user.Email, otherCode, "second-password-123"), "older outstanding code cannot change password again");
         }
+        string backup;
+        await using (var db = context())
+        {
+            Check(await Recovery(db).IssueBackupAsync(user.Id, "previous-password-123") is null, "current password is required");
+            backup = await Recovery(db).IssueBackupAsync(user.Id, "replacement-password-123") ?? throw new InvalidOperationException();
+            var digest = Hash(backup);
+            Check(await db.PasswordResetCodes.AnyAsync(x => x.CodeHash == digest && x.UsedAt == null),
+                "single backup is persisted as a digest");
+            db.PasswordResetCodes.Add(new() { UserId = user.Id, CodeHash = Hash("11111111111111111111"),
+                ExpiresAt = DateTime.UtcNow.AddMinutes(-1) });
+            await db.SaveChangesAsync();
+        }
+        await using (var db = context())
+            Check(!await Recovery(db).CompleteAsync(user.Email, "11111111111111111111", "expired-password-123"), "expiry");
+        async Task<bool> Redeem()
+        {
+            await using var db = context();
+            return await Recovery(db).CompleteAsync(user.Email, backup, "concurrent-password-123");
+        }
+        Check((await Task.WhenAll(Redeem(), Redeem())).Count(ok => ok) == 1, "only one concurrent reset commits");
         Console.WriteLine("Password recovery: password update, all-code invalidation, session revocation and replay rejection passed.");
     }
 }
