@@ -20,6 +20,12 @@ try {
 
   await page.goto(new URL('/characters', base).href);
   await page.getByRole('heading', { name: 'Minhas fichas', exact: true }).waitFor();
+  const begin = page.getByRole('button', { name: 'Nova ficha', exact: true });
+  const openCreation = async () => {
+    await begin.click();
+    await page.getByRole('heading', {name:'Nova ficha',exact:true}).waitFor();
+  };
+  await openCreation();
   await page.getByLabel('Nome', { exact: true }).fill('Investigadora particular');
   await page.getByRole('button', { name: 'Criar personagem', exact: true }).click();
   await page.waitForURL(/\/characters\/[a-f0-9-]+$/);
@@ -60,6 +66,7 @@ try {
   await guest.close();
 
   await page.goto(new URL('/characters', base).href);
+  await openCreation();
   await page.getByLabel('Nome', { exact: true }).fill('Agente sem campanha');
   const systems = page.locator('select[name="system"]');
   await systems.selectOption('template:ordem_paranormal');
@@ -70,6 +77,7 @@ try {
   const agent = await (await context.request.get(agentPath.href)).json();
   const personalSystem = await (await context.request.get(`${agentPath.href}/system`)).json();
   assert.equal(agent.campaignId, null);
+  assert.equal(agent.fields.deslocamento, 9);
   assert.ok(agent.systemVersionId);
   assert.equal(personalSystem.templateId, 'ordem_paranormal');
   const registry = await (await context.request.get(new URL('/api/systems', base).href)).json();

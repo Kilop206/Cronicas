@@ -1,7 +1,8 @@
+import { systemChanges, systemLabels } from './system-comparison';
 import { confirmDiscard, preventUnsavedUnload } from '../../core/unsaved-changes';
 import { CocOccupationEditorComponent, isOccupationDefinition } from './coc-occupation-editor.component';
 import { CommonModule, DOCUMENT } from '@angular/common';
-import { Component, HostListener, OnInit, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
@@ -46,11 +47,39 @@ function layoutFromFields(fields: SystemField[]): SheetLayout {
     </section>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div><div *ngIf="loading()" class="loading">Carregando sistemas...</div>
     <div *ngIf="!loading() && !error() && !systems().length" class="empty-state"><h2>Nenhum sistema criado</h2><p>Comece com uma ficha livre ou modele uma ficha estruturada do seu jeito.</p><a routerLink="/systems/new" class="button">Criar meu sistema</a></div>
-    <div class="system-grid"><a *ngFor="let system of systems()" [routerLink]="['/systems', system.id]" class="system-card"><span class="overline">{{ system.managedEdition ? 'BASE CRÔNICAS' : system.equivalent ? 'CÓPIA DA BASE' : system.layout ? 'FICHA DIAGRAMADA' : system.fields.length ? 'FICHA ESTRUTURADA' : 'FICHA LIVRE' }}</span><h2>{{ system.name }}</h2><p>{{ system.description || 'Sistema sem descrição.' }}</p><small>{{ system.templateId ? system.rulesetVersion + " · modelo v" + system.templateVersion + " · " : "" }}{{system.managedEdition ? 'Edição fixa' : 'Personalizado'}} · rev. {{system.revision}} · {{system.updatedAt|date:'dd/MM/yyyy'}} · {{ system.fields.length }} campos · abrir →</small><small *ngIf="system.duplicateOf">Definição idêntica a {{original(system.duplicateOf)}}. Vínculos preservados.</small></a></div>
+    @if (systems().length > 1) {
+      <details class="editor-panel">
+        <summary>Comparar definições</summary>
+        <label>Referência<select #first (change)="left.set(first.value)">
+          <option value="">Selecione a referência</option>
+          @for (s of systems(); track s.id) { <option [value]="s.id">{{labels().get(s.id)}}</option> }
+        </select></label>
+        <label>Variante<select #second (change)="right.set(second.value)">
+          <option value="">Selecione a variante</option>
+          @for (s of systems(); track s.id) { <option [value]="s.id">{{labels().get(s.id)}}</option> }
+        </select></label>
+        <div aria-live="polite">
+          @if (changes(); as differences) {
+            <ul>@for (line of differences; track $index) { <li>{{line}}</li> } @empty {
+              <li>As estruturas comparadas são idênticas. Os vínculos continuam independentes.</li>
+            }</ul>
+          } @else { <p>Escolha duas definições diferentes para ver as alterações da referência para a variante.</p> }
+        </div>
+      </details>
+    }
+    <div class="system-grid"><a *ngFor="let system of systems()" [routerLink]="['/systems', system.id]" class="system-card"><span class="overline">{{ system.managedEdition ? 'BASE CRÔNICAS' : system.equivalent ? 'CÓPIA DA BASE' : system.layout ? 'FICHA DIAGRAMADA' : system.fields.length ? 'FICHA ESTRUTURADA' : 'FICHA LIVRE' }}</span><h2>{{ system.name }}</h2><p>{{ system.description || 'Sistema sem descrição.' }}</p><small>{{labels().get(system.id)}} · {{system.fields.length}} campos</small><small *ngIf="system.duplicateOf">Definição idêntica a {{original(system.duplicateOf)}}. Vínculos preservados.</small></a></div>
   </main>`, styles: [`.template-catalog { margin: 30px 0 42px; } .template-catalog .section-heading { margin-bottom: 18px; }`] })
 export class SystemsPage implements OnInit {
   private api = inject(ApiService); systems = signal<RpgSystem[]>([]); loading = signal(true); error = signal('');
-  original(id:string){return this.systems().find(s=>s.id===id)?.name||'outra revisão';}
+  readonly labels = computed(() => systemLabels(this.systems()));
+  readonly left = signal('');
+  readonly right = signal('');
+  readonly changes = computed(() => {
+    const a = this.systems().find(s => s.id === this.left());
+    const b = this.systems().find(s => s.id === this.right());
+    return a && b && a !== b ? systemChanges(a,b) : null;
+  });
+  original(id:string){return this.labels().get(id)||'outra revisão';}
   templates = SHEET_TEMPLATES;
   private router = inject(Router);
   openBase() {
@@ -66,7 +95,7 @@ export class SystemsPage implements OnInit {
 
 @Component({ standalone: true, imports: [CocOccupationEditorComponent, CommonModule, FormsModule, RouterLink, SheetLayoutDesignerComponent, SheetLayoutPreviewComponent,ParanormalThreatEditorComponent], template: `
   <main class="page system-designer"><a routerLink="/systems" class="back-link">← Seus sistemas</a>
-    <div class="page-heading"><div><span class="overline">ATELIÊ DE FICHAS</span><h1>{{ isNew ? 'Criar sistema' : name }}</h1><p>Desenhe a organização da ficha sem código executável. Cada campo é validado pela API.</p></div><a *ngIf="!isNew && !loading() && !readonly() && !error()" routerLink="/characters" [queryParams]="{ system: id }" class="button">Criar ficha pessoal</a></div>
+    <div class="page-heading"><div><span class="overline">ATELIÊ DE FICHAS</span><h1>{{ isNew ? 'Criar sistema' : name }}</h1><p>Desenhe a organização da ficha sem código executável. Cada campo é validado pela API.</p></div><a *ngIf="!isNew && !loading() && ownsSystem() && !error()" routerLink="/characters" [queryParams]="{ system: id }" class="button">Criar ficha pessoal</a></div>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div><div *ngIf="loading()" class="loading">Abrindo sistema...</div>
     <p *ngIf="managedEdition" class="notice">Base Crônicas · {{managedEdition}} · edição fixa.
       <a routerLink="/systems/new" [queryParams]="{preset:'ordem_paranormal'}">Criar uma personalização</a>
@@ -201,7 +230,8 @@ export class SystemEditorPage implements OnInit {
   addNpcTemplate() { if (this.npcTemplates.length >= 12) return; this.npcTemplates.push({ id: `npc_${crypto.randomUUID().replaceAll('-', '')}`, name: 'Novo modelo', appearance: '', personality: '', motivation: '', relationships: '', location: '', status: 'active', visibility: 'gm', health: 10, maxHealth: 10 }); }
   addThreatToTemplate(npc:NpcTemplate){npc.sheet=blankThreatSheet();this.saved.set(false);}
   removeNpcTemplate(index: number) { this.npcTemplates.splice(index, 1); }
-  readonly() { return !this.isNew && (!!this.managedEdition || this.ownerId !== this.api.user()?.id); }
+  ownsSystem() { return !!this.ownerId && this.ownerId === this.api.user()?.id; }
+  readonly() { return !this.isNew && (!!this.managedEdition || !this.ownsSystem()); }
   matchingTemplate() { return this.templates.find(template => template.id === this.templateId && template.version === this.templateVersion) || null; }
   latestRulesTemplate() { if (this.isNew || this.readonly() || this.mode !== 'structured' || this.templateId === 'dnd_5e' && this.rulesetVersion !== '2014') return null; return this.templates.find(template => template.id === this.templateId && template.version > this.templateVersion) || null; }
   prepareRulesUpgrade() {
