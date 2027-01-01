@@ -7,13 +7,51 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ApiService, apiError } from '../../api';
 import { ParanormalCampaignRules } from '../../core/models/paranormal-campaign-rules';
 
+import { Workspace } from '../../core/workspace';
+import { RuleProfile, collectProfile, profileKeys, profileLabels, validateProfile } from './rule-profiles';
+
 @Component({
   selector: 'app-paranormal-campaign-rules', imports: [CommonModule, FormsModule, RouterLink], template: `
     <details class="editor-panel"><summary>Regras de Ordem Paranormal 1.3</summary>
-      <form *ngIf="document() as value" #form="ngForm" (ngSubmit)="save()">
+      <form *ngIf="document() as value" #form="ngForm" (ngSubmit)="save()" (input)="saved.set(false)" (change)="saved.set(false)">
         <fieldset [disabled]="busy() || !canEdit">
           <legend>Progressão da campanha</legend>
-          <button type="button" *ngIf="canEdit" (click)="alpha(value)">Preencher Alpha &amp; Ômega</button>
+          @if (canEdit) {
+            <button type="button" (click)="alpha(value)">Preencher Alpha &amp; Ômega</button>
+            <details class="profiles">
+              <summary>Perfis de progressão</summary>
+              <p>Guarde limites, patente, livros e regras opcionais nesta conta e neste navegador. Aprovações e restrições individuais permanecem na campanha.</p>
+              <label>Nome do perfil<input maxlength="60" name="profile" [(ngModel)]="profileName" (keydown.enter)="$event.preventDefault(); storeProfile(value)"></label>
+              <div class="selection">
+                <button type="button" (click)="storeProfile(value)">Guardar perfil</button>
+                <label>Importar perfil JSON<input type="file" accept=".json" (change)="importProfile($event)"></label>
+              </div>
+              @for (profile of profiles(); track profile.name) {
+                <div class="selection">
+                  <strong>{{profile.name}}</strong>
+                  <button type="button" (click)="review(profile)">Comparar</button>
+                  <button type="button" (click)="storeProfile(profile.rules, profile.name)">Duplicar</button>
+                  <button type="button" (click)="exportProfile(profile)">Exportar</button>
+                  <button type="button" (click)="removeProfile(profile)">Excluir perfil</button>
+                </div>
+              }
+            </details>
+            @if (profileMessage()) { <p role="status">{{profileMessage()}}</p> }
+            @if (proposal(); as candidate) {
+              <section class="profiles" aria-label="Comparação do perfil">
+                <h3>{{candidate.name}}</h3>
+                @for (row of differences(value, candidate); track row.label) {
+                  <p><strong>{{row.label}}</strong> · {{row.before}} → {{row.after}}</p>
+                } @empty { <p>A configuração já corresponde a este perfil.</p> }
+                <p>Confira as diferenças. A campanha só muda ao salvar as regras.</p>
+                <div class="selection">
+                  <button type="button" (click)="fill(value, candidate)">Aplicar ao formulário</button>
+                  <button type="button" (click)="proposal.set(null)">Cancelar</button>
+                  @if (imported) { <button type="button" (click)="storeProfile(candidate.rules)">Guardar importação</button> }
+                </div>
+              </section>
+            }
+          }
           <label class="check"><input type="checkbox" name="free" [(ngModel)]="value.allowFreeCreation">Permitir criação livre</label>
           <label class="check"><input type="checkbox" name="quota" [(ngModel)]="value.requireRequisitionApproval">Somente o mestre pode registrar requisições acima da cota da patente</label>
           <label class="check"><input type="checkbox" name="load" [(ngModel)]="value.allowMasterOverload">Permitir ao mestre registrar carga acima do máximo</label>
@@ -75,7 +113,7 @@ import { ParanormalCampaignRules } from '../../core/models/paranormal-campaign-r
           </details>
           <label>Regras e aprovações da mesa<textarea name="customRules" [(ngModel)]="value.customRules" maxlength="4000" rows="4"></textarea></label>
         </fieldset>
-        <button *ngIf="canEdit" class="button button-small" [disabled]="busy() || form.invalid">Salvar regras de Ordem</button>
+        <button *ngIf="canEdit" class="button button-small" [disabled]="busy() || form.invalid || !!proposal()">Salvar regras de Ordem</button>
       </form>
       @if (settings?.approvedReleases?.length) {
         <h3>Homebrews aprovados</h3>
@@ -86,7 +124,7 @@ import { ParanormalCampaignRules } from '../../core/models/paranormal-campaign-r
       <p *ngIf="error()" role="alert" class="form-error">{{error()}}</p>
       <p *ngIf="saved()" role="status">Regras da campanha salvas.</p>
     </details>`,
-  styles: [`.options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:6px}.options span,.selection button{overflow-wrap:anywhere;min-width:0}.options small{display:block}.selection{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-block:8px}.limits select{max-width:100%}fieldset{margin-block:12px;padding:12px;border:1px solid var(--border);min-inline-size:0}summary{cursor:pointer;font-weight:600}.limits{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}.check{display:flex;align-items:center;gap:8px}.check input{width:auto;margin:0}`]
+  styles: [`.profiles{margin-block:1rem;overflow-wrap:anywhere}.profiles input,.profiles label{min-width:0;max-width:100%}.options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:6px}.options span,.selection button{overflow-wrap:anywhere;min-width:0}.options small{display:block}.selection{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-block:8px}.limits select{max-width:100%}fieldset{margin-block:12px;padding:12px;border:1px solid var(--border);min-inline-size:0}summary{cursor:pointer;font-weight:600}.limits{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}.check{display:flex;align-items:center;gap:8px}.check input{width:auto;margin:0}`]
 })
 export class ParanormalCampaignRulesComponent implements OnInit {
   @Input({ required: true }) campaignId!: string;
@@ -126,13 +164,86 @@ export class ParanormalCampaignRulesComponent implements OnInit {
     if (next.length) value.allowedMaterials = next;
     else (event.target as HTMLInputElement).checked = true;
   }
+  private workspace = inject(Workspace);
+  private profileKey = 'ordem.profiles.v1';
+  profileName = '';
+  profiles = signal<RuleProfile[]>([]);
+  proposal = signal<RuleProfile | null>(null);
+  profileMessage = signal('');
+  imported = false;
+  private checked(profile: RuleProfile) {
+    return validateProfile(profile, this.ranks, [...this.core, ...this.studies], this.materials);
+  }
+  private persist(list: RuleProfile[]) {
+    if (list.length > 40 || !this.workspace.set(this.profileKey, JSON.stringify(list))) {
+      this.profileMessage.set('Sem espaço para o perfil. Guarde até 40 perfis por navegador.'); return;
+    }
+    this.profiles.set(list);
+    this.profileMessage.set('Biblioteca local atualizada.');
+  }
+  storeProfile(source: RuleProfile['rules'], duplicate?: string) {
+    let name = this.profileName.trim();
+    if (duplicate) {
+      let i = 2;
+      do { name = duplicate.slice(0, 52) + ' · ' + i++; } while (this.profiles().some(p => p.name === name));
+    }
+    if (!name || this.profiles().some(p => p.name === name)) {
+      this.profileMessage.set('Use um nome que ainda não esteja na biblioteca.'); return;
+    }
+    try {
+      const profile = this.checked({format:'cronicas.ordem-1.3/1', name, rules:source});
+      this.persist([...this.profiles(), profile]);
+    } catch { this.profileMessage.set('Confira os limites, a patente e as regras antes de guardar.'); }
+  }
+  removeProfile(profile: RuleProfile) {
+    if (!confirm('Excluir o perfil local “' + profile.name + '”? As campanhas não serão alteradas.')) return;
+    this.persist(this.profiles().filter(p => p !== profile));
+    if (this.proposal() === profile) this.proposal.set(null);
+  }
+  exportProfile(profile: RuleProfile) {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(profile,null,2)], {type:'application/json'}));
+    link.download = 'perfil-ordem.json'; link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+  async importProfile(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0]; input.value = '';
+    if (!file) return;
+    this.proposal.set(null);
+    try {
+      if (file.size > 32768) throw new Error();
+      const profile = this.checked(JSON.parse(await file.text()));
+      this.profileName = profile.name;
+      this.review(profile, true);
+    } catch { this.profileMessage.set('Perfil inválido. Use JSON de Ordem 1.3 com até 32 KiB e regras reconhecidas.'); }
+  }
+  review(profile: RuleProfile, imported = false) {
+    this.imported = imported; this.proposal.set(profile); this.profileMessage.set('');
+  }
+  differences(value: ParanormalCampaignRules, profile: RuleProfile) {
+    const labels = new Map([...this.core, ...this.studies, ...this.materials, ...this.ranks].map(([k,v]) => [k,v]));
+    const describe = (v: number | string | string[], key: string) => Array.isArray(v)
+      ? v.map(id => labels.get(id) ?? id).join(', ') || (key === 'allowedMaterials' ? 'Sem restrição' : 'Nenhuma')
+      : labels.get(String(v)) ?? String(v);
+    const before = collectProfile(value);
+    return profileKeys.filter(k => JSON.stringify(before[k]) !== JSON.stringify(profile.rules[k]))
+      .map(k => ({label:profileLabels[k],before:describe(before[k],k),after:describe(profile.rules[k],k)}));
+  }
+  fill(value: ParanormalCampaignRules, profile: RuleProfile) {
+    if (!this.canEdit || this.busy()) return;
+    Object.assign(value, collectProfile(profile.rules));
+    this.saved.set(false); this.proposal.set(null);
+    this.profileMessage.set('Perfil aplicado ao formulário. Salve as regras para confirmar.');
+  }
   alpha(value: ParanormalCampaignRules) {
-    Object.assign(value, { initialLevel: 14, maximumLevel: 20, initialNex: Math.min(65, value.initialNex), creationNexLimit: 65,
-      maximumNex: 99, initialRank: 'oficial-de-operacoes', extraParanormalPowers: 2,
-      allowedMaterials: [...new Set([...value.allowedMaterials, ...this.materials.map(pair => pair[0])])],
-      options: [...new Set([...value.options, 'nex-experiencia', 'combate-narrativo', 'municao', 'inspiracao-resoluta',
-        'rituais-desconhecidos', 'estudos-todas', 'transcender-separado'])] });
-    this.saved.set(false);
+    this.review({name:'Alpha & Ômega',format:'cronicas.ordem-1.3/1',rules:collectProfile({
+      initialLevel:14, maximumLevel:20, initialNex:Math.min(65, value.initialNex ?? 5), creationNexLimit:65,
+      maximumNex:99, initialRank:'oficial-de-operacoes', extraParanormalPowers:2,
+      allowedMaterials:this.materials.map(pair => pair[0]),
+      options:[...new Set([...value.options,'nex-experiencia','combate-narrativo','municao','inspiracao-resoluta',
+        'rituais-desconhecidos','estudos-todas','transcender-separado','guia-ameacas'])]
+    })});
   }
   readonly restrictions = [
     { key: 'allowedClasses', label: 'Classes (combatente, especialista, ocultista, sobrevivente)' }, { key: 'allowedEquipment', label: 'Equipamentos permitidos' },
@@ -170,6 +281,12 @@ export class ParanormalCampaignRulesComponent implements OnInit {
     this.saved.set(false);
   }
   ngOnInit() {
+    if (this.canEdit) {
+      try {
+        const entries: RuleProfile[] = JSON.parse(this.workspace.get(this.profileKey, '[]'));
+        this.profiles.set(entries.slice(0,40).map(p => this.checked(p)));
+      } catch { this.profileMessage.set('Falha ao ler os perfis deste navegador.'); }
+    }
     this.api.paranormalCampaignRules(this.campaignId).subscribe({
       next: doc => { this.revision = doc.revision; this.document.set(doc.settings); },
       error: error => this.error.set(apiError(error))
@@ -201,7 +318,7 @@ export class ParanormalCampaignRulesComponent implements OnInit {
     this.saved.set(false);
   }
   save() {
-    if (this.busy() || !this.canEdit || !this.settings) return;
+    if (this.proposal() || this.busy() || !this.canEdit || !this.settings) return;
     this.busy.set(true); this.error.set(''); this.saved.set(false);
     this.api.saveParanormalCampaignRules(this.campaignId, this.revision, this.settings)
       .pipe(finalize(() => this.busy.set(false))).subscribe({

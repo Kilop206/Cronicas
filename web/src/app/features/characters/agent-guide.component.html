@@ -7,11 +7,24 @@
     <small role="status">{{refreshing() ? "Carregando opções…" : status}}</small>
     <button type="button" class="text-link" [disabled]="saving()" (click)="discard()">Descartar rascunho</button>
     <fieldset [disabled]="saving() || refreshing()">
-      <label>Etapa
-        <select [ngModel]="step" (ngModelChange)="go($event)">
-          @for (title of steps; track title) { <option [ngValue]="$index">{{$index+1}} · {{title}}</option> }
-        </select>
-      </label>
+      <nav class="steps" aria-label="Etapas de criação">
+        @for (title of steps; track title) {
+          <button type="button" [attr.aria-current]="step === $index ? 'step' : null" (click)="go($index)"
+            [attr.aria-label]="($index+1) + ' · ' + title" [attr.aria-describedby]="'step-state-' + $index">
+            <b>{{$index + 1}}</b>
+            <span><strong>{{title}}</strong><small [id]="'step-state-' + $index">{{stepState($index)}}</small></span>
+          </button>
+        }
+      </nav>
+      <details class="preview">
+        <summary>Resumo da ficha · {{classLabel() || 'Escolha a classe'}} @if (preview(); as plan) { · {{plan.conflicts.length}} pendência(s) }</summary>
+        <p>{{draft.name || 'Sem nome'}} · {{origin()?.label || 'Origem a definir'}} · {{draft.path ? label(draft.path) : 'Sem trilha'}}</p>
+        <div class="flow">
+          @for (key of attributes; track key) { <span>{{labels[$index]}} {{draft.attributes[key]}}</span> }
+        </div>
+        <p>Perícias à escolha selecionadas · {{draft.training.choices.length}} · Poderes {{draft.powers.length}} · Rituais {{draft.rituals.length}} · Equipamentos {{draft.equipment.length}}</p>
+        @if (preview(); as plan) { @for (problem of plan.conflicts; track $index) { <p>{{problem}}</p> } }
+      </details>
       @if (preview(); as p) {
         <div class="flow stats">
           <strong>{{survivor() ? "Estágio 1" : "Nível " + p.progression.level}} · NEX {{p.progression.nex}}%</strong>

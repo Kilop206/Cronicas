@@ -46,6 +46,18 @@ const sheet = id => 'characters/'+id;
 const rules = async id => (await call(sheet(id)+'/rules',player)).rules.progression;
 const command = (user,c,action,amount,option,status=200) => call(sheet(c.id)+'/rules',user,
   {expectedVersion:c.version,command:{action,amount,option}},status);
+for (const [fields, speed] of [[{},9],[{deslocamento:0},0],[{deslocamento:12},12]]) {
+  const free = await call(path+'/characters',player,{name:'Agente livre',health:1,maxHealth:1,sanity:1,maxSanity:1,mana:1,maxMana:1,fields},201);
+  assert.equal((await call(sheet(free.id),player)).fields.deslocamento,speed);
+}
+const aligned = await request(agent('combatente'));
+await command(player,aligned,'limits-pin',2,'pv',400);
+const locked = (await command(player,aligned,'limits-pin',1,'pv')).character;
+await command(player,aligned,'limits-pin',0,'pv',409);
+const advanced = (await command(player,locked,'nex-advance',10,null)).character;
+assert.deepEqual([advanced.maxHealth,advanced.maxMana,advanced.maxSanity],[22,8,15]);
+assert.equal((await call(sheet(advanced.id)+'/rules',player)).rules.state.op_fixo_pv,1);
+await command(player,advanced,'limits-pin',0,'pv');
 for (const [id,nex,expected] of [['combatente',5,[22,4,12]],['especialista',5,[18,5,16]],['ocultista',65,[62,78,80]]]) {
   const draft = agent(id,nex);
   const plan = await preview(draft);
@@ -305,7 +317,11 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     };
     await open();
     const guide = page.locator('app-agent-guide');
-    const step = title => guide.getByRole('combobox').first().selectOption({label:title});
+    const step = async title => {
+      const move = guide.getByRole('button',{name:title,exact:true});
+      await move.click();
+      await guide.locator('nav [aria-current="step"][aria-label="'+title+'"]').waitFor();
+    };
     const button = name => guide.getByRole('button',{name});
     await guide.getByLabel('Nome do agente').fill('Agente de revisão');
     await guide.getByLabel('NEX (%)').fill('65');
@@ -437,12 +453,35 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     await screen.goto(new URL('/campaigns/'+campaign.id+'/settings',url).href);
     const editor = screen.locator('app-paranormal-campaign-rules');
     await editor.getByText('Regras de Ordem Paranormal 1.3',{exact:true}).click();
+    await editor.getByText('Preencher Alpha & Ômega').click();
+    const compare = editor.getByRole('region',{name:'Comparação do perfil'});
+    await compare.getByText(/Guia de Criação de Ameaças/).waitFor();
+    assert.equal(await editor.getByRole('button',{name:'Salvar regras de Ordem'}).isDisabled(),true);
+    await compare.getByText('Cancelar').click();
+    await editor.getByText('Preencher Alpha & Ômega').click();
+    await compare.getByText('Aplicar ao formulário').click();
+    assert.equal(await editor.getByLabel('Nível inicial').inputValue(),'14');
+    await editor.getByText('Perfis de progressão').click();
+    await editor.getByLabel('Nome do perfil').fill('Revisão de teste');
+    await editor.getByRole('button',{name:'Guardar perfil'}).click();
+    await editor.getByRole('button',{name:'Duplicar',exact:true}).click();
+    await editor.getByText('Revisão de teste · 2',{exact:true}).waitFor();
+    const downloaded = screen.waitForEvent('download');
+    await editor.getByRole('button',{name:'Exportar',exact:true}).first().click();
+    const profileFile = await (await downloaded).path();
+    await editor.getByLabel('Nível inicial').fill('1');
+    await editor.getByLabel('Importar perfil JSON').setInputFiles(profileFile);
+    await compare.getByText(/1 → 14/).waitFor();
+    await compare.getByText('Aplicar ao formulário').click();
     await editor.getByText('Selecionar conteúdo e aprovações').click();
     await editor.getByLabel('Pesquisar por nome ou fonte').fill('academico');
     await editor.getByRole('checkbox',{name:/Acadêmico/}).check();
     await editor.getByRole('button',{name:'Salvar regras de Ordem'}).click();
     await editor.getByText('Regras da campanha salvas.').waitFor();
     const revision = await call(rulesPath,owner);
+    assert.equal(revision.settings.initialLevel,14);
+    assert.equal(revision.settings.creationNexLimit,65);
+    assert.ok(['guia-ameacas','combate-narrativo','nex-experiencia','estudos-todas'].every(key => revision.settings.options.includes(key)));
     assert.deepEqual(revision.settings.allowedOrigins,['academico']);
     await call(rulesPath,owner,{expectedRevision:revision.revision,settings:{...settings,allowedMaterials:materials,options:['determinacao','municao']}},200,'PUT');
     await page.goto(new URL('/campaigns/'+campaign.id+'/characters',url).href);

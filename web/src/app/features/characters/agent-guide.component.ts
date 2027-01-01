@@ -9,6 +9,19 @@ import { Draft, GuideOptions, PickAt, Proposal, matchesClass, requirement, searc
   selector: 'app-agent-guide', imports: [FormsModule], templateUrl: './agent-guide.component.html',
   styles: [`
     :host { display:block; min-width:0 }
+    .steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr)); gap:.25rem }
+    .steps button { min-width:0; display:flex; align-items:center; gap:.375rem; text-align:left;
+      padding:.4rem; border-radius:.4rem; color:var(--muted); background:var(--surface); }
+    .steps button[aria-current] { color:var(--text); box-shadow:inset 0 0 0 2px var(--accent) }
+    .steps strong { font-size:.875rem; display:block; color:inherit }
+    .steps small { display:block; font-size:.75rem }
+    .steps b { font-variant-numeric:tabular-nums; font-size:.875rem }
+    .preview { background:var(--surface); padding:.5rem; border-radius:.4rem; margin-block:.5rem }
+    .preview summary { cursor:pointer; font-weight:600 }
+    @media(max-width:480px) {
+      .steps { grid-template-columns:repeat(2,minmax(0,1fr)) }
+      .steps button { min-height:44px; padding:.25rem }
+    }
     .flow { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin-block:.8rem }
     .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap:.65rem }
     fieldset { min-width:0; border:0; padding:0; margin:1rem 0 }
@@ -111,7 +124,18 @@ export class AgentGuideComponent implements OnInit, OnDestroy {
     try { localStorage.removeItem(this.key); this.back.emit(); }
     catch { this.error.set('Não foi possível apagar o rascunho local.'); }
   }
+  readonly visitedSteps = new Set<number>();
+  classLabel() { return this.options()?.classes.find(item => item.value === this.draft.classId)?.label; }
+  stepState(index: number) {
+    if (index === this.step) return 'Atual';
+    if (index === 0 && (!this.availableClass() || this.draft.name.trim().length < 2)) return 'Pendente';
+    if (index === 1 && this.points() !== this.initialPoints()) return 'Ajustar pontos';
+    if (index === 2 && !this.draft.training.originId && !this.survivor()) return 'Pendente';
+    if (index === 9 && this.preview()?.conflicts.length) return 'Revisar escolhas';
+    return this.visitedSteps.has(index) ? 'Visitada' : 'A revisar';
+  }
   go(step: number) {
+    this.visitedSteps.add(this.step);
     this.step = step;
     this.query = this.source = '';
     this.stage = 0;
