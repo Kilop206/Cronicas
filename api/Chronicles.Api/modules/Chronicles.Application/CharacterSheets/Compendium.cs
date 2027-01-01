@@ -38,14 +38,42 @@ public static class Compendium
             : word.AsSpan(i + (word.Length > term.Length ? 1 : 0)).SequenceEqual(term.AsSpan(i + (term.Length > word.Length ? 1 : 0)));
     }
 
-    public static object Find(string? q, string? kind, string? source, int? page, string? keys)
+    // A definition is already authorized by the caller. Never cache a private catalogue across accounts.
+    public static object ForEdition(Guid id, string name, SystemDefinition definition, string? q,
+        string? kind, string? source, int? page, string? keys)
+    {
+        var entries = new List<Reference>();
+        var origin = definition.RulesetVersion is { } rules ? $"{name} · {rules}" : name;
+        foreach (var field in definition.Fields.Where(f => f.EditRole is not ("gm" or "master")))
+        {
+            var info = new List<string>();
+            if (field.Min.HasValue) info.Add($"Mínimo {field.Min}");
+            if (field.Max.HasValue) info.Add($"Máximo {field.Max}");
+            if (field.Options is { Length: > 0 }) info.Add("Opções · " + string.Join(", ", field.Options));
+            if (field.Columns is { Length: > 0 }) info.Add("Colunas · " + string.Join(", ", field.Columns.Select(c => c.Label)));
+            if (!string.IsNullOrWhiteSpace(field.Formula)) info.Add("Cálculo · " + field.Formula);
+            if (!string.IsNullOrWhiteSpace(field.RollExpression)) info.Add("Rolagem · " + field.RollExpression);
+            if (info.Count == 0) info.Add("Campo da ficha · " + field.Section);
+            entries.Add(new($"{id:N}/f/{field.Key}", field.Label, field.Section, origin, null, string.Join(" · ", info)));
+        }
+        foreach (var job in definition.CthulhuOccupations?.Occupations ?? [])
+            entries.Add(new($"{id:N}/o/{job.Id}", job.Name, "Ocupações", origin, null,
+                $"Pontos · {job.Points} · Crédito {job.CreditMin}–{job.CreditMax} · " + string.Join(", ", job.Slots.Select(s => s.Label))));
+        return Filter(entries.OrderBy(e => e.Name, StringComparer.Create(CultureInfo.GetCultureInfo("pt-BR"), true)).ToArray(),
+            q, kind, source, page, keys, scoped: true);
+    }
+
+    public static object Find(string? q, string? kind, string? source, int? page, string? keys) =>
+        Filter(Catalogue.Value, q, kind, source, page, keys, scoped: false);
+
+    private static object Filter(Reference[] references, string? q, string? kind, string? source, int? page, string? keys, bool scoped)
     {
         var term = Fold(q?.Trim() ?? "");
         var current = Math.Clamp(page ?? 1, 1, 10000);
         var ids = keys?.Split('|', StringSplitOptions.RemoveEmptyEntries);
-        var rows = Catalogue.Value.Where(e => (ids is not {Length: >0} || ids.Contains(e.Kind + ":" + e.Id)) && (string.IsNullOrEmpty(kind) || kind == e.Kind) &&
+        var rows = references.Where(e => (ids is not {Length: >0} || ids.Contains(scoped ? e.Id : e.Kind + ":" + e.Id)) && (string.IsNullOrEmpty(kind) || kind == e.Kind) &&
             (string.IsNullOrEmpty(source) || source == e.Source) && (Fold(e.Name + " " + e.Summary).Contains(term) || Fold(e.Name).Split(' ').Any(w => Near(w, term)))).ToArray();
         return new { Items = rows.Skip((current - 1) * 24).Take(24), Total = rows.Length, Page = current,
-            Kinds = Catalogue.Value.Select(e => e.Kind).Distinct().Order(), Sources = Catalogue.Value.Select(e => e.Source).Distinct() };
+            Kinds = references.Select(e => e.Kind).Distinct().Order(), Sources = references.Select(e => e.Source).Distinct() };
     }
 }

@@ -169,7 +169,7 @@ export class Workspace {
   versions(id: string) {
     return this.http.get<{ updatedAt: string; value: NarrativeInput }[]>('/api/entries/' + id + '/versions');
   }
-  catalogue(q: string, kind: string, source: string, page: number, keys = '') {
-    return this.http.get<Catalogue>('/api/compendium', { params: { q, kind, source, page, keys } });
+  catalogue(q: string, kind: string, source: string, page: number, keys = '', systemId = '') {
+    return this.http.get<Catalogue>('/api/compendium', { params: { q, kind, source, page, keys, ...(systemId && {systemId}) } });
   }
 }

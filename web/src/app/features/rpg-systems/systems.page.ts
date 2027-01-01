@@ -57,7 +57,7 @@ function layoutFromFields(fields: SystemField[]): SheetLayout {
             <details><summary>Opções da edição</summary>
               <div class="cr-actions">
                 <a class="text-link" [routerLink]="['/systems',item.id]">Consultar definição</a>
-                @if (item.templateId === 'ordem_paranormal') { <a class="text-link" routerLink="/compendium">Compêndio</a> }
+                <a class="text-link" routerLink="/compendium" [queryParams]="{system:item.id}">Compêndio</a>
                 <a class="text-link" routerLink="/systems/new" [queryParams]="{preset:item.templateId,source:item.id}">Criar variante independente</a>
               </div>
             </details>
@@ -80,6 +80,7 @@ function layoutFromFields(fields: SystemField[]): SheetLayout {
               @for (item of group; track item.id) {
                 <div class="cr-actions">
                   <a class="text-link" [routerLink]="['/homebrews',item.id]">Versão {{item.publicationVersion}} · Ver alterações</a>
+                  <a class="text-link" routerLink="/compendium" [queryParams]="{system:item.id}">Compêndio</a>
                   <a class="button button-small" routerLink="/characters" [queryParams]="{system:item.id}">Criar ficha</a>
                   <a class="text-link" routerLink="/campaigns/new" [queryParams]="{system:item.id}">Criar campanha</a>
                 </div>
@@ -219,7 +220,7 @@ export class SystemsPage implements OnInit {
           } @else {
             <a routerLink="/homebrews">Explorar homebrews</a>
           }
-          @if (templateId === 'ordem_paranormal') { <a routerLink="/compendium">Consultar compêndio</a> }
+          <a routerLink="/compendium" [queryParams]="{system:id}">Consultar compêndio</a>
         </div>
         <details><summary>Campos desta versão ({{fields.length}})</summary>
           <dl>@for (field of fields; track field.key) { <dt>{{field.label}}</dt><dd>{{field.section}} @if (field.formula) { · {{field.formula}} }</dd> }</dl>

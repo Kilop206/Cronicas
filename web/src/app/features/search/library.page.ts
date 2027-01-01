@@ -4,7 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription, finalize } from 'rxjs';
 import { Workspace, Space, SheetRow, Catalogue, Reference, readable } from '../../core/workspace';
-import { apiError } from '../../api';
+import { ApiService, apiError, CatalogItem } from '../../api';
+import { systemLabels } from '../rpg-systems/system-comparison';
 import { SheetTransfersComponent } from '../characters/character-management.component';
 import { Icon } from '../../layouts/ui';
 import { narrativeHeading } from '../session/narrative-sections';
@@ -73,10 +74,20 @@ import { narrativeHeading } from '../session/narrative-sections';
       }
     } @else {
       <div class="cr-row">
-        <h2>Ordem Paranormal RPG · 1.3</h2>
+        <h2>{{ label() }}</h2>
         <a routerLink="/homebrews" class="text-link">Consultar homebrews</a>
       </div>
+      @if (catalogueIssue()) { <p role="alert">Não foi possível listar as edições. Recarregue a página para tentar novamente.</p> }
+      @if (!isOrder()) { <p>Consulte os campos, fórmulas e ocupações disponíveis nesta definição. Os resultados respeitam a versão escolhida.</p> }
       <div class="cr-filters">
+        <label>Sistema e versão
+          <select [ngModel]="edition" (ngModelChange)="selectEdition($event)">
+            @if (!editions().length) { <option value="">Ordem Paranormal RPG · 1.3</option> }
+            @for (entry of editions(); track entry.id) {
+              <option [value]="entry.id">{{labels.get(entry.id)}}</option>
+            }
+          </select>
+        </label>
         <label
           >Pesquisar<input
             type="search"
@@ -127,10 +138,15 @@ import { narrativeHeading } from '../session/narrative-sections';
               </div>
               <details (toggle)="remember($event, item)">
                 <summary>{{ item.name }}</summary>
-                <p>{{ read(item.summary) }}</p>
-                <button class="text-link" (click)="choose(item, picker)">Consultar em uma ficha</button>
+                @if (isOrder()) {
+                  <p>{{ read(item.summary) }}</p>
+                  <button class="text-link" (click)="choose(item, picker)">Consultar em uma ficha</button>
+                } @else {
+                  <p>{{ item.summary }}</p>
+                  <a class="text-link" routerLink="/characters" [queryParams]="{system:edition}">Criar ficha nesta versão</a>
+                }
               </details>
-              <small>{{ read(item.source) }} {{ item.page ? '· p. ' + item.page : '' }}</small>
+              <small>{{ isOrder() ? read(item.source) : item.source }} {{ item.page ? '· p. ' + item.page : '' }}</small>
             </article>
           } @empty {
             <p>Nenhuma referência nesta seleção. Experimente outra fonte ou categoria.</p>
@@ -194,10 +210,43 @@ export class LibraryPage implements OnDestroy {
   error = signal('');
   private timer?: ReturnType<typeof setTimeout>;
   private request?: Subscription;
-  constructor() {
+  private api = inject(ApiService);
+  private catalogueRequest?: Subscription;
+  editions = signal<CatalogItem[]>([]);
+  labels = new Map<string, string>();
+  edition = inject(ActivatedRoute).snapshot.queryParamMap.get('system') || '';
+  orderId = '';
+  isOrder() {
+    return !this.edition || this.edition === this.orderId;
+  }
+  label() {
+    return this.labels.get(this.edition) || (this.isOrder() ? 'Ordem Paranormal RPG · 1.3' : 'Edição selecionada');
+  }
+  selectEdition(id: string) {
+    clearTimeout(this.timer);
+    this.edition = id;
+    this.q = this.source = this.kind = '';
+    this.tab = 'Todos';
+    this.result.set(null);
     this.load();
   }
+  constructor() {
+    if (this.mode === 'compendium') {
+      this.catalogueRequest = this.api.systemCatalog().subscribe({
+        next: items => {
+          this.orderId = items.find(i => i.ownerId === null && !i.projectId && i.templateId === 'ordem_paranormal')?.id || '';
+          this.labels = systemLabels(items);
+          this.editions.set(items);
+          if (!this.edition) this.edition = this.orderId;
+        },
+        error: () => this.catalogueIssue.set(true)
+      });
+    }
+    this.load();
+  }
+  catalogueIssue = signal(false);
   ngOnDestroy() {
+    this.catalogueRequest?.unsubscribe();
     clearTimeout(this.timer);
     this.request?.unsubscribe();
   }
@@ -230,6 +279,7 @@ export class LibraryPage implements OnDestroy {
     this.timer = setTimeout(() => this.load(), 250);
   }
   key(item: Reference) {
+    if (!this.isOrder()) return item.id;
     return item.kind + ':' + item.id;
   }
   star(item: Reference) {
@@ -260,7 +310,7 @@ export class LibraryPage implements OnDestroy {
             .pipe(finalize(done))
             .subscribe({ next: (s) => this.space.set(s), error })
         : this.ws
-            .catalogue(this.q, this.kind, this.source, page, keys)
+            .catalogue(this.q, this.kind, this.source, page, keys, this.edition)
             .pipe(finalize(done))
             .subscribe({ next: (s) => this.result.set(s), error });
   }

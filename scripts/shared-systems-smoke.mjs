@@ -58,6 +58,7 @@ assert.deepEqual(baseline.settings.options,[]);
 assert.deepEqual(await call('systems',users[0]),[]);
 assert.deepEqual(await call('systems',users[1]),[]);
 const privateDef = await call('systems',users[0],{name:'Sistema privado',description:'',fields:[]},201);
+await call('compendium?systemId='+privateDef.id,users[1],undefined,404);
 await call('campaigns',users[1],campaign(1,privateDef.id),404);
 await call('characters',users[1],input(1,privateDef.id),404);
 assert.deepEqual(await call('systems/catalog',users[1]),editions[1]);
@@ -65,6 +66,13 @@ for(const s of editions[0].filter(x=>!x.projectId)) {
   const system=await call('systems/'+s.id,users[1]);
   assert.equal(system.templateId,s.templateId);
   assert.ok(system.fields.length>0);
+  const references=await call('compendium?systemId='+s.id,users[1]);
+  assert.ok(references.total>0 && references.items.length<=24);
+  if(s.id!==order.id) {
+    const key=references.items[0].id;
+    assert.ok(key.startsWith(s.id.replaceAll('-','')+'/'));
+    assert.equal((await call('compendium?systemId='+s.id+'&keys='+encodeURIComponent(key),users[1])).total,1);
+  }
   await call('systems/'+s.id,users[0],system,404,'PUT');
   await call('systems/'+s.id,users[0],undefined,404,'DELETE');
   const sheet=await call('characters',users[1],input(10,s.id),201);
@@ -96,7 +104,11 @@ assert.equal((await call('systems/'+next.id,users[2])).name,'Segunda edição pr
 const prior='characters/'+sharedSheets[0].id+'/system';
 assert.equal((await call(prior,users[1])).name,privateDef.name);
 const revoke=async id=>call('homebrews/'+id+'/visibility',users[0],{visibility:'withdrawn'},204,'PATCH');
+await call('compendium?systemId='+pub.id,users[3]);
+assert.ok((await call('search?q=privado',users[3])).systems.some(s=>s.id===pub.id));
 await revoke(pub.id);
+assert.ok(!(await call('search?q=privado',users[3])).systems.some(s=>s.id===pub.id));
+await call('compendium?systemId='+pub.id,users[3],undefined,404);
 await call('systems/'+pub.id,users[3],undefined,404);
 await call('homebrews/'+pub.id+'/export',users[3],undefined,404);
 await call('characters',users[1],input(1,pub.id),404);

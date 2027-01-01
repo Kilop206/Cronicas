@@ -91,11 +91,20 @@ public static class WorkspaceEndpoints
                     Level = Read("nivel"), Nex = Read("nex") };
             }));
         });
-        api.MapGet("/compendium", (string? q, string? kind, string? source, string? keys, int? page, HttpContext http) =>
+        api.MapGet("/compendium", async Task<IResult> (string? q, string? kind, string? source, string? keys, int? page,
+            Guid? systemId, AppDbContext db, HttpContext http) =>
         {
-            if (!Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out _)) return Results.Unauthorized();
+            if (!Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor)) return Results.Unauthorized();
             if (q?.Length > 100 || keys?.Length > 5500) return Results.BadRequest();
-            return Results.Ok(Compendium.Find(q, kind, source, page, keys));
+            var id = systemId ?? SystemCatalog.Ordem;
+            if (id == SystemCatalog.Ordem) return Results.Ok(Compendium.Find(q, kind, source, page, keys));
+            var definition = SystemCatalog.ReleaseOne.FirstOrDefault(e => e.Id == id);
+            if (definition is not null)
+                return Results.Ok(Compendium.ForEdition(id, definition.Name, definition.Definition, q, kind, source, page, keys));
+            var entry = await Chronicles.Infrastructure.RpgSystems.SystemAccess.Usable(db, actor)
+                .Where(x => x.Id == id).Select(x => new { x.Name, x.SchemaJson }).SingleOrDefaultAsync(http.RequestAborted);
+            if (entry is null) return Results.NotFound();
+            return Results.Ok(Compendium.ForEdition(id, entry.Name, SystemDefinition.Read(entry.SchemaJson), q, kind, source, page, keys));
         });
     }
 }
