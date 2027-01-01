@@ -895,7 +895,7 @@ app-groups h2 {margin-block: .6rem}
 .ordem-tools>small{color:var(--muted)}
 .ordem-tools-menu>summary{border-color:var(--border);border-radius:6px;min-height:36px;display:flex;align-items:center}
 .ordem-tools-actions{background:var(--surface);border-color:var(--border);color:var(--text)}
-@media(max-width:540px){.ordem-tools{justify-content:flex-start}.ordem-tools>small{flex-basis:100%}}
+@media(max-width:540px){.ordem-tools{justify-content:flex-start}.ordem-tools>small{flex:1 1 5rem;overflow-wrap:anywhere}}
 
 /* Long article titles and relation labels are user content, including unbroken links. */
 .app-shell :is(.world-link-row, .link-suggestions, .world-link-create) {

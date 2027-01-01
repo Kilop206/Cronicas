@@ -4,8 +4,8 @@
   </div>
   @if (error()) { <p class="notice error" role="alert">{{error()}}</p> }
   @if (options(); as o) {
-    <small role="status">{{refreshing() ? "Carregando opções…" : status}}</small>
-    <button type="button" class="text-link" [disabled]="saving()" (click)="discard()">Descartar rascunho</button>
+    <div class="flow draft-status"><small role="status">{{refreshing() ? "Carregando opções…" : status}}</small>
+    <button type="button" class="text-link" [disabled]="saving()" (click)="discard()">Descartar rascunho</button></div>
     <fieldset [disabled]="saving() || refreshing()">
       <nav class="steps" aria-label="Etapas de criação">
         @for (title of steps; track title) {
@@ -17,7 +17,7 @@
         }
       </nav>
       <details class="preview">
-        <summary>Resumo da ficha · {{classLabel() || 'Escolha a classe'}} @if (preview(); as plan) { · {{plan.conflicts.length}} pendência(s) }</summary>
+        <summary>Resumo da ficha · {{classLabel() || 'Escolha a classe'}} @if (preview(); as plan) { · {{plan.conflicts.length === 0 ? 'Sem pendências' : plan.conflicts.length === 1 ? '1 pendência' : plan.conflicts.length + ' pendências'}} }</summary>
         <p>{{draft.name || 'Sem nome'}} · {{origin()?.label || 'Origem a definir'}} · {{draft.path ? label(draft.path) : 'Sem trilha'}}</p>
         <div class="flow">
           @for (key of attributes; track key) { <span>{{labels[$index]}} {{draft.attributes[key]}}</span> }
@@ -230,7 +230,7 @@
           }
           @case (9) {
             <p>{{p.sheet.name}} · {{p.sheet.fields['classe']}} · {{p.sheet.fields['origem']}} · {{p.sheet.fields['trilha'] || 'Sem trilha'}} · {{survivor() ? 'Sem patente' : rankLabel()}}</p>
-            <p>Defesa {{+p.sheet.fields['defesa']! + (p.progression.originDefense ?? 0)}} · Deslocamento base {{p.sheet.fields['deslocamento']}} m · {{draft.equipment.length}} itens {{draft.requisitioned ? "requisitados" : ""}}</p>
+            <p>Defesa {{+p.sheet.fields['defesa']! + (p.progression.originDefense ?? 0)}} · Deslocamento base {{p.sheet.fields['deslocamento']}} m · {{draft.equipment.length}} {{draft.equipment.length === 1 ? 'item' : 'itens'}} {{draft.requisitioned ? (draft.equipment.length === 1 ? 'requisitado' : 'requisitados') : ''}}</p>
             @for (ability of p.progression.benefits?.skills; track $index) { <div>{{survivor() ? 'Estágio' : 'Nível'}} {{ability.level}} · {{ability.name}}</div> }
             @for (pick of draft.powers.concat(draft.rituals); track $index) { <div>{{label(pick.id)}} · {{pick.stage || 'Gratuito'}}</div> }
             @for (id of draft.equipment.concat(draft.studies); track $index) { <div>{{label(id)}}</div> }

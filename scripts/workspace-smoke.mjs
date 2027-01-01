@@ -87,6 +87,9 @@ try {
   const preview = path + '/preview/' + player.id;
   assert.ok((await send(gm, preview)).some((x) => x.id === entry.id));
   await send(player, preview, 'GET', undefined, 404);
+  await send(player, preview + '?page=2', 'GET', undefined, 404);
+  await send(gm, preview + '?page=0', 'GET', undefined, 400);
+  assert.ok((await send(gm,preview+'?page=1')).items.some(x => x.id === entry.id));
   await send(player, url + '/comments', 'POST', { text: 'A quem pertence?', revision: shared.revision }, 204);
   const upload = (user, name, type) =>
     user.ctx.request.post('/api' + url + '/attachments?name=' + name + '&revision=' + shared.revision, {
@@ -292,6 +295,21 @@ try {
     }
     console.log(name);
   }
+  const secret = await send(gm,path+'/entries/documents','POST',privateClue,201);
+  const expected = [];
+  for (let i = 0; i < 101; i++) {
+    const doc = await send(gm,path+'/entries/documents','POST',{...privateClue, title:'Documento ' + i, visibility:'group',groupId:group.id},201);
+    expected.push(doc.id);
+  }
+  const pages = [];
+  for (let page = 1; page <= 3; page++) {
+    const result = await send(gm,preview+'?page='+page);
+    if (page < 3) assert.equal(result.more,true);
+    pages.push(...result.items.map(row => row.id));
+  }
+  assert.equal(new Set(pages).size,pages.length);
+  assert.ok(expected.every(key => pages.includes(key)));
+  assert.ok(!pages.includes(secret.id));
   const other = await player.ctx.newPage();
   await other.goto(path);
   await other.locator('main h1').waitFor();

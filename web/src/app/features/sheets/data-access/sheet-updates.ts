@@ -48,31 +48,33 @@ export class ScreenUpdates {
     .withAutomaticReconnect().configureLogging(LogLevel.Error).build();
   private stopped = false;
 
+  private retryTimer?: ReturnType<typeof setTimeout>;
   async start(campaignId: string, change: (type?: string) => void, state: (connected: boolean) => void, revoked: () => void) {
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (this.stopped) return;
     const seen = new Set<string>();
     const subscribe = async () => {
+      if (this.stopped) return;
       await this.connection.invoke('SubscribeScreen', campaignId);
       if (!this.stopped) { state(true); change(); }
     };
     const connect = async () => {
       if (this.stopped || this.connection.state !== HubConnectionState.Disconnected) return;
       try { await this.connection.start(); await subscribe(); }
-      catch { state(false); if (!this.stopped) { await this.connection.stop(); retry(); } }
+      catch { if (!this.stopped) { state(false); await this.connection.stop(); retry(); } }
     };
-    const retry = () => { clearTimeout(timer); if (!this.stopped) timer = setTimeout(() => void connect(), 15000); };
+    const retry = () => { clearTimeout(this.retryTimer); if (!this.stopped) this.retryTimer = setTimeout(() => void connect(), 15000); };
     this.connection.on('ScreenInvalidated', (event: { eventId: string; type: string }) => {
-      if (seen.has(event.eventId)) return;
+      if (this.stopped || seen.has(event.eventId)) return;
       seen.add(event.eventId);
       if (seen.size > 200) seen.delete(seen.values().next().value!);
       change(event.type);
     });
     this.connection.on('ScreenAccessRevoked', () => { this.stop(); state(false); revoked(); });
-    this.connection.onreconnecting(() => state(false));
+    this.connection.onreconnecting(() => { if (!this.stopped) state(false); });
     this.connection.onreconnected(() => { void subscribe().catch(() => this.connection.stop()); });
-    this.connection.onclose(() => { state(false); retry(); });
+    this.connection.onclose(() => { if (!this.stopped) { state(false); retry(); } });
     await connect();
   }
 
-  stop() { this.stopped = true; void this.connection.stop(); }
+  stop() { this.stopped = true; clearTimeout(this.retryTimer); void this.connection.stop(); }
 }

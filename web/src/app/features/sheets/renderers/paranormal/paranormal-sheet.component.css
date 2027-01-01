@@ -203,7 +203,9 @@
 .session-compact .agent-portrait {width:42px;height:42px}
 .session-compact .agent-header {padding:10px 14px;grid-template-columns:42px minmax(0,1fr) auto auto}
 .session-compact .agent-identity h1 {font-size:23px}
-.session-compact .agent-meta,.session-compact .sheet-system {display:none}
+.session-compact:not(.editing) .agent-meta,.session-compact .sheet-system {display:none}
+.limit-actions {display:flex;flex-wrap:wrap;gap:.5rem;margin-block:.5rem}
+.limit-actions button[aria-pressed=true] {background:var(--surface-raised);color:var(--sheet-accent)}
 .session-compact .essentials {padding:10px;gap:10px}
 
 @media(min-width:831px) and (min-height:640px){
@@ -225,6 +227,13 @@
  .mobile-sheet-section select{margin:0;width:auto;max-width:65%;min-height:40px}
  .tab-bar nav{display:flex;scroll-padding-inline:12px}
  .tab-content{padding:14px}
+ .session-compact:not(.editing) .agent-header{gap:6px;padding:8px;grid-template-columns:36px minmax(0,1fr) auto}
+ .session-compact:not(.editing) .agent-identity h1{font-size:1.125rem;line-height:1.2;margin:0}
+ .session-compact:not(.editing) .agent-portrait{width:36px;height:36px}
+ .session-compact .agent-advancement{gap:4px;flex-wrap:wrap;max-width:5.75rem}
+ .session-compact .agent-advancement div{min-width:2rem}
+ .session-compact .agent-advancement strong{font-size:1rem}
+ .session-compact .sheet-view-controls{padding:4px 10px}
  .session-compact .resources{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
  .session-compact .essentials{display:grid;gap:10px}
  .session-compact app-paranormal-attribute-wheel{display:block}

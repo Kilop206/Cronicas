@@ -11,6 +11,7 @@ import { Subscription, finalize } from 'rxjs';
 import { ApiService, Campaign, NarrativeEntry, NarrativeInput, NarrativeKind, Page, apiError } from '../../api';
 import { NarrativeLinksComponent } from './narrative-links.component';
 import { narrativeHeading } from './narrative-sections';
+import { NarrativeExchange } from './narrative-exchange.component';
 
 const masterKinds: NarrativeKind[] = ['sessions', 'timeline', 'quests'];
 const emptyInput = (): NarrativeInput => ({
@@ -25,7 +26,7 @@ const emptyInput = (): NarrativeInput => ({
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, NarrativeLinksComponent, Editor, Prose, Discussion],
+  imports: [CommonModule, FormsModule, RouterLink, NarrativeLinksComponent, Editor, Prose, Discussion, NarrativeExchange],
   template: ` <main class="page narrative-page">
     <a [routerLink]="['/campaigns', campaignId]" class="back-link">← Voltar à campanha</a>
     <div class="page-heading">
@@ -35,6 +36,9 @@ const emptyInput = (): NarrativeInput => ({
       <button *ngIf="canCreate()" type="button" class="button" (click)="newEntry()">{{ actions[kind] }}</button>
     </div>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div>
+    @if (kind === 'documents' && isMaster()) {
+      <app-narrative-exchange [campaignId]="campaignId" (imported)="load()" />
+    }
     <div class="cr-actions" *ngIf="options().length > 1">
       @for (v of options(); track v) {
         <button

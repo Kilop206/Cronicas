@@ -9,8 +9,10 @@ import { Draft, GuideOptions, PickAt, Proposal, matchesClass, requirement, searc
   selector: 'app-agent-guide', imports: [FormsModule], templateUrl: './agent-guide.component.html',
   styles: [`
     :host { display:block; min-width:0 }
+    .panel-heading { margin:0; padding-block:0 .5rem }
+    .flow.draft-status { margin-block:0; justify-content:space-between }
     .steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr)); gap:.25rem }
-    .steps button { min-width:0; display:flex; align-items:center; gap:.375rem; text-align:left;
+    .steps button { border:1px solid var(--border); min-width:0; display:flex; align-items:center; gap:.375rem; text-align:left;
       padding:.4rem; border-radius:.4rem; color:var(--muted); background:var(--surface); }
     .steps button[aria-current] { color:var(--text); box-shadow:inset 0 0 0 2px var(--accent) }
     .steps strong { font-size:.875rem; display:block; color:inherit }

@@ -43,15 +43,21 @@ public static partial class NarrativeEndpoints
             return Results.Ok(rows.Select(x => new { x.UpdatedAt, Value = JsonSerializer.Deserialize<EntryInput>(x.Snapshot) })
                 .Where(r => isMaster || r.Value?.Visibility is "private" or "campaign"));
         });
-        api.MapGet("/campaigns/{campaignId:guid}/preview/{user:guid}", async Task<IResult> (Guid campaignId, Guid user, HttpContext http, AppDbContext db) =>
+        api.MapGet("/campaigns/{campaignId:guid}/preview/{user:guid}", async Task<IResult> (Guid campaignId, Guid user, int? page, HttpContext http, AppDbContext db) =>
         {
             if (UserId(http) is not {} actor) return Results.Unauthorized();
             if (await Role(db, campaignId, actor) is not {} role || !Master(role)
                 || await Role(db, campaignId, user) is not ("player" or "spectator")) return Results.NotFound();
             var shared = Visible(Visible(db.NarrativeEntries.AsNoTracking(), actor), user)
                 .Where(x => x.CampaignId == campaignId && x.Visibility != "private");
-            return Results.Ok(await shared.OrderByDescending(e => e.UpdatedAt).Take(100)
-                .Select(e => new { e.Id, e.Title, e.Kind }).ToArrayAsync(http.RequestAborted));
+            const int pageSize = 50;
+            if (page is < 1 or > int.MaxValue / pageSize) return Results.BadRequest();
+            var ordered = shared.OrderByDescending(e => e.UpdatedAt).ThenBy(e => e.Id)
+                .Select(e => new { e.Id, e.Title, e.Kind });
+            // Preserve the original array contract for older clients.
+            if (page is null) return Results.Ok(await ordered.Take(100).ToArrayAsync(http.RequestAborted));
+            var rows = await ordered.Skip((page.Value - 1) * pageSize).Take(pageSize + 1).ToArrayAsync(http.RequestAborted);
+            return Results.Ok(new { items = rows.Take(pageSize), more = rows.Length > pageSize });
         });
         api.MapGet("/campaigns/{campaignId:guid}/groups", async Task<IResult> (Guid campaignId, HttpContext http, AppDbContext db) =>
         {

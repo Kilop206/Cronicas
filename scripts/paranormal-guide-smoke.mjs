@@ -350,9 +350,14 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     await guide.getByText(/Carga corporal 2 \/ 5/).waitFor();
     await step('10 · Revisão');
     await guide.getByText(/Agente de revisão · Ocultista · Paramédico · Cirurgião/).waitFor();
-    for (const width of [390,768,1440]) {
+    const capture = async (tab,name) => {
+      if (process.env.ORDEM_SMOKE_CAPTURES) await tab.screenshot({path:process.env.ORDEM_SMOKE_CAPTURES+'/'+name+'.png',animations:'disabled'});
+    };
+    for (const width of [320,360,390,768,1024,1280,1440,1920,2560,1440]) {
       await page.setViewportSize({width,height:900});
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow guide '+width);
+      if ([390,1440].includes(width)) await capture(page,'guia-'+width);
     }
     const response = page.waitForResponse(r => r.url().endsWith('/api/characters/ordem') && r.request().method()==='POST');
     await button('Confirmar criação').click();
@@ -366,6 +371,14 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     await compendium.getByText(/Bagagem de Mão/).first().click();
     await compendium.getByRole('button',{name:'Registrar no nível 3',exact:true}).click();
     await renderer.getByText(/Poder registrado/).first().waitFor();
+    await renderer.getByRole('button',{name:'Modo de sessão',exact:true}).click();
+    for (const width of [390,1440]) {
+      await page.setViewportSize({width,height:900});
+      await page.evaluate(()=>scrollTo(0,0));
+      await renderer.locator('.session-compact').waitFor();
+      await capture(page,'ordem-'+width);
+    }
+    await renderer.getByRole('button',{name:'Modo de sessão',exact:true}).click();
     const reloaded = await rules(saved.id);
     assert.equal(reloaded.benefits.powers.length,3);
     assert.equal(reloaded.inventory.spaces,1);
@@ -421,8 +434,20 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     await call(sheet(saved.id),player,{...latest,health:64},409,'PUT');
     assert.equal((await call(sheet(saved.id),player)).health,65);
     await screen.getByRole('combobox',{name:'Primeiro painel'}).selectOption('notes');
+    await screen.getByText('Organizar painéis',{exact:true}).click();
+    await screen.getByLabel('Nome da disposição').fill('Investigação');
+    await screen.getByRole('button',{name:'Guardar disposição'}).click();
+    await screen.getByRole('button',{name:'Restaurar padrão'}).click();
+    await screen.locator('section.first-panel').waitFor();
+    await screen.getByRole('button',{name:'Usar Investigação'}).click();
     await screen.reload();
     await screen.locator('app-session-notes.first-panel').waitFor();
+    const connection = screen.locator('.screen-tools-header [role="status"]');
+    await connection.filter({hasText:/^Conectado$/}).waitFor();
+    await gm.setOffline(true);
+    await screen.getByText(/Desconectado · dados possivelmente desatualizados/).waitFor();
+    await gm.setOffline(false);
+    await connection.filter({hasText:/^Conectado$/}).waitFor();
     await screen.getByLabel('Novo encontro').fill('Verificação de iniciativa');
     await screen.locator('.encounter-create button').click();
     const add = screen.locator('.encounter-add');

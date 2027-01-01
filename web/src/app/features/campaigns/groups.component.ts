@@ -1,4 +1,3 @@
-import { RouterLink } from '@angular/router';
 import { narrativeHeading } from '../session/narrative-sections';
 import { Component, Input, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -8,7 +7,7 @@ import { Activity, Group, SheetRow, Workspace } from '../../core/workspace';
 
 @Component({
   selector: 'app-groups',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule],
   template: ` <section class="editor-panel">
     <div class="cr-row">
       <h2>Grupos</h2>
@@ -60,7 +59,7 @@ import { Activity, Group, SheetRow, Workspace } from '../../core/workspace';
       </form>
     }
     <h2>Visão do jogador</h2>
-    <p>Até 100 registros recentes que vocês dois podem consultar. Anotações privadas ficam de fora.</p>
+    <p>Prévia de leitura dos registros narrativos visíveis para vocês dois. Anotações privadas ficam de fora.</p>
     <label
       >Participante<select #person (change)="preview(person.value)" [disabled]="busy()">
         <option value="">Selecione</option>
@@ -73,12 +72,15 @@ import { Activity, Group, SheetRow, Workspace } from '../../core/workspace';
     >
     @if (shared(); as entries) {
       @for (entry of entries; track entry.id) {
-        <a class="activity" [routerLink]="['/campaigns', id, entry.kind]" [queryParams]="{ entry: entry.id }"
-          >{{ entry.title }} · {{ heading[entry.kind] }}</a
-        >
+        <div class="activity">{{ entry.title }} · {{ heading[entry.kind] }}</div>
       } @empty {
-        <p>Nenhum registro em comum.</p>
+        <p>Nenhum registro em comum nesta página.</p>
       }
+      <div class="cr-actions">
+        <button type="button" [disabled]="busy() || page === 1" (click)="preview(person.value,page-1)">Anterior</button>
+        <span role="status">Página {{page}}</span>
+        <button type="button" [disabled]="busy() || !more" (click)="preview(person.value,page+1)">Próxima</button>
+      </div>
     }
   </section>`,
 })
@@ -88,6 +90,7 @@ export class Groups implements OnInit {
   groups = signal<Group[]>([]);
   sheets: SheetRow[] = [];
   @Input({required:true}) set participants(value:CampaignMember[]){
+    this.generation++;
     this.members=value;
     this.shared.set(null);
     const ids=new Set(value.map(person=>person.userId));
@@ -101,14 +104,24 @@ export class Groups implements OnInit {
   busy = signal(false);
   heading = narrativeHeading;
   shared = signal<Pick<Activity, 'id' | 'kind' | 'title'>[] | null>(null);
-  preview(user: string) {
+  page = 1;
+  more = false;
+  private generation = 0;
+  preview(user: string, page = 1) {
+    const generation = ++this.generation;
+    this.error.set('');
     this.shared.set(null);
     if (!user) return;
     this.busy.set(true);
     this.ws
-      .preview(this.id, user)
+      .preview(this.id, user, page)
       .pipe(finalize(() => this.busy.set(false)))
-      .subscribe({ next: (rows) => this.shared.set(rows), error: (e) => this.error.set(apiError(e)) });
+      .subscribe({ next: (result) => {
+        if (generation !== this.generation) return;
+        this.page = page;
+        this.more = result.more;
+        this.shared.set(result.items);
+      }, error: (e) => this.error.set(apiError(e)) });
   }
   ngOnInit() {
     forkJoin([this.ws.groups(this.id),this.ws.sheets(this.id)]).pipe(finalize(()=>this.loading.set(false))).subscribe({

@@ -53,9 +53,9 @@
 
   @if(mode!=='print'){
     <div class="sheet-view-controls">
-      <span>{{mode==='edit'?'Edição da ficha':'Consulta da ficha'}}</span>
+      <span>{{mode==='edit'?'Edição da ficha':sessionCompact()?'Em sessão':'Consulta da ficha'}}</span>
       <button type="button" [attr.aria-pressed]="sessionCompact()" (click)="toggleSession()">Modo de sessão</button>
-      <small>{{sessionCompact()?'Apresentação compacta':'Recursos, atributos e detalhes'}}</small>
+      @if (!sessionCompact()) { <small>Recursos, atributos e detalhes</small> }
     </div>
   }
   <div class="sheet-workspace">

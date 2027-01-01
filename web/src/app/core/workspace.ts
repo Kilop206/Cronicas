@@ -155,9 +155,9 @@ export class Workspace {
   cover(id: string, url: string) {
     return this.http.patch<void>('/api/campaigns/' + id + '/cover', { url });
   }
-  preview(id: string, user: string) {
-    return this.http.get<Pick<Activity, 'title' | 'kind' | 'id'>[]>(
-      '/api/campaigns/' + id + '/preview/' + user,
+  preview(id: string, user: string, page: number) {
+    return this.http.get<{items: Pick<Activity, 'title' | 'kind' | 'id'>[]; more: boolean}>(
+      '/api/campaigns/' + id + '/preview/' + user, {params:{page}},
     );
   }
   groups(id: string) {

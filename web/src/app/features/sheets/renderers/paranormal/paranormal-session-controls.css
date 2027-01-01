@@ -84,7 +84,9 @@
 @media(max-width:540px){
  :host-context(.session-compact) .resource{padding:8px 6px}
  :host-context(.session-compact) .resource-caption small,:host-context(.session-compact) .resource-track{display:none}
- :host-context(.session-compact) .resource-row,:host-context(.session-compact) .resource-row:has(button.resource-key){display:flex;flex-wrap:wrap;gap:4px}
+ :host-context(.session-compact) .resource-row,:host-context(.session-compact) .resource-row:has(button.resource-key){display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+ :host-context(.session-compact) .resource-key{min-height:32px;width:100%;display:flex;align-items:center;justify-content:center}
+ :host-context(.session-compact) .resource-track[role=meter]{display:block;height:4px;width:100%}
  :host-context(.session-compact) .resource-value{flex-wrap:wrap;gap:2px}
  :host-context(.session-compact) .resource-value input{width:40px}
  :host-context(.session-compact) .resource-actions{display:grid;grid-template-columns:1fr 1fr;gap:4px}

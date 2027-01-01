@@ -135,6 +135,7 @@ public static partial class NarrativeEndpoints
             return Results.Ok(View(entry));
         });
         MapLinks(api);
+        MapInterchange(api);
         MapGroups(api);
         MapCollaboration(api);
     }

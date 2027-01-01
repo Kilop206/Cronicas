@@ -1,3 +1,4 @@
+import { ScreenLayout } from './screen-layout';
 import { HttpClient } from '@angular/common/http';
 import { Workspace } from '../../core/workspace';
 import { CommonModule, DOCUMENT } from '@angular/common';
@@ -16,7 +17,7 @@ import { confirmDiscard } from '../../core/unsaved-changes';
 import { ApiService, Character, Encounter, EncounterParticipant, EncounterSummary, Npc, apiError } from '../../api';
 
 @Component({ standalone: true, imports: [CommonModule, FormsModule, RouterLink, DicePanelComponent, ScreenSheetComponent, SessionNotesComponent, ParanormalThreatSheetComponent, ParanormalClocksComponent], template: `
-  <main #surface class="page" [class.shield]="screen" [class.tight]="screen && pref.get(key+'compact')==='yes'"><a [routerLink]="['/campaigns', campaignId]" class="back-link">← Voltar à campanha</a>
+  <main #surface class="page" [class.shield]="screen" [class.tight]="screen && layout.active().compact"><a [routerLink]="['/campaigns', campaignId]" class="back-link">← Voltar à campanha</a>
     <div class="page-heading"><div><h1>{{ screen ? 'Escudo do mestre' : 'Encontros' }}</h1></div></div>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div>
     <p *ngIf="screen && ready() && !master()" class="notice" role="status">O escudo está disponível para mestres desta campanha. <a [routerLink]="['/campaigns', campaignId, 'encounters']">Ver encontros</a></p>
@@ -67,19 +68,49 @@ import { ApiService, Character, Encounter, EncounterParticipant, EncounterSummar
     @if (screen && master()) {
       <div class="screen-tools-header"><div class="cr-actions">
           <button class="chip" type="button" (click)="fullscreen(surface)">Tela cheia</button>
-          <button class="chip" [attr.aria-pressed]="pref.get(key+'compact')==='yes'" (click)="pref.set(key+'compact',pref.get(key+'compact')==='yes'?'no':'yes')">Compacto</button>
-          @for(p of panels;track p[0]){<button class="chip" [attr.aria-pressed]="shown(p[0])" (click)="pref.toggle(key+'hidden',p[0])">{{p[1]}}</button>}
+          <button class="chip" [attr.aria-pressed]="layout.active().compact" (click)="layout.density()">Compacto</button>
+          @for (id of layout.active().order; track id) {
+            <button class="chip" [attr.aria-pressed]="layout.show(id)" (click)="layout.toggle(id)">{{layout.labels[id]}}</button>
+          }
         </div>
-        <label class="screen-width">Largura principal<input type="range" min="24" max="55" [ngModel]="width()" (ngModelChange)="pref.set(key+'width',$event.toString())"></label>
         <label>Primeiro painel
-          <select [ngModel]="firstPanel()" (ngModelChange)="orderPanels($event)">
+          <select [ngModel]="layout.active().order[0]" (ngModelChange)="layout.move($event,0)">
             <option value="characters">Fichas</option><option value="dice">Rolagens</option><option value="notes">Notas e documentos</option>
           </select>
         </label>
-        <small role="status">{{online() ? 'Conectado' : 'Reconectando · atualização periódica'}}</small>
+        <small role="status">{{connectionLabel()}}</small>
       </div>
-      <div class="gm-session-tools" [style.--panel]="width()+'%'" [class.partial]="pref.list(key+'hidden').length">
-        <section [hidden]="!shown('characters')" aria-label="Fichas da campanha" [class.first-panel]="firstPanel()==='characters'">
+      <details class="panel-settings">
+        <summary>Organizar painéis</summary>
+        @for (id of layout.active().order; track id) {
+          <div class="cr-actions">
+            <strong>{{layout.labels[id]}}</strong>
+            <button type="button" [disabled]="$first" [attr.aria-label]="'Mover '+layout.labels[id]+' para antes'" (click)="layout.move(id,$index-1)">Antes</button>
+            <button type="button" [disabled]="$last" [attr.aria-label]="'Mover '+layout.labels[id]+' para depois'" (click)="layout.move(id,$index+1)">Depois</button>
+            <label class="screen-width">Largura relativa de {{layout.labels[id]}}
+              <input type="range" min="24" max="55" [ngModel]="layout.active().weights[id]" (ngModelChange)="layout.resize(id,$event)">
+            </label>
+          </div>
+        }
+        <div class="cr-actions">
+          <label>Nome da disposição<input maxlength="50" [(ngModel)]="layout.name"></label>
+          <button type="button" (click)="layout.save()">Guardar disposição</button>
+          <button type="button" (click)="layout.reset()">Restaurar padrão</button>
+        </div>
+        @for (preset of layout.presets(); track preset.name) {
+          <div class="cr-actions">
+            <button type="button" (click)="layout.apply(preset)">Usar {{preset.name}}</button>
+            <button type="button" [attr.aria-label]="'Excluir disposição '+preset.name" (click)="layout.remove(preset)">Excluir</button>
+          </div>
+        }
+        <small role="status">{{layout.feedback() || 'Preferências desta campanha e conta neste navegador.'}}</small>
+      </details>
+      <div class="gm-session-tools">
+        @for (id of layout.active().order; track id) {
+          <div [hidden]="!layout.show(id)" [style.flex-grow]="layout.active().weights[id]">
+          @switch (id) {
+          @case ('characters') {
+        <section aria-label="Fichas da campanha" [class.first-panel]="$first">
           <h2>Fichas da campanha</h2>
           <label>Buscar personagem<input type="search" [(ngModel)]="query"></label>
           @for (character of filteredCharacters(); track character.id) {
@@ -97,31 +128,39 @@ import { ApiService, Character, Encounter, EncounterParticipant, EncounterSummar
             }
           </details>
         </section>
-        <app-dice-panel *ngIf="shown('dice')" [class.first-panel]="firstPanel()==='dice'" [campaignId]="campaignId" />
-        <app-session-notes [hidden]="!shown('notes')" [class.first-panel]="firstPanel()==='notes'" [campaignId]="campaignId" [refresh]="documentsRefresh()" />
+          }
+          @case ('dice') {
+            <app-dice-panel [class.first-panel]="$first" [campaignId]="campaignId" />
+          }
+          @case ('notes') {
+            <app-session-notes [class.first-panel]="$first" [campaignId]="campaignId" [refresh]="documentsRefresh()" />
+          }
+          }
+          </div>
+        }
       </div>
       @if (openCharacter(); as character) {
         <app-screen-sheet [summary]="character" (closePanel)="sheetId.set('')" (saved)="sheetSaved($event)" />
       }
     }
   </main>`, styles: [`
-    .gm-session-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; margin-block-start: 1.5rem; }
-    .gm-session-tools > * { min-width: 0; border-block-start: 1px solid var(--border); padding-block-start: 1rem; }
+    .gm-session-tools {display:flex;gap:1rem;flex-wrap:wrap;margin-block-start:1rem}
+    .panel-settings{margin-block:.5rem;overflow-wrap:anywhere}
+    .panel-settings summary{cursor:pointer;padding:.5rem 0}
+    .panel-settings label{min-width:0;max-width:100%}
+    .panel-settings .cr-actions{margin-block:.5rem;align-items:center}
+    .panel-settings button {min-height:40px;padding:.4rem;color:var(--accent)}
+    .gm-session-tools > * { flex-basis:0;min-width:min(100%,16rem); border-block-start: 1px solid var(--border); padding-block-start: 1rem; }
     .shield:fullscreen{background:var(--bg);overflow:auto;max-width:none}
     .shield.tight .sheet-row{padding:.2rem 0;font-size:13px}
     .shield .no-encounter{grid-template-columns:1fr;margin-bottom:1rem}
     .no-encounter .narrative-list{max-height:none}
     .choose-encounter{margin-top:8px}
-    @media(max-width:1100px){.screen-width{display:none}.gm-session-tools>*{max-height:none}}
-    .gm-session-tools:not(.partial){grid-template-columns:minmax(0,var(--panel)) repeat(2,minmax(0,1fr))}
-    .gm-session-tools.partial{grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}
-    .first-panel { order:-1 }
+    @media(max-width:1100px){.screen-width{display:none}.gm-session-tools{display:grid;grid-template-columns:minmax(0,1fr)}}
     .screen-tools-header,.sheet-row { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; justify-content:space-between }
     .sheet-row { padding:.45rem 0; overflow-wrap:anywhere; border-bottom:1px solid var(--border) }
     .sheet-row small { width:100% }
-    .gm-session-tools > * { max-height:60dvh; overflow:auto; padding-inline:.25rem; }
     app-screen-sheet { scroll-margin-top:5rem; }
-    @media (max-width: 1100px) { .gm-session-tools:not(.partial),.gm-session-tools.partial { grid-template-columns: 1fr; } }
   `] })
 export class EncountersPage implements OnInit, OnDestroy {
   private api = inject(ApiService); private destroy = inject(DestroyRef); private document = inject(DOCUMENT); private route = inject(ActivatedRoute);
@@ -132,13 +171,25 @@ export class EncountersPage implements OnInit, OnDestroy {
   hordeCount: number | null = null;
   showList=false;
   readonly online = signal(false);
+  private readonly offline = signal(!navigator.onLine);
+  private readonly stale = signal(false);
+  private readonly synchronized = signal(false);
+  connectionLabel() {
+    if (this.offline()) return 'Desconectado · dados possivelmente desatualizados';
+    if (this.stale()) return 'Falha ao atualizar · dados possivelmente desatualizados';
+    if (this.online() && this.synchronized()) return 'Conectado';
+    return this.synchronized() ? 'Reconectando · atualização periódica' : 'Sincronizando…';
+  }
+  private leaveScreen() {
+    this.screenUpdates?.stop();
+    clearTimeout(this.npcTimer);
+    this.master.set(false);
+    this.characters.set([]); this.encounters.set([]); this.npcs.set([]);
+    this.sheetId.set(''); this.selected.set(null); this.threat.set(null); this.editing.set(null);
+  }
   readonly sheetId = signal('');
-  pref=inject(Workspace);get key(){return 'shield.'+this.campaignId+'.';}
-  panels=[['characters','Fichas'],['dice','Rolagens'],['notes','Notas']];
-  shown(id:string){return !this.pref.list(this.key+'hidden').includes(id);}
-  width(){return Math.min(55,Math.max(24,Number(this.pref.get(this.key+'width'))||34));}
+  readonly layout = new ScreenLayout(inject(Workspace), 'shield.' + this.campaignId + '.');
   fullscreen(surface:HTMLElement){(this.document.fullscreenElement?this.document.exitFullscreen():surface.requestFullscreen()).catch(()=>this.error.set('Tela cheia indisponível neste navegador.'));}
-  readonly firstPanel = signal('characters');
   private get orderKey() { return 'screen.panel.' + this.api.user()?.id + '.' + this.campaignId; }
   query = '';
   filteredCharacters() { return this.characters().filter(c => c.name.toLocaleLowerCase('pt-BR').includes(this.query.trim().toLocaleLowerCase('pt-BR'))); }
@@ -149,10 +200,6 @@ export class EncountersPage implements OnInit, OnDestroy {
   }
   sheetSaved(character: Character) {
     this.characters.update(list => list.map(c => c.id === character.id && c.version < character.version ? character : c));
-  }
-  orderPanels(panel: string) {
-    this.firstPanel.set(panel);
-    try { localStorage.setItem(this.orderKey,panel); } catch { /* Session-only layout. */ }
   }
   readonly guideEnabled = signal(false);
   readonly paranormal = signal(false);
@@ -173,32 +220,50 @@ export class EncountersPage implements OnInit, OnDestroy {
   private watchScreen() {
     const refresh = new Subject<void>();
     const documents = new Subject<void>();
-    try { this.firstPanel.set(localStorage.getItem(this.orderKey) || 'characters'); } catch { /* Keep the default order. */ }
+    let first = 'characters';
+    try { first = localStorage.getItem(this.orderKey) || first; } catch { /* Browser storage is optional. */ }
+    this.layout.load(first);
     this.screenUpdates = new ScreenUpdates();
-    const recovering = merge(timer(15000, 15000).pipe(filter(() => !this.online())), fromEvent(this.document, 'visibilitychange'));
+    fromEvent(window, 'offline').pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.offline.set(true));
+    fromEvent(window, 'online').pipe(takeUntilDestroyed(this.destroy)).subscribe(() => {
+      this.offline.set(false); this.synchronized.set(false);
+      refresh.next(); documents.next();
+      if (this.master()) this.searchNpcs();
+    });
+    const recovering = merge(timer(15000, 15000).pipe(filter(() => !this.offline() && (!this.online() || this.stale()))),
+      fromEvent(this.document, 'visibilitychange'));
     merge(documents, recovering).pipe(auditTime(150), filter(() => this.master() && !this.document.hidden), takeUntilDestroyed(this.destroy))
       .subscribe(() => this.documentsRefresh.update(count => count + 1));
     void this.screenUpdates.start(this.campaignId, type => {
       if (!type || type === 'NarrativeChanged') documents.next();
       if ((!type || type === 'NpcChanged') && !this.document.hidden) this.searchNpcs();
       if (type !== 'NarrativeChanged') refresh.next();
-    }, online => this.online.set(online), () => this.master.set(false));
+    }, online => this.online.set(online), () => this.leaveScreen());
     merge(refresh, recovering)
       .pipe(auditTime(150), filter(() => !this.document.hidden), switchMap(() => {
       if (!this.master()) return EMPTY;
       const selectedId = this.selected()?.id;
       return this.api.campaign(this.campaignId).pipe(switchMap(campaign => {
         const master = ['owner', 'gm', 'co-gm'].includes(campaign.role);
-        if (master !== this.master()) this.master.set(master);
-        if (!master) return EMPTY;
+        if (!master || !this.master()) { this.leaveScreen(); return EMPTY; }
         return forkJoin({ characters: this.api.characters(this.campaignId), encounters: this.api.encounters(this.campaignId),
-          selected: selectedId && !this.editing() && !this.busy() ? this.api.encounter(selectedId).pipe(catchError(() => of(null))) : of(null) });
+          selected: selectedId && !this.editing() && !this.busy() ? this.api.encounter(selectedId).pipe(catchError(error => { if (error.status === 404) return of(null); throw error; })) : of(null) });
       }), catchError(error => {
-        if (error?.status === 401 || error?.status === 403 || error?.status === 404) this.master.set(false);
+        if (error?.status === 401 || error?.status === 403 || error?.status === 404) this.leaveScreen();
+        else this.stale.set(true);
         return EMPTY;
       }));
     }), takeUntilDestroyed(this.destroy)).subscribe(({ characters, encounters, selected }) => {
-      this.characters.set(characters); this.encounters.set(encounters);
+      if (!this.master()) return;
+      this.stale.set(false);
+      this.synchronized.set(true);
+      const previous = new Map(this.characters().map(c => [c.id,c]));
+      this.characters.set(characters.map(c => {
+        const local = previous.get(c.id);
+        return local && local.version > c.version && local.canEdit === c.canEdit ? local : c;
+      }));
+      if (!characters.some(c => c.id === this.sheetId())) this.sheetId.set('');
+      this.encounters.set(encounters);
       if (this.selected() && !this.editing() && !this.busy() && !encounters.some(item => item.id === this.selected()?.id)) this.selected.set(null);
       if (!this.selected() && !this.busy()) { const active = encounters.find(item => item.status === 'active'); if (active) this.select(active.id); }
       if (selected && selected.id === this.selected()?.id && !this.busy() && !this.editing() && selected.updatedAt >= this.selected()!.updatedAt)
