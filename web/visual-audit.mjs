@@ -69,6 +69,26 @@ const cases=[
   {name:'navigation-open',url:'/dashboard',after:async p=>{const menu=p.locator('.mobile-trigger');if(await menu.isVisible())await menu.click();else await p.locator('.collapse').click();}},
   {name:'sheet-tools',url:'/characters/char-dnd_5e',after:async p=>{await p.locator('.sheet-utilities > summary').click();await p.locator('.sheet-utilities .obs-actions > summary').first().click();assert.equal(await p.locator('input[type=file][hidden]').isVisible(),false,'native import field stays hidden');}},
   ...['Inventário','Habilidades','Mestre'].map((label,index)=>({name:'free-tab-'+index,url:'/characters/char-free',after:async p=>{await p.locator('.sheet-tabs').getByRole('button',{name:label,exact:true}).click();}})),
+  {name:'sheet-ordem-light',url:'/characters/char-ordem_paranormal',after:async p=>{
+    await p.getByRole('button',{name:'Modo de sessão',exact:true}).waitFor();
+    await p.evaluate(()=>document.documentElement.dataset.theme='light');
+  }},
+  {name:'sheet-session-compact',url:'/characters/char-ordem_paranormal',after:async p=>{
+    if(p.viewportSize().width<=540){
+      await p.getByRole('combobox',{name:'Seção da ficha',exact:true}).selectOption('pericias');
+      await p.locator('app-paranormal-sheet:visible').getByRole('tabpanel',{name:'Perícias',exact:true}).waitFor();
+      await p.getByRole('combobox',{name:'Seção da ficha',exact:true}).selectOption('principal');
+    }
+    await p.getByRole('button',{name:'Modo de sessão',exact:true}).click();
+    assert.equal(await p.locator('.paranormal-sheet:visible').evaluate(el=>el.classList.contains('session-compact')),true);
+    await p.reload();await p.getByRole('button',{name:'Modo de sessão',exact:true}).waitFor();
+    assert.equal(await p.getByRole('button',{name:'Modo de sessão',exact:true}).getAttribute('aria-pressed'),'true');
+    await p.getByRole('button',{name:'Modo de sessão',exact:true}).click();
+    await p.getByRole('button',{name:'Editar ficha',exact:true}).click();
+    await p.getByRole('button',{name:'Concluir edição',exact:true}).waitFor();
+    await p.getByRole('button',{name:'Concluir edição',exact:true}).click();
+    await p.getByRole('button',{name:'Modo de sessão',exact:true}).click();
+  }},
   ...['Combate','Inventário','Habilidades','Rituais','Anotações'].map((label,index)=>({name:'paranormal-tab-'+index,url:'/characters/char-ordem_paranormal',after:async p=>{
     const sheet=p.locator('app-paranormal-sheet:visible');
     await sheet.getByRole('tab',{name:label,exact:true}).click();
@@ -81,7 +101,6 @@ const cases=[
     ['call_of_cthulhu_7e','.coc-toolbar',['Combate','Investigação','Pertences','Desenvolvimento']]
   ].flatMap(([id,selector,labels])=>labels.map((label,index)=>({name:id+'-tab-'+index,url:'/characters/char-'+id,after:async p=>{await p.locator(selector).getByRole('button',{name:label,exact:true}).click();}}))),
   ...templates.flatMap(t=>[{name:'sheet-'+t.id,url:'/characters/char-'+t.id},{name:'sheet-'+t.id+'-edit',url:'/characters/char-'+t.id,after:async p=>{
-    if(t.id==='ordem_paranormal')await p.locator('.ordem-tools-menu:visible > summary').click();
     await p.getByRole('button',{name:'Editar ficha',exact:true}).click();
   }}]),...extraCases
 ].filter(c=>!process.env.AUDIT_FILTER||c.name.includes(process.env.AUDIT_FILTER));
@@ -175,7 +194,7 @@ try{
       const result={name:test.name,width,...metrics,errors};results.push(result);
       if(process.env.AUDIT_SCREENSHOTS!=='0'&&(width===390||width===1440)){await page.screenshot({path:path.join(output,test.name+'-'+width+'.png'),fullPage:!test.name.includes('delete-')&&!test.name.includes('sheet')&&!test.name.includes('-tab-')&&!test.name.startsWith('system-editor')&&!test.name.startsWith('threat-'),animations:'disabled'});if(test.name.includes('sheet-')||test.name==='sheet-tools')await page.locator('main').screenshot({path:path.join(output,test.name+'-'+width+'-content.png'),animations:'disabled'});if(test.name==='campaign-members'||test.name.includes('invites-'))await page.locator('app-invite-panel').screenshot({path:path.join(output,test.name+'-'+width+'-panel.png'),animations:'disabled'});}
       console.log(JSON.stringify({name:test.name,width,overflow:metrics.pageOverflow,small:metrics.small.length,collisions:metrics.collisions.length,textOverflow:metrics.textOverflow.length,crampedHeadings:metrics.crampedHeadings.length,errors:errors.length}));
-    }catch(error){await writeFile(path.join(output,test.name+'-'+width+'-failure.html'),await page.content());results.push({name:test.name,width,failure:error.message,errors});console.log(JSON.stringify({name:test.name,width,failure:error.message.split('\n')[0]}));}
+    }catch(error){await writeFile(path.join(output,test.name+'-'+width+'-failure.html'),await page.content().catch(()=>''));results.push({name:test.name,width,failure:error.message,errors});console.log(JSON.stringify({name:test.name,width,failure:error.message.split('\n')[0]}));}
     finally{await page.close();}
   }
   await writeFile(path.join(output,'report.json'),JSON.stringify(results,null,2));

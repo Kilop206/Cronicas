@@ -72,3 +72,10 @@ Esta revisão cobre parte dos requisitos da reformulação. Ainda há trabalho n
 - A prévia é restrita aos registros narrativos. Papéis personalizados, painéis para toda aprovação e convite pendente, histórico completo de revelações por indivíduo e notificações de todos os eventos não foram implementados. Convites por link não identificam um destinatário antes da entrada.
 - O escudo permite mudar o primeiro painel e a largura principal. Ainda faltam grade inteiramente livre e vários layouts nomeados. A biblioteca de NPCs continua vinculada à campanha. Faltam arquivo próprio de NPCs, vínculos completos entre encontros, sessões e locais e organização de todas as ameaças por etiquetas.
 - A ajuda é opcional. Ainda faltam a campanha demonstrativa, o conjunto de exemplos, o canal interno de suporte e o histórico de lançamentos na interface. Não há nova PWA. Alguns componentes antigos mantêm estilos próprios, e os resumos de campanhas e fichas ainda são filtrados no cliente. A verificação de larguras não certifica WCAG 2.2 AA nem cobre todos os leitores de tela, temas, níveis de zoom e diálogos.
+
+
+## Ajustes de usabilidade nas fichas
+
+A ficha de Ordem usa as cores do tema compartilhado e oferece edição pelo cabeçalho. Os recursos mostram nome, valor atual, máximo e saldo baixo. O modo de sessão é uma preferência local por personagem. Em celulares, ele mantém os três recursos lado a lado e recolhe atributos e defesas até a saída do modo. O seletor de seção complementa as abas. Os filtros de perícias podem ser limpos em uma ação. A edição da identificação organiza os campos em colunas.
+
+A auditoria de navegador cobre temas claro e escuro, consulta, edição, navegação por abas e persistência do modo de sessão. Os cenários usam respostas de teste e não alteram campanhas reais. As regras e os contratos da API não foram modificados nesta revisão.
