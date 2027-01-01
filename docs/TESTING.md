@@ -88,3 +88,33 @@ O cenário adicional usa duas contas efêmeras, uma API local, a prévia do buil
 5. Execute também `node scripts/paranormal-guide-smoke.mjs`, `node scripts/paranormal-scene-smoke.mjs` e `node scripts/community-privacy-smoke.mjs`. Para `node web/quality-browser.mjs`, use `QUALITY_BASE_URL` com a origem da prévia e `QUALITY_OUTPUT=../.quality-local/ux-quality/`.
 
 Confira os códigos de saída dos processos individuais. Os cenários de navegador e de API se complementam. Verificar a largura da página não substitui a inspeção de foco, sobreposições locais, contraste ou o uso de um leitor de tela. O teste de persistência gera também os dois scripts SQL documentados no [guia de versões](architecture/releases/README.md).
+
+## Catálogo e terceira auditoria
+
+Com um PostgreSQL descartável em loopback, siga a configuração de ARCHITECTURE_TEST_DB e ARCHITECTURE_SQL_OUTPUT da suíte de persistência. O arquivo shared-system-catalog-up.sql contém as duas migrations após NarrativeCollaboration. O teste executa o SQL idempotente duas vezes e repete após o retorno do esquema. Não use dados reais nos comandos de smoke.
+
+Com SMOKE_BASE_URL apontando para a API local e ORDEM_SMOKE_WEB_URL para a aplicação de teste com proxy local, execute na raiz, com Chromium instalado e contas sintéticas novas.
+
+~~~sh
+node scripts/shared-systems-smoke.mjs
+node scripts/paranormal-edition-smoke.mjs
+node scripts/narrative-exchange-smoke.mjs
+~~~
+
+O primeiro testa dez criadores simultâneos, uma versão fixada, perfis de Estudos e base, acesso por ID, origem, publicação e retirada de duas versões, busca e compêndio após revogação. O segundo cobre equivalência, divergência, revisão obsoleta, confirmação no Chromium, favoritos após recarregar, troca de edição do compêndio e criação pelo catálogo. O terceiro verifica 500 registros, dois usuários, conflito e formatos de intercâmbio. O CI reinicia a API descartável entre lotes para respeitar os limites de cadastro.
+
+### Capturas sintéticas da auditoria
+
+As capturas ilustram a revisão de layout e não provam conformidade WCAG. A ficha clara usa os dados controlados da auditoria visual. As telas de sessão, catálogo e campanha registram o ambiente local. Os fluxos de importação cobrem registros narrativos.
+
+| Tela | Celular | Desktop |
+|---|---|---|
+| Sistemas | [320 px](visual-validation/terceira/systems-320.jpg) | [1440 px](visual-validation/terceira/systems-1440.jpg) |
+| Painel | [320 px](visual-validation/terceira/dashboard-320.jpg) | [1440 px](visual-validation/terceira/dashboard-1440.jpg) |
+| Campanha | [320 px](visual-validation/terceira/overview-320.jpg) | [1440 px](visual-validation/terceira/overview-1440.jpg) |
+| Escudo | [320 px](visual-validation/terceira/campaign-screen-320.jpg) | [1440 px](visual-validation/terceira/campaign-screen-1440.jpg) |
+| Compêndio | [320 px](visual-validation/terceira/compendium-320.jpg) | [1440 px](visual-validation/terceira/compendium-1440.jpg) |
+| Ficha escura | [390 px](visual-validation/terceira/ordem-390.png) | [1440 px](visual-validation/terceira/ordem-1440.png) |
+| Ficha clara | [390 px](visual-validation/terceira/sheet-ordem-light-390.png) | [1440 px](visual-validation/terceira/sheet-ordem-light-1440.png) |
+| Criação | [390 px](visual-validation/terceira/guia-390.png) | [1440 px](visual-validation/terceira/guia-1440.png) |
+| Importação | [390 px](visual-validation/terceira/importacao-390.png) | [1440 px](visual-validation/terceira/importacao-1440.png) |

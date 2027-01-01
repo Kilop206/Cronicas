@@ -39,3 +39,39 @@ A mídia WebRTC ainda precisa de teste real com dois navegadores, reconexão e O
 ## Espaço pessoal e campanhas
 
 O [guia do espaço de trabalho](UX_WORKSPACE.md) descreve as projeções autenticadas, as regras de visibilidade de registros, os anexos, as preferências do navegador e as migrações aditivas.
+
+## Edições compartilhadas de sistemas
+
+Antes desta revisão, EfParanormalEditionStore materializava Ordem por proprietário e a criação Angular salvava outros modelos como projetos privados. Agora SystemCatalog declara as cinco edições permitidas e a migration SharedSystemCatalog publica registros sem proprietário. O identificador de família vem de TemplateId. O UUID permanente da edição permite usar as FKs existentes. Uma versão arquivada por definição e hash continua necessária para fixação, histórico e compatibilidade das fichas pessoais. O índice único por sistema e hash e o bloqueio da origem durante a primeira fixação evitam duplicação concorrente.
+
+```mermaid
+erDiagram
+    Familia ||--|{ RpgSystem : publica
+    Usuario o|--o{ RpgSystem : possui_projeto_privado
+    RpgSystem ||--o{ RpgSystemVersion : congela
+    Projeto ||--o{ HomebrewRelease : publica
+    HomebrewRelease o|--o| RpgSystem : referencia_comunitaria
+    RpgSystem o|--o{ Campanha : edicao
+    Campanha o|--o{ Personagem : inclui
+    RpgSystemVersion o|--o{ Personagem : fixa
+    Campanha ||--o{ NPC : organiza
+    Personagem ||--o{ Revisao : registra
+```
+
+Familia é uma identidade lógica do catálogo. O perfil de Ordem permanece em ParanormalRulesJson com revisão por campanha. O renderizador consulta a edição efetiva do personagem. Uma ficha sem versão fixada em campanha segue a origem da campanha. O fluxo livre sem sistema continua válido.
+
+* O seletor usa GET /api/systems/catalog com projeção dos metadados necessários. GET /api/systems permanece a biblioteca pessoal. O alias POST /api/systems/ordem/base faz apenas leitura.
+* Uma edição central exige UUID presente na relação publicada e proprietário nulo. A busca, a criação e o vínculo usam essa barreira. Projetos privados continuam exigindo propriedade para uso independente e edição. Participar de uma campanha autoriza somente as leituras previstas em seu contexto. Não há concessão geral a registros órfãos.
+* A criação da campanha valida a referência na mesma transação da inclusão do proprietário. Projetos e variantes independentes continuam explícitos. Nenhuma ação de favorito altera o banco de sistemas.
+* As definições embarcadas são carregadas uma vez por processo. Não há cache compartilhado de fichas, permissões, perfis ou dados de campanha. Publicar outra edição requer outro recurso imutável, outro UUID e outra migration revisada. Não alterar ReleaseOne ou os arquivos publicados. A administração é feita pelo processo de release.
+* Próximos passos incluem centralizar a política de uso em todos os adaptadores, separar metadados de publicação e licenciamento, preparar o ciclo de recomendação entre edições, fixar extensões individuais sem cópia e auditar composição por fonte.
+
+### Acesso, versões e revogação
+
+SystemAccess.Usable delimita novas fichas, busca, migração e leitura direta. O catálogo projeta metadados com a mesma visão available_system_releases. EfRpgSystemCampaignAccess e EfCharacterWriteStore mantêm bloqueio compartilhado da publicação durante a validação do vínculo. O autor mantém o rascunho particular. Publicar outra versão gera outro identificador de edição vinculado ao mesmo projeto. A edição antiga não é reescrita. O ID da versão de origem de variantes criadas pelo catálogo ou pela cópia de publicação fica em ForkedFrom. Um projeto publicado não pode ser excluído pela API de sistemas.
+
+Favoritos do catálogo são chaves locais por conta e família. A aplicação não seleciona automaticamente versões comunitárias. As cinco edições centrais são estáveis e cada família gerenciada tem uma edição publicada neste release. Acionar a criação não grava uma definição. Extensões e opções de Ordem continuam no perfil revisado da campanha ou na ficha pessoal. Dependências externas não são habilitadas implicitamente. Ver DATA_MIGRATION para critérios de elegibilidade, inventário e limites.
+
+### Compêndio por edição
+
+GET /api/compendium aceita systemId. O parâmetro ausente mantém Ordem 1.3. A consulta de Ordem utiliza os catálogos mecânicos da aplicação. Para as outras edições centrais, Compendium.ForEdition lê os recursos fixos e expõe as seções, intervalos, opções, colunas, fórmulas e ocupações disponíveis. Definições da comunidade e privadas passam por SystemAccess.Usable em cada consulta. A resposta tem páginas de 24 registros. Favoritos de outras edições usam chaves com o UUID da edição. O navegador envia apenas as chaves da seleção. O catálogo de referência não concede aquisições. A ficha mantém suas próprias verificações. A cobertura mecânica das demais famílias permanece parcial.

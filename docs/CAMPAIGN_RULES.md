@@ -29,3 +29,7 @@ A criação livre começa habilitada. As listas de classes e equipamentos restri
 Ative **Toxicologia** de Estudos para registrar substâncias e acompanhar tolerância e dependência. O contador de doses muda com o registro explícito de uso e o encerramento de cena. Os testes de intoxicação, identificação e tratamento registram rolagens. O participante registra os resultados e as consequências.
 
 O painel busca permissões e aprovações em páginas de 20 registros. A lista approvedReleases referencia versões públicas de conteúdo de Ordem 1.3 pelo ID. O mestre pode remover ou substituir a referência explicitamente. A distribuição é de consulta. As decisões de precedência ficam no texto do mestre.
+
+## Perfis de progressão
+
+O mestre pode salvar, copiar, comparar, exportar e importar perfis nomeados neste navegador. O perfil de Alpha & Ômega inclui nível inicial 14, máximo 20, NEX de criação até 65%, Oficial de Operações, dois poderes, Combate Narrativo e o Guia. Preencher e revisar não publica uma alteração. A gravação da campanha exige a revisão vigente na API. Não há correção automática por nome da campanha. Nível 1 e opções desligadas podem corresponder ao padrão sem aplicação do perfil. Apenas o histórico da campanha real permitiria atribuir a causa.

@@ -227,7 +227,7 @@ Uma interface com campo livre para registrar uma exceção não constitui implem
 
 ## Edição de Ordem, progressão e itens equipados
 
-A definição de autoria permanece no modelo Angular. O arquivo ordem-1.3-v8.json é um retrato versionado incorporado ao domínio e conferido por npm run test:plugins. Publique outra edição com uma nova chave e preserve a anterior. POST /api/systems/ordem/base materializa uma única referência por proprietário e edição sob bloqueio transacional. A edição gerenciada não aceita PUT, exclusão ou restauração sobre a própria base. Cópias permanecem editáveis.
+A definição de autoria permanece no modelo Angular. O arquivo ordem-1.3-v8.json é um retrato versionado incorporado ao domínio e conferido por npm run test:plugins. Publique outra edição com uma nova chave e preserve a anterior. POST /api/systems/ordem/base consulta a edição compartilhada sem gravar um projeto pessoal. A edição gerenciada não aceita PUT, exclusão ou restauração sobre a própria base. Cópias permanecem editáveis.
 
 O estado op_perfil_pessoal usa bits de posição fixa. Acrescente novas opções ao final de ParanormalPersonal.Choices. A leitura com vínculo usa as regras da campanha. O controlador não aceita o perfil pessoal numa criação de campanha. op_limites_guiados identifica novas fichas que acompanham o cálculo. A comparação do máximo com a referência anterior não distingue um ajuste manual numericamente idêntico.
 

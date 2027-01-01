@@ -45,3 +45,55 @@ Valide as migrações em banco descartável e em uma cópia de homologação ant
 ## Estado adicional das fichas de Ordem
 
 Os campos opcionais `__ordem_dupla_v1` e `__ordem_toxicologia_v1` são armazenados no JSON de campos já versionado. A criação do vínculo ou o registro de substâncias escreve o estado pelo motor de regras. Não há nova coluna, preenchimento retroativo nem conversão automática de fichas antigas. Clientes que reenviam a ficha devem preservar esses campos sem modificá-los. A validação rejeita alterações diretas, incluindo a remoção de um vínculo. Uma troca usa a versão esperada da mesma ficha e preserva o identificador usado no encontro e no inventário.
+
+## Catálogo compartilhado de 01/01/2027
+
+O inventário prévio no PostgreSQL descartável encontrou seis sistemas de Ordem em dois grupos de JSONB. Quatro linhas sem carimbo tinham quatro vínculos de campanha. Duas linhas carimbadas tinham duas versões arquivadas. A igualdade dentro desses grupos não comprova identidade com a edição publicada. Nenhum desses vínculos foi reescrito pela migration. Os resultados da base sintética não foram extrapolados para a produção.
+
+1. Gerar o SQL em ambiente descartável conforme TESTING e revisar `shared-system-catalog-up.sql`. Fazer backup operacional e inventariar a base alvo em ambiente autorizado antes de liberar. A etapa de produção continua manual.
+2. Aplicar a migration de dados `20270101140000_SharedSystemCatalog` após NarrativeCollaboration. São cinco inserções por UUID estável, sem novos campos. Uma colisão de conteúdo interrompe a transação. O downgrade conserva os registros e as versões referenciadas. A versão anterior da aplicação não oferece o catálogo.
+3. Aplicar também a migration de publicações comunitárias descrita abaixo. Publicar a API antes do cliente. Confirmar que um usuário novo vê cinco edições e nenhum projeto pessoal. Criar uma ficha, conferir a versão fixada, criar outra campanha e conferir o vínculo. Para novas publicações, manter a edição anterior legível.
+4. Em Sistemas, abrir **Revisar vínculos com o catálogo**. Selecionar um projeto pessoal. GET /api/systems/{id}/consolidation simula a operação. Nenhuma gravação é executada pela prévia. A confirmação POST exige o digest emitido ao titular.
+5. A comparação inclui nome, descrição e a árvore JSON inteira. Ignora somente a marca de publicação. Campos desconhecidos, layout, histórico, fórmulas e ordem dos arrays são relevantes. Uma variante, dependências de NPC ou publicações e versões pessoais divergentes impedem a troca. O plano trata apenas campanhas próprias com papel de proprietário e fichas pessoais próprias. Outras referências ficam na origem.
+6. A confirmação revalida o conjunto de IDs e revisões, transfere os vínculos elegíveis e registra revisão de ficha com a origem, o destino e o digest. A transação registra os eventos de campanha. Um plano obsoleto ou reaplicado responde 409. O sistema original continua acessível pelo identificador antigo. Não há exclusão, conversão de variantes em extensões ou restauração automática em lote.
+
+### Checklist da refatoração de sistemas
+
+| Itens | Cobertura e limites |
+|---|---|
+| 1–7, 12–14, 33, 36–37 | Núcleo compartilhado validado para cinco edições. Catálogo, criação pessoal e campanha com dez contas simultâneas. NPCs continuam ligados ao contexto de campanha. |
+| 8–11, 19–26, 38 | Parcial. Edições fixas, variantes explícitas, favoritos locais, gestão por release e migração assistida prévia. Autoria, retirada de publicações e origem de novas variantes pelo catálogo disponíveis. Pendentes concessão individual, recomendação de versões comunitárias e migração multiversão em lote. |
+| 15–18, 27, 39 | Parcial. Perfis separados no mesmo sistema. Pendentes publicação independente de suplementos, dependências e resolução explícita de conflitos por versão. |
+| 28–32, 40 | Parcial. Prévia conservadora por projeto. Pendentes inventário operacional global, aliases para exportações, trilha de auditoria específica de campanha e recuperação em lote. |
+| 34–35, 41–44 | Parcial. Projeção leve, controles de acesso, compêndio por edição e isolamento depois da retirada. Pendentes medições de carga, matriz completa de revogação e validação da implantação autorizada. |
+
+## Intercâmbio narrativo v1
+
+Em Documentos, mestres podem revisar até 500 registros e 2.000 pares. O formato é JSON UTF-8 ou ZIP contendo somente `manifest.json` na raiz, sem extração em disco. Limite de leitura de 896 KiB, com margem na exportação e na confirmação. A interface também converte CSV com cabeçalho `key,kind,title,category,body` e arquivos Markdown por destino escolhido.
+
+```json
+{
+  "format": "cronicas.narrativa/1",
+  "entries": [
+    {"key":"farol","kind":"wiki","title":"Farol de pedra","category":"local","body":"Registro do local."},
+    {"key":"carta","kind":"documents","title":"Carta","category":"pista","body":"Registro do texto."}
+  ],
+  "links": [{"from":"farol","to":"carta"}]
+}
+```
+
+Chaves únicas de 1 a 100 caracteres ASCII alfanuméricos, hífen ou sublinhado. O tipo e a categoria usam a validação de NarrativeEndpoints. Campos opcionais eventAt com fuso e details seguem o contrato narrativo. POST /api/campaigns/{id}/interchange/preview devolve pacote e revisões. POST no sufixo confirm recebe package e decisions com key, revision e action (create, skip ou update). O servidor recalcula a identidade por campanha, autor e chave. A entrada nova é privada. O texto é tratado como conteúdo, sem execução. Somente registros privados do próprio autor e do mesmo tipo aceitam substituição explícita. Os vínculos novos exigem duas entradas novas. O lote é transacional.
+
+GET /api/campaigns/{id}/interchange admite os parâmetros kind e zip. Exporta apenas registros visíveis e as relações internas ao recorte. Repetir o mesmo pacote preserva identidades. Exportar gera chaves baseadas nos IDs dos registros. Importar essa exportação de volta na origem pode criar registros novos. Não é backup. Não transporta fichas, NPCs, anexos, hierarquia de diretórios, ACL, comentários ou histórico. Verificar a prévia antes de confirmar.
+
+## Publicações comunitárias e inventário de versões
+
+A migration 20270101170000_CommunitySystemCatalog cria duas visões, uma função e um gatilho. A publicação elegível recebe uma única linha de referência imutável por versão em rpg_systems. Isso fornece a chave estrangeira exigida pelos vínculos existentes. O processo inclui edições públicas anteriores autorizadas e independe do número de consumidores. A retirada ou moderação interrompe a criação de novos vínculos independentes. A edição permanece utilizável dentro da campanha já vinculada e na ficha fixada. O Down remove a infraestrutura das publicações e mantém as linhas de referência. Não usar Down como procedimento rotineiro de retorno em produção.
+
+### Registro de verificação
+
+* Antes da implantação, consulta agregada de leitura no destino em NarrativeCollaboration encontrou 14 sistemas pessoais, sem linha sem proprietário. Agrupando por nome, descrição e JSONB sem a marca ManagedEdition, havia cinco estruturas, dois grupos repetidos e nove repetições além do primeiro registro de cada grupo. Três definições não tinham referências entre campanhas, versões arquivadas, NPCs ou projetos publicados. Esses números se sobrepõem.
+* Comparação com os cinco recursos do release por SHA-256 de JSONB normalizado e igualdade estrutural, nome e descrição encontrou cinco idênticos, um equivalente somente após retirar a marca e oito sem correspondência segura. Uma campanha e três versões arquivadas referenciavam o primeiro grupo. Uma versão arquivada referenciava o equivalente. Arquivos históricos não equivalem ao número de personagens. Nenhuma consolidação de produção foi executada. Os 14 originais devem permanecer disponíveis.
+* No ensaio de paranormal-edition-smoke, três projetos iniciais incluíam dois equivalentes e uma variante. Um equivalente foi renomeado. Após uma prévia obsoleta rejeitada, os vínculos de um projeto foram transferidos em duas confirmações, abrangendo duas campanhas e uma ficha. A variante e os IDs anteriores foram preservados.
+
+A família comunitária usa ProjectId. A política de acesso considera elegíveis apenas versões de sistema completo públicas e reutilizáveis sem dependências. Conteúdo individual continua seguindo a aprovação de homebrews. Direitos por usuário, transferência de autoria de sistemas, composição de dependências e recuperação de vínculos em lote permanecem pendentes. Não liberar uma versão privada pelo simples conhecimento de seu UUID.

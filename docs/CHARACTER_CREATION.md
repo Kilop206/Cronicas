@@ -14,7 +14,7 @@ Em **Progressão → Treinamento de perícias**, pesquise pelo nome da origem ou
 
 Para preparar a sessão, fixe ataques em **Combate**, rituais conhecidos em **Rituais** e poderes na linha expandida de **Habilidades**. A aba **Geral** também permite destacar campos numéricos. Os atalhos usam os dados atuais da ficha e os ajustes selecionados na aba correspondente. As preferências ficam neste navegador, separadas por conta e ficha.
 
-Para criar um personagem sem campanha, abra **Minhas fichas**, informe o nome e escolha um sistema seu ou um modelo pronto em **Sistema**. A primeira ficha criada a partir de um modelo pronto salva uma cópia editável em **Seus sistemas**. Em um sistema existente, **Criar ficha pessoal** abre o mesmo formulário com o sistema selecionado.
+Para criar um personagem sem campanha, abra **Minhas fichas**, escolha uma edição do Crônicas, uma publicação da comunidade ou um projeto seu. A ficha usa a referência da versão selecionada. **Ficha livre** continua disponível. A criação de uma variante independente é opcional e explícita.
 
 Para criação em campanha, associe Ordem Paranormal 1.3 e configure as regras em **Sistema de fichas**. Abra a ficha especializada para editar identidade, atributos, perícias, recursos, inventário, habilidades e rituais. O modelo em uso determina quais campos estão disponíveis e quais têm fórmulas.
 
@@ -37,3 +37,7 @@ A matriz acompanha os poderes de origem e os catálogos de trilhas, poderes, rit
 Abra **Compêndio da ficha** acima da aba atual. A busca aceita palavras sem acentos, inclusive o nome da habilidade de origem. Filtre por fonte, categoria ou elemento. **Adicionar ao inventário** cria uma unidade com a referência do catálogo sem descartar o rascunho do formulário. Em **Rituais**, confirme o aprendizado separadamente. Para a origem, confirme as escolhas de treinamento na Progressão.
 
 Para **Amalgamado**, registre a distribuição inicial e peça ao mestre da campanha que confirme a origem e abra **Duas consciências**. O segundo perfil usa os mesmos atributos físicos. Escolha nome, classe, distribuição mental e perícias. Confira os menores máximos básicos antes de vincular. Se algum valor atual exceder o novo máximo, faça o ajuste manual primeiro.
+
+## Seleção da edição e revisão
+
+Nova ficha usa os resumos de `GET /api/systems/catalog`. O identificador selecionado segue para a criação livre ou guiada. Uma campanha determina sua própria edição. O assistente de Ordem permite voltar pelas etapas e rever o resumo antes da criação. Rascunhos continuam no navegador. Abrir uma ficha e trocar para modo sessão não deve gravar mudanças. Em Gestão, confira a edição. Na composição de máximos, confira as diferenças antes de substituir ou fixar valores. Um zero antigo no deslocamento requer revisão humana.

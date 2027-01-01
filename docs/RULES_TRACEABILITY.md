@@ -198,3 +198,12 @@ O [registro individual dos 163 rituais](RITUAL_TRACEABILITY.md) discrimina as fo
 | Guia 0.2 experimental, tabela de VD pp. 2–4 | ParanormalThreatGuide.Tables e ParanormalThreatSchema. Gravação de ameaças nos VD 0, 100, 500 e 1000 com PV e Defesa de referência. | ParanormalGuideProgressionTests e paranormal-rules-smoke |
 
 Edição da base, aprovação, visibilidade, armazenamento de rascunhos e revisão otimista são políticas do Crônicas. O perfil Alpha & Ômega é uma configuração de campanha.
+
+## Revisão de 01/01/2027
+
+| Identificador | Fonte | Implementação e persistência | Evidência | Cobertura |
+|---|---|---|---|---|
+| OP-MOV-LIVRE | Livro de Regras 1.3, deslocamento, p. 89 impressa, PDF p. 99 | Criação livre de Ordem inicializa 9 m somente na ausência do campo. Mantém inclusive 0 explícito. | Suíte de regras e personal-workspace-browser.mjs | Parcial para legados sem proveniência |
+| OP-LIMITES-FIXOS | Política do editor de fichas, sem nova regra do livro | Comando limits-pin e marcadores op_fixo_pv, op_fixo_pe e op_fixo_san nos campos da ficha. Uma personalização pode coincidir com o máximo calculado. | Testes de regras e prévia de progressão | Parcial para os demais derivados |
+
+Materiais locais conferidos nesta revisão incluem Livro 1.3 (332 páginas de PDF), Sobrevivendo 1.3 (226), Estudos (185, data interna não confirmada) e Guia (12, tratado como experimental conforme THREAT_CREATION). Não há validação integral das tabelas ou de Arquivos Secretos. A escolha de módulos no perfil não altera o estado de cobertura das mecânicas individuais.

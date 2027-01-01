@@ -31,7 +31,7 @@ A ordem de trabalho foi corrigir leitura, nomes e estados, organizar a navegaç�
 
 ## Dados, visibilidade e recuperação
 
-- A leitura de registros usa `NarrativeEndpoints.Visible`. Registros pessoais exigem autoria, vínculo com a campanha e visibilidade pessoal. O público de grupo inclui mestres e os usuários do grupo. A prévia mostra no máximo 100 títulos visíveis tanto para o mestre quanto para o jogador ou espectador. Ela exclui registros pessoais.
+- A leitura de registros usa `NarrativeEndpoints.Visible`. Registros pessoais exigem autoria, vínculo com a campanha e visibilidade pessoal. O público de grupo inclui mestres e os usuários do grupo. A prévia pagina em grupos de 50 os títulos visíveis tanto para o mestre quanto para o jogador ou espectador. Ela exclui registros pessoais.
 - A mudança de público inclui comentários e anexos. Alterar uma missão oculta para público de grupo ou campanha torna a missão disponível. Uma pista guardada passa a descoberta. Para manter um segredo, guarde-o em um registro separado e restrito.
 - Os anexos aceitam PNG normalizado de até 1 MiB e TXT UTF-8 de até 100.000 bytes. Há limites de oito arquivos por registro e cem por autor. A leitura individual valida a associação ao registro, exige autorização e desabilita o cache. A exportação da conta inclui metadados de anexos. O arquivo binário é baixado separadamente.
 - Escritas concorrentes com revisão obsoleta recebem conflito. O autor pode rever até 20 versões anteriores e carregar uma versão no editor sem restaurar automaticamente as permissões antigas. Anexos e comentários ficam fora das versões de texto. A edição de uma anotação pessoal já criada no diário tem salvamento automático após uma pausa. Registros novos ou compartilhados exigem confirmação explícita.
@@ -112,3 +112,43 @@ O escopo integral permanece em andamento. Este checklist deve orientar as próxi
 Validação desta rodada usa npm run test:architecture, npm run test:quality, npm run test:plugins, npm --prefix web run lint, npm --prefix web run build, TypeScript sem emissão, build da API e Chronicles.Rules.Tests. A auditoria visual executa web/visual-audit.mjs --strict com AUDIT_FILTER e AUDIT_WIDTHS. Os cenários de navegador usam respostas isoladas de teste. Para integração real, seguir docs/TESTING.md com banco descartável. Logs e imagens locais ficam em .quality-local. Esses testes não certificam a entrega integral, a curadoria de todos os suplementos ou conformidade WCAG.
 
 Resultado desta rodada: build Angular, build da API sem avisos, lint, TypeScript, 12 testes de arquitetura JavaScript, 10 testes de qualidade, validação dos cinco templates/plugins e suíte .NET de regras passaram. Navegação com API atrasada passou em 390 e 1440 px. Modo sessão passou em 360, 390, 768, 1024, 1280, 1440, 1920 e 2560 px. A captura móvel foi inspecionada. Logs audit2-*.log e capturas audit2-session e audit2-navigation estão em .quality-local. Não foram executados nesta rodada PostgreSQL descartável, testes de persistência ou os quatro cenários completos. As alterações permanecem locais, sem publicação desta rodada.
+
+## Terceira auditoria de 01/01/2027
+
+Checklist de continuidade a partir de `cb29bcd`. A classificação cobre o requisito completo. Os recortes validados aparecem com a respectiva evidência. Não há certificação WCAG ou validação em produção.
+
+| Itens | Estado | Evidência e próximo trabalho |
+|---|---|---|
+| 1–6 | Parcial | Histórico, rotas, contratos e suíte revisados. Manter a separação entre rolagens e consequências manuais. VTT não se aplica. OBS permanece separado. |
+| 7.1–7.3 | Implementado e validado | `web/visual-audit.mjs` cobre modo sessão após recarregar, estado do botão, foco na confirmação, cancelamento, erro e quebra de textos em vínculos. |
+| 7.4 | Validado no commit 6c258d5 | [CI](https://github.com/Kilop206/Cronicas/actions/runs/53146648078) com navegador, integração, arquitetura e banco. Conferir cada revisão posterior separadamente. |
+| 8 | Parcial | Deslocamento de criação livre e fixação explícita de máximos. Faltam composição completa, resistências e revisão assistida dos zeros antigos. |
+| 9 | Parcial | Perfil Alpha & Ômega, comparação e JSON. A aplicação grava a campanha por revisão. Biblioteca local, falta sincronizar. A causa na campanha real permanece desconhecida. |
+| 10 | Parcial | Catálogo compartilhado e comparação de variantes. Ver DATA_MIGRATION. Faltam ciclo comunitário completo e notas de variantes. |
+| 11 | Parcial | Reconexão, estado desatualizado e contingência no escudo. Expandir ensaios de expiração, atraso e reordenação de eventos. |
+| 12–14 | Parcial | Estilos comuns, densidade, navegação contextual e retorno. Revisar páginas legadas e transições com rede lenta. |
+| 15 | Parcial | Destaque remoto, demais preferências por conta neste navegador. Falta política de conflitos entre dispositivos. |
+| 16–17 | Parcial | Chromium e navegação por teclado em fluxos selecionados. Faltam zoom, leitores de tela e auditoria completa de contraste. |
+| 18–20 | Parcial | Dashboard, favoritos, sessões e atalhos existentes. Pendentes reordenação de widgets, demonstração isolada e filas consolidadas. |
+| 21–23 | Parcial | Sessão compacta, recursos, atributos e defesas no celular. Completar fixação e detalhamento por fonte das perícias. |
+| 24–26 | Parcial | Armas vinculadas, ações e catálogos existentes. Completar biblioteca de habilidades, seletores paginados e fórmulas documentadas. |
+| 27 | Dependente de referência | Confirmar relações e propriedades de Tenebris na edição utilizada antes de estender o modelo. |
+| 28–30 | Parcial | Inventário, condições e progressão. Faltam controles de recipientes, exceções, combinação integral de regras e estados temporários. |
+| 31–33 | Parcial | Etapas e resumo de Ordem. Faltam revisão de mudanças por etapa e seletores compartilhados em todos os sistemas. |
+| 34–36 | Parcial | Imagens da ficha, rascunho local e revisão de criação. Faltam recorte no assistente, rascunho remoto e ciclo de aprovação granular. |
+| 37–41 | Parcial | Ver RULES_TRACEABILITY. A conferência capítulo por capítulo e a precedência de todas as extensões continuam abertas. |
+| 42–47 | Parcial | Motor e registros de Estudos, Amalgamado, dano, hordas e VD. Faltam cruzamentos integrais, telas por módulo e confronto de todas as tabelas. |
+| 48–50 | Parcial | Criação e modelagem de ameaças na campanha. Biblioteca pessoal independente e comparação abrangente pendentes. |
+| 51–53 | Parcial | Visão contextual e prévia narrativa paginada. Faltam papéis arbitrários e perspectiva de participante em todas as áreas. |
+| 54–59 | Parcial | Sessões, missões, referências, enciclopédia, cronologia e diário existentes. Completar presença, dependências, hierarquias, calendários e recuperação. |
+| 60–63 | Parcial | Visibilidade e anexos existentes. Faltam novos formatos seguros, cotas, visualizador e operações em lote. |
+| 64–68 | Parcial | Layouts locais nomeados, três painéis reordenáveis, recursos, iniciativa, rolagens e relógios. Faltam sincronização, fixação e granularidade por painel. |
+| 69–73 | Parcial | Compêndio de Ordem e homebrews existentes. Faltam indexação completa dos demais sistemas, aquisição e dependências seletivas. |
+| 74–78 | Parcial | Intercâmbio narrativo v1 em Documentos. Ver DATA_MIGRATION. Faltam campanha completa, pastas, anexos, entidades mecânicas e mesclagem. |
+| 79–81 | Parcial | Impressão e histórico existentes. Faltam revisão de todos os renderizadores, modelos pessoais e restauração ampla. |
+| 82–83 | Parcial | Notificações existentes. Faltam agrupamento, eventos de aprovação e fila transversal do mestre. |
+| 84–89 | Parcial | Controle de revisões, revogação, reconexão e códigos. Completar matriz de concorrência e permissões, provedor simulado, medições e contingência. Manter segredos online. |
+| 90–92 | Parcial | Ajuda e feedback existentes. Pendentes histórico voltado ao usuário e cobertura de artigos e fluxos. |
+| 93–98 | Parcial | Ver TESTING. Os testes sintéticos não cobrem todos os passos de cada persona, campanhas completas ou todos os dispositivos. |
+| 99–103 | Parcial | Continuar P0 com migração e revisão de dados, P1 com regras e criação, P2 com mestre e intercâmbio, P3 com colaboração e P4 com acessibilidade e desempenho. |
+| 104–108 | Parcial | Registrar a revisão testada, falhas e evidência a cada etapa. A autorização para implantação não inclui consolidar vínculos de campanhas reais nem enviar e-mails de teste. |
