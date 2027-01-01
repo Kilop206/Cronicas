@@ -76,3 +76,15 @@ O teste de edição abre duas requisições concorrentes, preserva cópias, conf
 Com PostgreSQL descartável e API e preview em loopback, defina SMOKE_BASE_URL e ORDEM_SMOKE_WEB_URL como nos demais testes do Chromium. Para o cenário de entrega, inicie a API de testes com SMTP_HOST=127.0.0.1, SMTP_PORT=56587, SMTP_TLS=false, SMTP_FROM=recuperacao@example.test e sem BREVO_API_KEY. Execute `node scripts/recovery-smoke.mjs`. O processo abre uma caixa SMTP em loopback durante o teste e confere as duas partes MIME, o formulário, reenvio, reserva, sessão e login. Para testar sem provedor, reinicie a API sem as variáveis de envio e execute o mesmo script com RECOVERY_NO_EMAIL=1.
 
 HttpQualityTests valida o contrato HTTPS sem entregar e-mail externo. IdentityRecoveryTests verifica o banco, inclusive expiração e tentativa simultânea de uso. Não use dados de produção.
+
+## Espaço de trabalho e compartilhamento
+
+O cenário adicional usa duas contas efêmeras, uma API local, a prévia do build Angular com proxy de mesma origem, Chromium do Playwright e PostgreSQL descartável. Use origens de loopback. O teste grava dados, incluindo cópias de encontros, e deve ficar isolado de qualquer base de uso real.
+
+1. Compile o frontend e inicie a API com as migrações aplicadas conforme este guia.
+2. Defina `QUALITY_API_URL` para a origem local da API e `QUALITY_PORT` para a porta da prévia. Inicie `node scripts/quality-preview.mjs`.
+3. Defina `ORDEM_SMOKE_WEB_URL` para a origem da prévia, por exemplo `http://127.0.0.1:8199`, e `SMOKE_BASE_URL` para a origem da API. Configure `PLAYWRIGHT_BROWSERS_PATH` se o Chromium estiver instalado fora do local padrão.
+4. Execute `node scripts/workspace-smoke.mjs`. A variável opcional `ORDEM_SMOKE_CAPTURES` aponta para uma pasta local ignorada pelo Git, por exemplo `.quality-local/ux-captures`. O teste verifica o tamanho do documento de 320 a 2560 px e grava exemplos em 320 e 1440 px.
+5. Execute também `node scripts/paranormal-guide-smoke.mjs`, `node scripts/paranormal-scene-smoke.mjs` e `node scripts/community-privacy-smoke.mjs`. Para `node web/quality-browser.mjs`, use `QUALITY_BASE_URL` com a origem da prévia e `QUALITY_OUTPUT=../.quality-local/ux-quality/`.
+
+Confira os códigos de saída dos processos individuais. Os cenários de navegador e de API se complementam. Verificar a largura da página não substitui a inspeção de foco, sobreposições locais, contraste ou o uso de um leitor de tela. O teste de persistência gera também os dois scripts SQL documentados no [guia de versões](architecture/releases/README.md).

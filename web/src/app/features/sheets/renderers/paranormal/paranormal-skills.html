@@ -8,6 +8,8 @@
     <option value="">Todos</option>
     <option *ngFor="let rank of ranks" [value]="rank">{{ rank }}</option>
   </select></label>
+  <label><input type="checkbox" [(ngModel)]="trainedOnly" [ngModelOptions]="standalone"> Treinadas</label>
+  <label><input type="checkbox" [(ngModel)]="favoritesOnly" [ngModelOptions]="standalone"> Favoritas</label>
   <label>Ordem<select [(ngModel)]="sort" [ngModelOptions]="standalone">
     <option value="name">Alfabética</option><option value="rank">Maior treinamento</option>
   </select></label>
@@ -21,6 +23,7 @@
       <tr *ngFor="let skill of list; trackBy: trackSkill" [class.trained]="training(skill.key) >= 5">
         <th scope="row">
           <details><summary>{{ skill.label }}</summary>
+            <button type="button" *ngIf="mode !== 'print'" class="text-link" (click)="ws.toggle('skills.'+character.id,skill.key)">{{skillFavorite(skill.key)?'Remover dos favoritos':'Favoritar perícia'}}</button>
             <div class="skill-breakdown">{{ skillPreview(skill) || skillDiceLabel(skill) }}<br>
               Base {{ signed(number(skill.key)) }} · Treino {{ signed(training(skill.key)) }} · Outros {{ signed(detail(skill.key, 'outros')) }}
             </div>

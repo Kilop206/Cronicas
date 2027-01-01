@@ -27,6 +27,7 @@
         [ngModelOptions]="standalone" min="0" max="9999">
     </label>
   </div>
+  @if (mode!=='print' && canEdit && canUndo()){<button class="text-link" type="button" (click)="undo()">Desfazer ajuste de {{abbreviation}}</button>}
   @if (temporary() || editingTemporary) {
     <small class="temporary-total">{{ abbreviation }} temporários · +{{ temporary() }} · Total {{ draft[key] + temporary() }}</small>
   }

@@ -81,8 +81,9 @@ export interface HomebrewReport { id: string; releaseId: string; name: string; v
 export interface HomebrewInput { version: string; notes: string; visibility: 'public' | 'link' | 'private'; allowCopy: boolean; declaredRights: boolean; compatibility: string; dependencies: string[]; }
 export interface PublicSheet { name: string; biography: string; portraitUrl: string | null; hasPortrait: boolean; hasToken: boolean; health: number; maxHealth: number; sanity: number; maxSanity: number; mana: number; maxMana: number; }
 export interface NarrativeReference { id: string; kind: NarrativeKind; title: string; }
-export interface NarrativeEntry { id: string; campaignId: string; authorId: string; kind: NarrativeKind; title: string; body: string; category: string; visibility: 'campaign' | 'private' | 'gm'; eventAt: string | null; revealedAt: string | null; createdAt: string; updatedAt: string; revision: number; }
-export type NarrativeInput = Pick<NarrativeEntry, 'title' | 'body' | 'category' | 'visibility' | 'eventAt' | 'revision'>;
+export interface NarrativeDetails {folder?:string; calendar?:string; requirements?:string; plan?:string; status?:string; dateLabel?:string; tags?:string; summary?:string; people?:string; location?:string; duration?:number; number?:number; objectives?:string}
+export interface NarrativeEntry { groupId?:string; details?:NarrativeDetails; id: string; campaignId: string; authorId: string; kind: NarrativeKind; title: string; body: string; category: string; visibility: 'group' | 'campaign' | 'private' | 'gm'; eventAt: string | null; revealedAt: string | null; createdAt: string; updatedAt: string; revision: number; }
+export type NarrativeInput = Pick<NarrativeEntry, 'groupId' | 'details' | 'title' | 'body' | 'category' | 'visibility' | 'eventAt' | 'revision'>;
 export interface DiceRoll { id: string; campaignId: string | null; userId: string; userName: string; expression: string; rolls: number[]; keptIndexes: number[]; modifier: number; total: number; visibility: 'campaign' | 'private' | 'gm'; createdAt: string; subjectId?: string; subjectName?: string; source?: string; }
 export interface DamagePart { type: string; amount: number; magical: boolean; silvered: boolean; adamantine: boolean; }
 export interface DamageEvent { parts: DamagePart[]; critical: boolean; attack: boolean; }

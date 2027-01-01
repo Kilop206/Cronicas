@@ -1,3 +1,5 @@
+import { ActivatedRoute } from '@angular/router';
+import { Workspace, readable } from '../../../../core/workspace';
 import { AgentOptions, describeStudy } from '../../../../core/models/agent-guide';
 import { DicePanelComponent } from '../../../dice/dice-panel.component';
 import { D20RuleRollContext } from '../../rules/d20-rule-roll-context';
@@ -166,10 +168,13 @@ export class ParanormalResourceBarComponent {
     }
     input.value = String(this.draft[this.maxKey()]);
   }
+  previous?:{value:number;after:number};
+  canUndo(){return this.previous && this.draft[this.key]===this.previous.after && this.previous.value<=this.draft[this.maxKey()];}
+  undo(){if(!this.canUndo()||!this.previous||!this.canEdit)return;this.draft[this.key]=this.previous.value;this.previous=undefined;this.changed.emit();}
   private setCurrent(value: number) {
     const current = Math.max(0, Math.min(this.draft[this.maxKey()], value));
     if (!this.canEdit || current === this.draft[this.key]) return;
-    this.draft[this.key] = current;
+    this.previous={value:this.draft[this.key],after:current};this.draft[this.key] = current;
     this.changed.emit();
   }
 }
@@ -198,6 +203,8 @@ export class ParanormalSkillTableComponent {
   readonly circumstances: Record<string, number | null> = {};
   query = '';
   attributeFilter = '';
+  ws=inject(Workspace); favoritesOnly=false; trainedOnly=false;
+  skillFavorite(key:string){return this.ws.list('skills.'+this.character.id).includes(key);}
   rankFilter = '';
   sort = 'name';
   skills() {
@@ -206,7 +213,7 @@ export class ParanormalSkillTableComponent {
       .filter(field => field.key.startsWith('per_') && field.type === 'number' && !!field.rollExpression &&
         (!query || this.searchText(field.label).includes(query)) &&
         (!this.attributeFilter || this.attributeKey(field) === this.attributeFilter) &&
-        (!this.rankFilter || this.rank(field.key) === this.rankFilter))
+        (!this.trainedOnly || this.training(field.key)>=5) && (!this.favoritesOnly || this.skillFavorite(field.key)) && (!this.rankFilter || this.rank(field.key) === this.rankFilter))
       .sort((a, b) => (this.sort === 'rank' ? this.training(b.key) - this.training(a.key) : 0) || a.label.localeCompare(b.label, 'pt-BR'));
   }
   private searchText(text: string) { return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase(); }
@@ -257,10 +264,14 @@ export class ParanormalSkillTableComponent {
   styleUrl: './paranormal-sheet.component.css'
 })
 export class ParanormalSheetComponent implements OnChanges {
+  readable=readable;
   readonly pins = inject(SheetPins);
   readonly weaponList = viewChild(SheetWeaponListComponent);
   readonly abilityList = viewChild(CharacterAbilitiesComponent);
   readonly ritualPanel = viewChild(ParanormalRitualPanelComponent);
+  private readonly routeInfo=inject(ActivatedRoute,{optional:true});
+  private readonly navigation=inject(Workspace);
+  private tabPreference() { return 'sheet.tab.'+this.mode+'.'+this.character.id; }
   readonly inventoryPanel = viewChild(CharacterInventoryComponent);
   readonly progressionPanel = viewChild(ParanormalProgressionComponent);
   readonly choices = signal<AgentOptions | undefined>(undefined);
@@ -340,9 +351,12 @@ export class ParanormalSheetComponent implements OnChanges {
       const groups = { combate: 'weapon', habilidades: 'ability', rituais: 'ritual' };
       this.visited.set(new Set(['principal', ...Object.entries(groups)
         .filter(([, group]) => this.pins.includesGroup(group)).map(([tab]) => tab)]));
+      const saved=this.navigation.get(this.tabPreference());
+      const initial=!this.routeInfo?.snapshot.queryParamMap.has('referencia') && this.baseTabs.some(t=>t.id===saved)?saved:'principal';
+      this.active.set(initial);
+      this.visited.update(old=>new Set([...old,initial]));
     }
     if (previous && previous.id !== this.character.id) {
-      this.active.set('principal');
       this.choices.set(undefined); this.choiceMessage.set('');
       this.pd = undefined; Object.keys(this.balances).forEach(key => delete this.balances[key]);
       this.manualControls.set(false);
@@ -435,6 +449,7 @@ export class ParanormalSheetComponent implements OnChanges {
   selectTab(id: string, focus = false) {
     if (!this.visited().has(id)) this.visited.update(visited => new Set([...visited, id]));
     this.active.set(id);
+    if(this.mode!=='print')this.navigation.set(this.tabPreference(),id);
     if (focus) document.getElementById(this.tabId(id))?.focus();
   }
   tabKey(event: KeyboardEvent, current: string) {

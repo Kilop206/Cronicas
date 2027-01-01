@@ -1,3 +1,6 @@
+import { Workspace, SheetRow, fold, readable } from '../../core/workspace';
+import { Icon } from '../../layouts/ui';
+import type { Observable } from 'rxjs';
 import { AgentGuideComponent } from './agent-guide.component';
 import { copyLink } from '../../core/clipboard';
 import { CommonModule, DOCUMENT } from '@angular/common';
@@ -26,22 +29,58 @@ import { calculateSheet } from '../sheets/rules/sheet-rules';
 // HTTP fills optional keys with null. Ignore those keys, but preserve field order and all concrete defaults.
 const emptyCharacter = (): CharacterInput => ({ name: '', portraitUrl: null, backgroundUrl: null, health: 10, maxHealth: 10, sanity: 10, maxSanity: 10, mana: 10, maxMana: 10, fields: {}, version: 1 });
 
-@Component({ standalone: true, imports: [CommonModule, FormsModule, RouterLink, SheetTransfersComponent, AgentGuideComponent], template: `
-  <main class="page narrow"><a *ngIf="campaignId" [routerLink]="['/campaigns', campaignId]" class="back-link">← Voltar à campanha</a>
-    <div class="page-heading"><div><h1>{{ campaignId ? 'Personagens da campanha' : 'Minhas fichas' }}</h1><p *ngIf="!campaignId">Fichas pessoais e compartilhadas com você.</p></div></div>
+@Component({ standalone: true, imports: [CommonModule, FormsModule, RouterLink, SheetTransfersComponent, AgentGuideComponent, Icon], template: `
+  <main class="page" [class.narrow]="creating"><a *ngIf="campaignId" [routerLink]="['/campaigns', campaignId]" class="back-link">← Voltar à campanha</a>
+    <div class="page-heading"><div><h1>{{ campaignId ? 'Personagens da campanha' : 'Minhas fichas' }}</h1><p *ngIf="!campaignId">Fichas pessoais e compartilhadas com você.</p></div>
+    @if(role() && role()!=='spectator' && !guideId()){<button class="button" [disabled]="saving()" (click)="creating=!creating" [attr.aria-expanded]="creating"><cr-icon [name]="creating?'close':'plus'"/>{{creating?'Voltar à biblioteca':'Nova ficha'}}</button>}</div>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div>
-    <div *ngIf="loading()" class="loading">Carregando personagens...</div>
+    <div *ngIf="loading()" role="status" class="loading">Carregando personagens...</div>
     <app-sheet-transfers *ngIf="!campaignId" (accepted)="load()" />
     <p *ngIf="deletedNotice" class="notice" role="status">Ficha excluída.</p>
-    <div *ngIf="!loading() &amp;&amp; characters().length" class="character-list-tools"><label>Buscar personagens<input type="search" [(ngModel)]="query" placeholder="Buscar pelo nome" maxlength="120"></label><label>Estado<select [(ngModel)]="status"><option value="active">Ativas</option><option value="archived">Arquivadas</option><option value="all">Todas</option></select></label><label>Ordenar por<select aria-label="Ordenar por" [(ngModel)]="sort"><option value="name">Nome</option><option value="recent">Atualizados recentemente</option><option value="oldest">Atualizados há mais tempo</option></select></label><button *ngIf="query" type="button" class="button secondary" (click)="query=''">Limpar busca</button><small role="status">{{filteredCharacters().length}} de {{characters().length}} personagens</small></div>
-    <div *ngIf="!loading()" class="character-list"><a *ngFor="let item of filteredCharacters()" [routerLink]="['/characters', item.id]" class="character-list-item">
-      <span class="character-thumb"><img *ngIf="item.portraitUrl" [src]="item.portraitUrl" alt=""></span><span><strong>{{ item.name }}</strong><small *ngIf="!campaignId && item.ownerId !== api.user()?.id">Compartilhada com você</small><small>Vida {{ item.health }}/{{ item.maxHealth }} · Atualizado em {{item.updatedAt|date:'dd/MM/yyyy HH:mm'}}</small></span><span aria-hidden="true">↗</span>
-    </a><p *ngIf="!error() &amp;&amp; characters().length === 0" class="muted">{{ campaignId ? 'Esta campanha ainda não tem fichas.' : 'Você ainda não tem fichas pessoais.' }}</p><p *ngIf="characters().length &amp;&amp; !filteredCharacters().length" class="muted">Nenhum personagem encontrado. Tente outro nome ou limpe a busca.</p><button *ngIf="error()" type="button" class="button secondary" (click)="load()">Tentar carregar novamente</button></div>
-    <form *ngIf="!guideId() && role() && role() !== 'spectator'" class="editor-panel character-create" (ngSubmit)="create()" #form="ngForm"><div class="panel-heading"><h2>Nova ficha</h2></div>
+    @if(!loading() && !creating && !guideId()){
+      <div class="cr-filters">
+        <label>Buscar personagens<input type="search" [(ngModel)]="query" placeholder="Nome ou jogador" maxlength="120"></label>
+        <label>Estado<select [(ngModel)]="status"><option value="active">Ativas</option><option value="archived">Arquivadas</option><option value="all">Todas</option></select></label>
+        @if(!campaignId){
+          <label>Campanha<select [(ngModel)]="campaignFilter"><option value="">Todas</option><option value="personal">Sem campanha</option>@for(c of campaigns();track c.id){<option [value]="c.id">{{c.name}}</option>}</select></label>
+          <label>Biblioteca<select [(ngModel)]="owner"><option value="">Todas</option><option value="mine">Minhas fichas</option><option value="shared">Compartilhadas</option></select></label>
+        }
+        <label>Sistema<select [(ngModel)]="systemFilter"><option value="">Todos</option>@for(s of systems();track s){<option>{{s}}</option>}</select></label>
+        <label>Ordenar por<select aria-label="Ordenar por" [(ngModel)]="sort"><option value="name">Nome</option><option value="recent">Atualizados recentemente</option><option value="oldest">Atualizados há mais tempo</option><option value="campaign">Campanha</option></select></label>
+      </div>
+      <div class="cr-row"><div class="cr-actions">@if(query){<button type="button" class="text-link" (click)="query=''">Limpar busca</button>}<button class="chip" [attr.aria-pressed]="stars" (click)="stars=!stars"><cr-icon name="star"/>Favoritas</button><small role="status">{{filteredCharacters().length}} de {{characters().length}}</small></div>
+        <div class="cr-actions"><button class="tool" aria-label="Cartões" [attr.aria-pressed]="!list" (click)="view(false)"><cr-icon name="home"/></button><button class="tool" aria-label="Lista" [attr.aria-pressed]="list" (click)="view(true)"><cr-icon name="list"/></button></div></div>
+      <div class="collection" [class.rows]="list">
+        @for(group of libraryGroups();track group.id){
+          @if(sort==='campaign'){<h2 style="grid-column:1/-1">{{group.label}}</h2>}
+          @for(item of group.items;track item.id){
+          <article class="sheet-entry">
+            <a [routerLink]="['/characters',item.id]" class="character-list-item">
+              @if(item.portraitUrl){<img class="portrait" loading="lazy" [src]="item.portraitUrl" alt="">}@else{<span class="portrait"><cr-icon name="user"/></span>}
+              <div><small>{{item.systemName||'Ficha livre'}}{{item.systemRevision?' · rev. '+item.systemRevision:''}}</small><h3>{{item.name}}</h3>
+                <small>{{item.player}} · {{item.campaignName||'Sem campanha'}}</small>
+                <small>{{identity(item)}}</small>
+                <small>{{item.health}}/{{item.maxHealth}} PV @if(item.maxMana){ · {{item.mana}}/{{item.maxMana}} {{item.systemName?.includes('Ordem')?'PE':'pontos'}}} @if(item.maxSanity){ · {{item.sanity}}/{{item.maxSanity}} SAN}</small>
+                @if(item.maxHealth){<progress aria-label="Pontos de vida" [value]="item.health" [max]="item.maxHealth"></progress>}
+                <small>{{item.archivedAt?'Arquivada':'Ativa'}} · {{item.updatedAt|date:'dd/MM/yyyy HH:mm'}}</small>
+              </div>
+            </a>
+            <button class="tool star" [disabled]="saving()" [attr.aria-pressed]="item.favorite" [attr.aria-label]="'Favoritar '+item.name" (click)="act(item,'star')"><cr-icon name="star"/></button>
+            @if(item.canEdit){<div class="card-links"><details><summary>Ações da ficha</summary><div class="cr-actions">
+              <button class="text-link" [disabled]="saving()" (click)="act(item,'copy')">Duplicar</button>
+              @if(item.canManage){<button class="text-link" [disabled]="saving()" (click)="act(item,'archive')">{{item.archivedAt?'Restaurar':'Arquivar'}}</button>}
+            </div></details></div>}
+          </article>
+          }
+        }@empty{ @if(!error()){<p class="muted">{{characters().length?'Nenhum personagem encontrado. Tente outro nome ou limpe a busca.':'Nenhuma ficha disponível.'}}</p>}}
+      </div>
+      @if(error()){<button type="button" class="button secondary" (click)="load()">Tentar carregar novamente</button>}
+    }
+    <form *ngIf="creating && !guideId() && role() && role() !== 'spectator'" class="editor-panel character-create" (ngSubmit)="create()" #form="ngForm"><div class="panel-heading"><h2>Nova ficha</h2></div>
       <label>Nome<input name="name" [(ngModel)]="newName" required minlength="2" maxlength="120" placeholder="Nome do personagem"></label>
       <label *ngIf="!campaignId">Sistema<select name="system" [(ngModel)]="systemChoice" [disabled]="saving() || systemsLoading()">
         <option value="">Ficha livre</option>
-        <optgroup *ngIf="personalSystems().length" label="Meus sistemas"><option *ngFor="let system of personalSystems()" [value]="system.id">{{system.name}} · {{system.templateId==='ordem_paranormal' ? (system.managedEdition ? 'Base Crônicas · ' : system.equivalent ? 'Cópia da base · ' : 'Personalizado · ') : ''}}{{system.rulesetVersion || "Livre"}} · v{{system.templateVersion}} · rev. {{system.revision}} · {{system.id.slice(0,8)}}</option></optgroup>
+        <optgroup *ngIf="personalSystems().length" label="Meus sistemas"><option *ngFor="let system of personalSystems()" [value]="system.id">{{system.name}} · {{system.templateId==='ordem_paranormal' ? (system.managedEdition ? 'Base Crônicas · ' : system.equivalent ? 'Cópia da base · ' : 'Personalizado · ') : ''}}{{system.rulesetVersion || "Livre"}} · v{{system.templateVersion}} · rev. {{system.revision}} · {{system.updatedAt|date:'dd/MM/yyyy'}}</option></optgroup>
         <optgroup *ngIf="availableTemplates().length" label="Modelos prontos"><option *ngFor="let template of availableTemplates()" [value]="'template:' + template.id">{{template.name}} · Crônicas · {{template.rulesetVersion}} · v{{template.version}}</option></optgroup>
       </select><small *ngIf="systemChoice.startsWith('template:')">{{systemChoice === 'template:ordem_paranormal' ? 'A edição fixa do Crônicas ficará disponível em Seus sistemas.' : 'Uma cópia do modelo será salva em Seus sistemas.'}}</small></label>
       <a *ngIf="!campaignId" routerLink="/systems" class="text-link">Gerenciar meus sistemas</a>
@@ -93,9 +132,39 @@ export class CharactersPage {
   availableTemplates = computed(() => SHEET_TEMPLATES.filter(template => !this.personalSystems().some(system =>
     (template.id !== 'ordem_paranormal' || !!system.managedEdition) &&
     system.templateId === template.id && system.templateVersion === template.version && system.rulesetVersion === template.rulesetVersion)));
-  characters = signal<Character[]>([]); role = signal<string | null>(null); loading = signal(true); saving = signal(false); error = signal(''); newName = '';
+  characters = signal<SheetRow[]>([]); role = signal<string | null>(null); loading = signal(true); saving = signal(false); error = signal(''); newName = '';
   query='';sort='name';status='active';deletedNotice=this.route.snapshot.queryParamMap.get('deleted')==='1';
-  filteredCharacters(){const normalized=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');const query=normalized(this.query.trim());return this.characters().filter(item=>(this.status === 'all' || !!item.archivedAt === (this.status === 'archived')) && normalized(item.name).includes(query)).sort((a,b)=>this.sort==='name'?a.name.localeCompare(b.name,'pt-BR'):this.sort==='recent'?Date.parse(b.updatedAt)-Date.parse(a.updatedAt):Date.parse(a.updatedAt)-Date.parse(b.updatedAt));}
+  ws=inject(Workspace);creating=this.route.snapshot.queryParamMap.has('new')||this.route.snapshot.queryParamMap.has('system');
+  list=this.ws.get('sheetView')==='list';stars=false;owner='';systemFilter='';campaignFilter='';
+  systems(){return [...new Set(this.characters().map(i=>i.systemName||'Ficha livre'))];}
+  campaigns(){return [...new Map(this.characters().filter(i=>i.campaignId).map(i=>[i.campaignId,{id:i.campaignId,name:i.campaignName}])).values()];}
+  identity(i:SheetRow){return [readable(i.className),readable(i.origin),readable(i.path),i.level?'Nível '+i.level:'',i.nex?'NEX '+i.nex+'%':''].filter(Boolean).join(' · ');}
+  view(list:boolean){this.list=list;this.ws.set('sheetView',list?'list':'grid');}
+  filteredCharacters(){
+    const q=fold(this.query);
+    return this.characters().filter(i=>(!this.stars||i.favorite)&&(!this.owner||(this.owner==='mine')===(i.ownerId===this.api.user()?.id))&&
+      (!this.campaignFilter||this.campaignFilter===(i.campaignId||'personal'))&&(!this.systemFilter||this.systemFilter===(i.systemName||'Ficha livre'))&&
+      (this.status==='all'||!!i.archivedAt===(this.status==='archived'))&&fold(i.name+' '+i.player).includes(q))
+      .sort((a,b)=>this.sort==='campaign'?(a.campaignName||'').localeCompare(b.campaignName||'','pt-BR'):this.sort==='name'?a.name.localeCompare(b.name,'pt-BR'):(this.sort==='recent'?1:-1)*(Date.parse(b.updatedAt)-Date.parse(a.updatedAt)));
+  }
+  libraryGroups(){
+    const items=this.filteredCharacters();
+    if(this.sort!=='campaign')return items.length?[{id:'all',label:'',items}]:[];
+    const byCampaign=new Map<string,{id:string;label:string;items:SheetRow[]}>();
+    for(const item of items){
+      const id=item.campaignId||'personal';
+      if(!byCampaign.has(id))byCampaign.set(id,{id,label:item.campaignName||'Sem campanha',items:[]});
+      byCampaign.get(id)!.items.push(item);
+    }
+    return [...byCampaign.values()];
+  }
+  act(item:SheetRow,action:string){
+    if(this.saving()||action==='archive'&&!item.archivedAt&&!confirm('Arquivar '+item.name+'?'))return;
+    this.saving.set(true);this.error.set('');
+    const request:Observable<unknown>=action==='star'?(item.favorite?this.api.removeCharacterFavorite(item.id):this.api.addCharacterFavorite(item.id)):
+      action==='copy'?this.api.duplicateCharacter(item.id):this.api.changeSheetManagement(item.id,{action:item.archivedAt?'unarchive':'archive',version:item.version});
+    request.pipe(finalize(()=>this.saving.set(false))).subscribe({next:()=>this.load(),error:e=>this.error.set(apiError(e))});
+  }
   constructor() {
     this.load();
     if (!this.campaignId) {
@@ -123,7 +192,7 @@ export class CharactersPage {
       },
       error: error => this.error.set(apiError(error))
     });
-  }, error: error => this.error.set(apiError(error)) }); this.api.characters(this.campaignId).pipe(finalize(() => this.loading.set(false))).subscribe({ next: items => this.characters.set(items), error: error => this.error.set(apiError(error)) }); }
+  }, error: error => this.error.set(apiError(error)) }); this.ws.sheets(this.campaignId).pipe(finalize(() => this.loading.set(false))).subscribe({ next: items => this.characters.set(items), error: error => this.error.set(apiError(error)) }); }
   create() {
     const name = this.newName.trim();
     if (!this.freeCreation() || this.saving() || this.systemsLoading() || name.length < 2 || !this.role() || this.role() === 'spectator') return;

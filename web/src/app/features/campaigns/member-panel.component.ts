@@ -1,12 +1,13 @@
 import { CommonModule } from '@angular/common';
-import { Component, Input, OnInit, inject, signal } from '@angular/core';
+import { Component, Input, OnInit, inject, signal, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApiService, CampaignMember, apiError } from '../../api';
 
 @Component({ selector: 'app-member-panel', standalone: true, imports: [CommonModule, FormsModule], template: `
   <section class="editor-panel member-panel"><div class="panel-heading"><span>MESA</span><h2>Participantes</h2></div>
-    <p *ngIf="error()" class="form-error" role="alert">{{ error() }}</p>
+    <div *ngIf="loading()" class="loading" role="status">Abrindo participantes…</div>
+    <p *ngIf="error()" class="form-error" role="alert">{{error()}} <button class="text-link" (click)="load()">Atualizar participantes</button></p>
     <div *ngFor="let member of members()" class="member-row"><span class="avatar">{{ member.displayName.slice(0, 2).toUpperCase() }}</span>
       <div class="member-identity"><strong>{{ member.displayName }}</strong><small>Desde {{ member.joinedAt | date:'dd/MM/yyyy' }}</small></div>
       <span *ngIf="role !== 'owner' || member.role === 'owner'" class="role-badge">{{ roleLabel(member.role) }}</span>
@@ -18,8 +19,17 @@ import { ApiService, CampaignMember, apiError } from '../../api';
 export class MemberPanelComponent implements OnInit {
   @Input({ required: true }) campaignId = ''; @Input() role = 'player';
   api = inject(ApiService); private router = inject(Router); members = signal<CampaignMember[]>([]); busy = signal(false); error = signal('');
+  readonly updated=output<CampaignMember[]>();
+  readonly loading=signal(true);
   ngOnInit() { this.load(); }
-  load() { this.api.members(this.campaignId).subscribe({ next: items => this.members.set(items), error: e => this.error.set(apiError(e)) }); }
+  load(){
+    this.loading.set(true);
+    this.error.set('');
+    this.api.members(this.campaignId).subscribe({
+      next:items=>{this.loading.set(false);this.members.set(items);this.updated.emit(items);},
+      error:e=>{this.loading.set(false);this.error.set(apiError(e));}
+    });
+  }
   roleLabel(role: string) { return ({ owner: 'Proprietário', gm: 'Mestre', 'co-gm': 'Co-mestre', player: 'Jogador', spectator: 'Espectador' } as Record<string, string>)[role] || role; }
   setRole(member: CampaignMember, role: string) { if (role === member.role) return; this.busy.set(true); this.error.set(''); this.api.changeMemberRole(this.campaignId, member.userId, role).subscribe({ next: () => { this.busy.set(false); this.load(); }, error: e => { this.busy.set(false); this.error.set(apiError(e)); this.load(); } }); }
   remove(member: CampaignMember) { if (!confirm(`Remover ${member.displayName} da campanha?`)) return; this.busy.set(true); this.error.set(''); this.api.removeMember(this.campaignId, member.userId).subscribe({ next: () => { this.busy.set(false); if (member.userId === this.api.user()?.id) void this.router.navigateByUrl('/campaigns'); else this.load(); }, error: e => { this.busy.set(false); this.error.set(apiError(e)); } }); }

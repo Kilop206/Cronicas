@@ -234,6 +234,7 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
 
     // Exercise the actual versioned template in addition to the smaller campaign schema above.
     await page.goto(new URL('/characters', origin).href);
+    await page.getByRole('button',{name:'Nova ficha',exact:true}).click();
     const creation = page.locator('.character-create');
     await creation.getByPlaceholder('Nome do personagem').fill('Iara Mendes');
     await creation.locator('select[name="system"]').selectOption('template:ordem_paranormal');

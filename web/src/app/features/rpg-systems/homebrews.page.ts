@@ -1,3 +1,4 @@
+import { Workspace,readable } from '../../core/workspace';
 import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -9,9 +10,9 @@ import { ApiService, HomebrewDetails, HomebrewInput, HomebrewRelease, HomebrewRe
 @Component({ imports: [FormsModule, RouterLink], template: `
   <main class="page narrow">
     <div class="page-heading"><h1>Homebrews</h1><a routerLink="/systems" class="button secondary">Meus projetos privados</a></div>
-    <form class="form-actions" (ngSubmit)="load(1)">
+    <form class="cr-filters" (ngSubmit)="load(1)">
       <label>Buscar por título ou autor<input name="query" type="search" maxlength="120" [(ngModel)]="query"></label>
-      <label>Sistema e edição<input name="compatibility" maxlength="80" placeholder="ordem_paranormal@1.3" [(ngModel)]="system"></label>
+      <label>Sistema e edição<input name="compatibility" maxlength="80" placeholder="Ordem Paranormal 1.3" [(ngModel)]="system"></label>
       <label>Tipo de publicação<select name="filterKind" [(ngModel)]="filterKind"><option value="">Todos</option>
         @for (kind of kinds; track kind[0]) { <option [value]="kind[0]">{{kind[1]}}</option> }
       </select></label>
@@ -19,10 +20,11 @@ import { ApiService, HomebrewDetails, HomebrewInput, HomebrewRelease, HomebrewRe
       <button class="button" type="submit" [disabled]="loading()">Buscar</button>
     </form>
     @if (loading()) { <p role="status">Consultando catálogo…</p> }
-    <div class="campaign-list">
+    <div class="collection">
       @for (item of releases(); track item.id) {
-        <a [routerLink]="['/homebrews', item.id]" class="search-result"><strong>{{ item.name }}</strong><small>{{ item.contentKind || "Sistema" }} · {{ item.author }} · {{ item.version }} · {{item.visibility}} · {{ item.compatibility }}</small></a>
-      } @empty { @if (!loading()) { <p>Nenhuma publicação encontrada.</p> } }
+        <article class="catalogue"><a [routerLink]="['/homebrews', item.id]" class="activity"><strong>{{ item.name }}</strong><small>{{kindLabel(item.contentKind)}} · {{ item.author }} · {{ item.version }} · {{visibilityName(item.visibility)}} · {{edition(item.compatibility)}}</small><p>{{item.description}}</p></a>
+        <button class="text-link" type="button" (click)="ws.toggle('brew',item.id)">{{ws.list('brew').includes(item.id)?'Remover dos favoritos':'Favoritar'}}</button></article>
+      } @empty { @if (!loading()&&!error()) { <p>Nenhuma publicação encontrada.</p> } }
     </div>
     <div class="form-actions" aria-label="Páginas do catálogo">
       @if (page > 1) { <button class="button secondary" type="button" [disabled]="loading()" (click)="load(page - 1)">Anterior</button> }
@@ -64,7 +66,7 @@ import { ApiService, HomebrewDetails, HomebrewInput, HomebrewRelease, HomebrewRe
           <label>Versão<input name="version" [(ngModel)]="draft.version" required maxlength="32" placeholder="1.0.0"></label>
           @if (kind === "system") { <label>Compatibilidade de sistema próprio<input name="ownCompatibility" maxlength="80" placeholder="meu-sistema@1" [(ngModel)]="draft.compatibility"></label> }
         </div>
-        <label>Changelog<textarea rows="4" name="notes" [(ngModel)]="draft.notes" required minlength="2" maxlength="3000"></textarea></label>
+        <label>Alterações da versão<textarea rows="4" name="notes" [(ngModel)]="draft.notes" required minlength="2" maxlength="3000"></textarea></label>
         <label>IDs das versões dependentes, um por linha<textarea rows="3" name="dependencies" [(ngModel)]="dependencyText" maxlength="480"></textarea></label>
         <label>Visibilidade<select name="visibility" [(ngModel)]="draft.visibility"><option value="public">Catálogo público</option><option value="link">Acesso por link</option><option value="private">Privada</option></select></label>
         <label><input name="copy" type="checkbox" [(ngModel)]="draft.allowCopy"> Permito importar e duplicar esta versão</label>
@@ -86,6 +88,10 @@ import { ApiService, HomebrewDetails, HomebrewInput, HomebrewRelease, HomebrewRe
   </main>
 ` })
 export class HomebrewsPage {
+  ws=inject(Workspace);
+  kindLabel(id?:string|null){return this.kinds.find(k=>k[0]===id)?.[1]||'Sistema';}
+  visibilityName(value:string){return ({public:'Pública',private:'Privada',link:'Por link',withdrawn:'Retirada'} as Record<string,string>)[value]||'Restrita';}
+  edition(value:string){return readable(value.replace('@',' '));}
   readonly releases = signal<HomebrewRelease[]>([]);
   readonly systems = signal<RpgSystem[]>([]);
   readonly reports = signal<HomebrewReport[]>([]);
@@ -139,7 +145,7 @@ export class HomebrewsPage {
   load(page: number) {
     if (this.loading()) return;
     this.loading.set(true); this.error.set(''); this.page = page;
-    this.api.homebrews(this.query.trim(), this.system.trim(), this.mine, page, this.filterKind)
+    this.api.homebrews(this.query.trim(), this.system.trim().replace(/^ordem paranormal 1\.3$/i,'ordem_paranormal@1.3'), this.mine, page, this.filterKind)
       .pipe(takeUntilDestroyed(this.destroy), finalize(() => this.loading.set(false))).subscribe({
         next: result => { this.releases.set(result.items); this.more.set(result.more); }, error: error => this.error.set(apiError(error))
       });

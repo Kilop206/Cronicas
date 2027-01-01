@@ -28,5 +28,5 @@ export class AppComponent {
   @HostListener('window:offline') disconnected() { this.offline.set(true); }
   retry() { void this.router.navigateByUrl(this.failedUrl); }
   reload() { if (globalThis.confirm('Recarregar o aplicativo? Alterações ainda não salvas podem ser perdidas.')) globalThis.location.reload(); }
-  skip(event: Event) { event.preventDefault(); document.querySelector<HTMLElement>('main')?.focus(); }
+  skip(event: Event) { event.preventDefault(); const main=document.querySelector<HTMLElement>('main');if(main){main.tabIndex=-1;main.focus();} }
 }

@@ -1,3 +1,4 @@
+import { fold } from '../../core/workspace';
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -15,6 +16,7 @@ const blankProfile = (): ParanormalItemProfile => ({ spaces: 1, tier: null, carr
       <div *ngIf="!compact" class="panel-heading"><span>PERTENCES</span><h2>Inventário</h2></div>
       @if (paranormal; as load) {
         <p class="inventory-summary" role="status">{{ load.spaces | number:'1.0-2' }} espaços carregados · {{ load.capacity }} sem penalidade · máximo {{ load.maximum }}</p>
+        <progress aria-label="Ocupação do inventário" style="width:100%;accent-color:var(--gold)" [value]="load.spaces" [max]="load.maximum||1"></progress>
         @if (load.overMaximum) { <p class="notice error">A carga excede o máximo. Guarde ou descarte parte do equipamento.</p> }
         @else if (load.overloaded) { <p class="notice">Sobrecarregado. −5 em Defesa e perícias afetadas por carga, −3 m de deslocamento.</p> }
         @if (load.unclassified) { <p class="inventory-summary">{{ load.unclassified }} registros aguardam a definição de espaços.</p> }
@@ -39,8 +41,20 @@ const blankProfile = (): ParanormalItemProfile => ({ spaces: 1, tier: null, carr
       }
       <p *ngIf="loading()" class="muted">Carregando inventário...</p>
       <p *ngIf="error()" class="notice error" role="alert">{{ error() }}</p>
+      @if(!loading() && items().length) {
+        <div class="cr-filters">
+          <label>Buscar no inventário<input type="search" [(ngModel)]="term"></label>
+          <label>Exibir<select [(ngModel)]="state"><option value="">Todos os itens</option>
+          @if(paranormal){<option value="equipped">Equipados</option><option value="carried">Carregados</option>
+          <option value="stored">Armazenados</option><option value="requisitioned">Requisitados</option>}
+          @for(group of inventoryGroups();track group){<option [value]="'category:'+group">{{categoryLabel(group)}}</option>}
+          </select></label>
+          <label>Ordenar por<select [(ngModel)]="order"><option value="">Categoria</option><option value="name">Nome</option><option value="quantity">Quantidade</option></select></label>
+        </div>
+        @if(!filtered().length){<p role="status">Nenhum item combina com a busca.</p>}
+      }
       <div *ngIf="!loading() && (!paranormal || !compact)" class="inventory-list">
-        <article *ngFor="let item of items()" class="inventory-row">
+        <article *ngFor="let item of filtered()" class="inventory-row">
           <div>
             <strong>{{ item.name }}</strong>
             @if (paranormal) {
@@ -74,7 +88,7 @@ const blankProfile = (): ParanormalItemProfile => ({ spaces: 1, tier: null, carr
         <table *ngIf="items().length" class="inventory-table" aria-label="Inventário do agente">
           <thead><tr><th scope="col">Item</th><th scope="col">Qtd.</th><th scope="col">Cat.</th>
             <th scope="col">Espaços</th><th scope="col">Estado</th><th scope="col" *ngIf="character.canEdit">Ações</th></tr></thead>
-          <tbody><tr *ngFor="let item of items()">
+          <tbody><tr *ngFor="let item of filtered()">
             <th scope="row">
               <details>
                 <summary>{{ item.name }}</summary>
@@ -233,6 +247,24 @@ export class CharacterInventoryComponent implements OnInit {
   @Input() compact = false;
   @Output() inventoryChanged = new EventEmitter<void>();
   private api = inject(ApiService);
+  term = ''; state = ''; order = '';
+  inventoryGroups() { return [...new Set(this.items().map(i=>i.category))]; }
+  filtered(){
+    const term=fold(this.term);
+    const selected=this.items().filter(i=>{
+      if(term && !fold(i.name+' '+(i.notes||'')).includes(term)) return false;
+      switch(this.state){
+        case 'equipped': return i.paranormal?.equipped;
+        case 'carried': return i.paranormal?.carried;
+        case 'stored': return i.paranormal?.carried===false;
+        case 'requisitioned': return i.paranormal?.requisitioned;
+        default: return !this.state || 'category:'+i.category===this.state;
+      }
+    });
+    if(this.order==='quantity')return selected.sort((a,b)=>b.quantity-a.quantity);
+    if(this.order==='name')return selected.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+    return selected;
+  }
   items = signal<InventoryItem[]>([]); loading = signal(true); busy = signal(false); error = signal('');
   editingId = signal<string | null>(null); removingId = signal<string | null>(null); draft = blank();
   profileDraft = blankProfile();

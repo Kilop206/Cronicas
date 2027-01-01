@@ -1,0 +1,74 @@
+# Crônicas · guia do espaço de trabalho
+
+## Escopo e auditoria
+
+A interface reúne o espaço pessoal, a administração da campanha e a consulta durante uma sessão. Angular continua usando os contratos HTTP existentes e as rotas de fichas especializadas. O servidor continua em ASP.NET Core e EF Core sobre PostgreSQL. A sala de transmissão permanece separada.
+
+A revisão inicial encontrou ações de campanha fora de contexto, configuração e consulta na mesma página, formulários no fim de listas, dificuldade para identificar o personagem e controles diferentes para listas parecidas. Uma ficha privada que já estava nos favoritos podia aparecer no resumo de uma campanha. O dashboard agora aplica a política de leitura de fichas também a esses favoritos.
+
+A ordem de trabalho foi corrigir leitura, nomes e estados, organizar a navegação, integrar as bibliotecas de fichas e referências, separar os fluxos de mestre e jogador e validar compartilhamento e persistência. As mudanças preservam as definições de sistemas e os modelos antigos. O domínio continua decidindo quais opções de Ordem são válidas. Não há uma etapa de escolha de alvos ou de resolução de dano em outra ficha.
+
+## Fluxos e responsabilidades
+
+| Área | Comportamento | Origem e persistência |
+| --- | --- | --- |
+| Navegação | O seletor troca de campanha. Ctrl + K abre a busca. Escape fecha as caixas de diálogo. Menu móvel e barra lateral compartilham os destinos. | O papel vem da campanha. Rotas com mudança de entidade recebem uma nova instância após a confirmação de saída. |
+| Visão geral | Campanhas por papel, situação, sistema, favoritos, agenda, atividade, missões, fichas recentes e ações rápidas. | `/api/workspace`, `/api/dashboard` e `/api/workspace/sheets` aplicam escopo de usuário. |
+| Fichas | Busca por nome e jogador, filtros de estado, sistema, campanha e vínculo, cartões ou lista, agrupamento por campanha, duplicação e arquivo. A criação abre pelo cabeçalho. | A lista usa resumos. Edição, favoritos de fichas, versões, importação especializada e transferências mantêm os serviços de personagens. |
+| Ordem | Aba lembrada por ficha, perícias favoritas e treinadas, barra de carga, pesquisa, filtro e ordenação do inventário, ajuste manual com desfazer. | O renderizador de Ordem mantém a progressão, as condições, o catálogo autorizado, o guia e as rolagens existentes. Consulte a matriz de rastreabilidade. |
+| Compêndios | Pesquisa por nome, categoria e fonte, tolerância a erros curtos de escrita e prévia. O seletor abre a busca na ficha escolhida. | O servidor pagina 24 referências por vez. O catálogo global é uma consulta aos catálogos do domínio. As permissões de aquisição continuam na ficha. Abrir uma referência não altera o personagem. |
+| Campanhas | Visão geral, participantes e configurações em rotas próprias. Cor, capa externa HTTPS e ilustração vetorial de reserva. | O proprietário altera a capa. O navegador busca imagens externas sem enviar o endereço de origem. |
+| Escudo | Largura, painel prioritário, seções ocultáveis, modo compacto e tela cheia. Consulta de ficha, notas, rolagens, documentos fixados, missões e busca de regras. | Os documentos fixados vêm da página de registros autorizados. A cópia de encontro começa em preparação com rodada reiniciada, iniciativa, condições e recursos da origem. Ameaças têm estado independente. Fichas associadas continuam compartilhadas. |
+| Registros | Missões em lista ou Kanban com objetivos, sessões agrupadas por data, cronologia, datas fictícias, pastas, etiquetas, filtros e reaproveitamento como modelo privado. | O corpo permanece texto. O editor aceita um subconjunto de Markdown e renderiza com interpolação Angular. Detalhes complementares são opcionais em registros legados. |
+| Colaboração | Grupos com jogadores e personagens, prévia do que é compartilhado, comentários e anexos. | A associação de personagem ao grupo serve para organização. Somente a associação do usuário concede leitura do grupo. |
+| Bibliotecas e ajuda | Revisões de sistemas, avisos de duplicação, favoritos de homebrews, artigos, atividades, transferências e primeiros passos para jogador e mestre. | Serviços existentes de publicação, denúncia, moderação, versões e migração. A ajuda fica disponível sem interromper a entrada. |
+
+## Interface e preferências
+
+`web/src/workspace.scss` concentra cores, densidade, tipografia, controles e adaptações de tela. `layouts/ui.ts` fornece ícones de traço e capas. A paleta escura segue o carvão e o rosa do projeto. A variante clara usa destaque mais escuro para manter a legibilidade.
+
+`Workspace` guarda tema, densidade, redução de movimento, apresentação das listas, favoritos locais, referências recentes e layout do escudo no navegador, sob uma chave por conta. Esses itens podem mudar entre dispositivos. A preferência de cor da conta e os favoritos de fichas continuam usando o backend. A lista recente de navegação é limitada aos destinos disponíveis. Não há cache offline novo de documentos ou anexos privados.
+
+## Dados, visibilidade e recuperação
+
+- A leitura de registros usa `NarrativeEndpoints.Visible`. Registros pessoais exigem autoria, vínculo com a campanha e visibilidade pessoal. O público de grupo inclui mestres e os usuários do grupo. A prévia mostra no máximo 100 títulos visíveis tanto para o mestre quanto para o jogador ou espectador. Ela exclui registros pessoais.
+- A mudança de público inclui comentários e anexos. Alterar uma missão oculta para público de grupo ou campanha torna a missão disponível. Uma pista guardada passa a descoberta. Para manter um segredo, guarde-o em um registro separado e restrito.
+- Os anexos aceitam PNG normalizado de até 1 MiB e TXT UTF-8 de até 100.000 bytes. Há limites de oito arquivos por registro e cem por autor. A leitura individual valida a associação ao registro, exige autorização e desabilita o cache. A exportação da conta inclui metadados de anexos. O arquivo binário é baixado separadamente.
+- Escritas concorrentes com revisão obsoleta recebem conflito. O autor pode rever até 20 versões anteriores e carregar uma versão no editor sem restaurar automaticamente as permissões antigas. Anexos e comentários ficam fora das versões de texto. A edição de uma anotação pessoal já criada no diário tem salvamento automático após uma pausa. Registros novos ou compartilhados exigem confirmação explícita.
+- Os scripts de atualização e a ordem de aplicação estão no [guia SQL](architecture/releases/README.md). Use [os comandos de validação](TESTING.md) antes de atualizar uma instalação.
+
+## Matriz de validação
+
+| Cenário | Onde reproduzir |
+| --- | --- |
+| Busca paginada, acentos, inversão de letras, categoria e coleção vazia | testes de arquitetura .NET |
+| Fórmulas e limites das regras, progressão e VD | testes de regras .NET e matriz de rastreabilidade |
+| Dados legados, cadeia completa de migrações, scripts repetidos, concorrência e restauração | testes de persistência com PostgreSQL descartável |
+| Campanha e ficha, grupos, visibilidade direta e indireta, comentários, anexos, versões e dados de sessão | scripts/workspace-smoke.mjs |
+| Alpha & Ômega, rascunho, especialização e evolução, seleção pelo compêndio, exportação, escudo e turnos | scripts/paranormal-guide-smoke.mjs |
+| Configuração da campanha, edição de regras, equipamentos, rituais e cenas | cenários paranormal-rules, paranormal-inventory, paranormal-ritual, paranormal-progression e paranormal-scene |
+| Conteúdo comunitário, imagens e compartilhamento | scripts/community-privacy-smoke.mjs |
+| Versões e migração assistida de fichas | scripts/character-migrations-smoke.mjs e scripts/system-sheet-updates-smoke.mjs |
+| Acesso por teclado, retorno de foco, falha de sessão, erros HTTP e proteção de rascunhos | web/quality-browser.mjs e web/character-management-browser.mjs |
+| Campanhas com texto longo, convites e ações em 320, 390, 768 e 1440 px | web/visual-audit.mjs com AUDIT_FILTER=campaign e opção --strict |
+
+As imagens de inspeção e os logs de teste ficam fora do controle de versão. Os registros usados nos testes são sintéticos. Alguns cenários montam o estado inicial e verificam os valores finais por HTTP. A verificação em navegador usa o build de produção, a API em loopback e o banco isolado. A auditoria visual estrita também exercita respostas simuladas para casos de borda.
+
+## Resultado da rodada local
+
+As compilações de produção do Angular e da API em Release passaram. A saída inicial do Angular ficou em 666,51 kB, com transferência estimada de 164,28 kB pelo compilador. ESLint, TypeScript, a verificação de plugins, os testes de qualidade, arquitetura, proxy e rotas da aplicação passaram. As suítes .NET de regras, arquitetura e persistência passaram, incluindo aplicação idempotente e reversão das migrações em PostgreSQL descartável.
+
+No Chromium, o teste de espaço de trabalho percorreu 25 páginas em dez larguras e produziu 50 capturas de 320 e 1440 px. O teste visual estrito de campanhas passou em 32 combinações de cenário e largura. A inspeção levou a ajustes no escudo para telas pequenas, no carregamento de participantes e nas capas de reserva.
+
+O teste adicional em scripts/personal-workspace-smoke.mjs detectou a disputa pela mesma chave de histórico em duas gravações simultâneas. A correção bloqueia a linha do registro antes de conferir sua revisão. Três repetições independentes confirmaram uma gravação, um conflito HTTP 409 e apenas uma cópia da versão anterior por alteração. O cenário com duas contas também confirmou a retirada de acesso aos comentários e arquivos após a remoção do grupo, a restauração de uma versão do diário e a revelação de uma pista em navegador.
+
+## Limites da entrega
+
+Esta revisão cobre parte dos requisitos da reformulação. Ainda há trabalho nas áreas a seguir.
+
+- O catálogo global prioriza Ordem 1.3. Faltam indexação de todas as categorias e sistemas personalizados, páginas próprias de detalhe, referências relacionadas completas e importação seletiva direta para uma campanha. A ficha decide quais atos de aquisição estão disponíveis.
+- Os modelos existentes de fichas, progressão e suplementos continuam sujeitos à [matriz de rastreabilidade](RULES_TRACEABILITY.md). Os testes não demonstram cobertura de todas as combinações de origens, trilhas, exceções e materiais. A importação e a exportação variam por renderizador.
+- O calendário agrupa datas e o Kanban agrupa estados na página carregada. Datas fictícias e intervalos aceitam texto, sem cálculo de calendários próprios. Responsáveis, presença e dependências de missões ainda são texto. Referências navegáveis usam os vínculos narrativos e de enciclopédia existentes. Faltam vínculos tipados universais, menções com notificações e editor rico completo.
+- A prévia é restrita aos registros narrativos. Papéis personalizados, painéis para toda aprovação e convite pendente, histórico completo de revelações por indivíduo e notificações de todos os eventos não foram implementados. Convites por link não identificam um destinatário antes da entrada.
+- O escudo permite mudar o primeiro painel e a largura principal. Ainda faltam grade inteiramente livre e vários layouts nomeados. A biblioteca de NPCs continua vinculada à campanha. Faltam arquivo próprio de NPCs, vínculos completos entre encontros, sessões e locais e organização de todas as ameaças por etiquetas.
+- A ajuda é opcional. Ainda faltam a campanha demonstrativa, o conjunto de exemplos, o canal interno de suporte e o histórico de lançamentos na interface. Não há nova PWA. Alguns componentes antigos mantêm estilos próprios, e os resumos de campanhas e fichas ainda são filtrados no cliente. A verificação de larguras não certifica WCAG 2.2 AA nem cobre todos os leitores de tela, temas, níveis de zoom e diálogos.

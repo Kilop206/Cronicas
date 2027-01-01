@@ -297,7 +297,12 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     const errors = [];
     page.on('pageerror',e => errors.push(e.message));
     await page.goto(new URL('/campaigns/'+campaign.id+'/characters',url).href);
-    const open = () => page.getByRole('button',{name:'Criação guiada de Ordem'}).click();
+    const open = async () => {
+      const start=page.getByRole('button',{name:'Nova ficha',exact:true});
+      await start.or(page.locator('.character-create')).first().waitFor();
+      if(await start.isVisible()) await start.click();
+      await page.getByRole('button',{name:'Criação guiada de Ordem'}).click();
+    };
     await open();
     const guide = page.locator('app-agent-guide');
     const step = title => guide.getByRole('combobox').first().selectOption({label:title});
@@ -348,6 +353,15 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     const reloaded = await rules(saved.id);
     assert.equal(reloaded.benefits.powers.length,3);
     assert.equal(reloaded.inventory.spaces,1);
+    await page.goto(new URL('/compendium',url).href);
+    await page.getByRole('searchbox',{name:'Pesquisar',exact:true}).fill('Bagagem de Mão');
+    const reference = page.locator('article.catalogue').filter({hasText:'Bagagem de Mão'}).first();
+    await reference.locator('summary').click();
+    await reference.getByRole('button',{name:'Consultar em uma ficha'}).click();
+    await page.getByRole('dialog').locator('a[href*="'+saved.id+'"]').click();
+    await compendium.getByLabel('Buscar no compêndio').waitFor();
+    assert.equal(await compendium.getByLabel('Buscar no compêndio').inputValue(),'Bagagem de Mão');
+    await renderer.getByText('Compêndio da ficha',{exact:true}).click();
     const tools = page.locator('.ordem-tools-menu:visible');
     await tools.locator('summary').click();
     const downloading = page.waitForEvent('download');
@@ -390,7 +404,7 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     await renderer.locator('.resource.health [role=meter][aria-valuenow="65"]').waitFor({state:'attached'});
     await call(sheet(saved.id),player,{...latest,health:64},409,'PUT');
     assert.equal((await call(sheet(saved.id),player)).health,65);
-    await screen.getByLabel('Primeiro painel').selectOption('notes');
+    await screen.getByRole('combobox',{name:'Primeiro painel'}).selectOption('notes');
     await screen.reload();
     await screen.locator('app-session-notes.first-panel').waitFor();
     await screen.getByLabel('Novo encontro').fill('Verificação de iniciativa');
@@ -420,7 +434,7 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     await call(encounterPath+'/advance?previous=true&round=1&turn=0',owner,{},409);
     const encounter = await call(encounterPath,owner);
     assert.deepEqual([encounter.round,encounter.turnIndex,encounter.participants[0].initiative],[1,0,initiative]);
-    await screen.goto(new URL('/campaigns/'+campaign.id,url).href);
+    await screen.goto(new URL('/campaigns/'+campaign.id+'/settings',url).href);
     const editor = screen.locator('app-paranormal-campaign-rules');
     await editor.getByText('Regras de Ordem Paranormal 1.3',{exact:true}).click();
     await editor.getByText('Selecionar conteúdo e aprovações').click();

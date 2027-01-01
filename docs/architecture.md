@@ -35,3 +35,7 @@ O armazenamento de imagens ainda aceita URLs HTTPS externas. O próximo passo é
 ## Limites atuais
 
 A mídia WebRTC ainda precisa de teste real com dois navegadores, reconexão e OBS Browser Source. Sem TURN, algumas redes e firewalls impedem conexão direta. Cada participante envia um fluxo para cada outro, então o uso de CPU e banda cresce com o tamanho do grupo. O hub mantém presença em memória e exige uma única instância; escalar requer registro compartilhado. A fonte pública de portrait consulta recursos a cada três segundos. Mapas táticos e tabletop estão fora do escopo.
+
+## Espaço pessoal e campanhas
+
+O [guia do espaço de trabalho](UX_WORKSPACE.md) descreve as projeções autenticadas, as regras de visibilidade de registros, os anexos, as preferências do navegador e as migrações aditivas.

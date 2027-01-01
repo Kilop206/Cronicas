@@ -247,10 +247,10 @@
         <h2>Habilidades</h2>
         @if (ruleContext.progression()?.benefits; as benefits) {
           @for (skill of benefits.skills; track $index) {
-            <p><strong>{{skill.name}}</strong> · {{skill.source}} · {{ruleContext.progression()?.survivorStage ? 'Estágio' : 'Nível'}} {{skill.level}}</p>
+            <p><strong>{{skill.name}}</strong> · {{readable(skill.source)}} · {{ruleContext.progression()?.survivorStage ? 'Estágio' : 'Nível'}} {{skill.level}}</p>
           }
           @for (item of benefits.powers; track item.power.id) {
-            <p><strong>{{item.power.name}}</strong> · {{item.power.material}} · Nível {{item.level}} {{item.free ? '· Gratuito' : item.transcended ? '· Transcender' : ''}}</p>
+            <p><strong>{{item.power.name}}</strong> · {{readable(item.power.material)}} · Nível {{item.level}} {{item.free ? '· Gratuito' : item.transcended ? '· Transcender' : ''}}</p>
           }
           @if (benefits.freeRemaining || benefits.slots.length) {
             <small>Escolha no compêndio · {{benefits.slots.length}} de classe e {{benefits.freeRemaining}} paranormais gratuitos disponíveis.</small>

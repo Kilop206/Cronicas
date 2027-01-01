@@ -1,3 +1,4 @@
+import { Editor, Prose } from '../session/editor';
 import { confirmDiscard, preventUnsavedUnload } from '../../core/unsaved-changes';
 import { CommonModule } from '@angular/common';
 import { Component, HostListener, OnInit, OnDestroy, inject, signal } from '@angular/core';
@@ -23,7 +24,7 @@ export class WorldsPage implements OnInit {
 
 const emptyArticle = (): WorldArticleInput => ({ title: '', body: '', category: 'general', visibility: 'private', revision: 1 });
 
-@Component({ standalone: true, imports: [CommonModule, FormsModule, RouterLink], template: `
+@Component({ standalone: true, imports: [CommonModule, FormsModule, RouterLink, Editor, Prose], template: `
   <main class="page" *ngIf="world() as item"><a routerLink="/worlds" class="back-link">← Todos os universos</a>
     <div class="page-heading"><div><h1>{{ item.name }}</h1><p *ngIf="item.description">{{ item.description }}</p></div></div>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div>
@@ -36,7 +37,7 @@ const emptyArticle = (): WorldArticleInput => ({ title: '', body: '', category: 
       <div *ngIf="!articlesLoading() && !error() && !articles()?.items?.length" class="empty-state small"><h3>Nenhum artigo encontrado</h3><p>Crie um lugar, pessoa ou acontecimento para iniciar a enciclopédia.</p></div>
       <p *ngIf="articlesLoading()" role="status" class="loading">Buscando artigos...</p><button *ngFor="let article of articles()?.items" type="button" class="narrative-row" (click)="select(article)"><span class="overline">{{ categoryLabel(article.category) }}</span><strong>{{ article.title }}</strong><small>Atualizado {{ article.updatedAt | date:'dd/MM/yyyy' }}</small></button>
       <div class="pagination" *ngIf="(articles()?.total || 0) > 20"><button [disabled]="pageNumber === 1" (click)="changePage(-1)">Anterior</button><span>Página {{ pageNumber }}</span><button [disabled]="pageNumber * 20 >= (articles()?.total || 0)" (click)="changePage(1)">Próxima</button></div></section>
-      <section *ngIf="selected() as article" class="editor-panel narrative-detail"><div class="panel-heading"><span>{{ categoryLabel(article.category) }}</span><h2>{{ article.title }}</h2></div><div class="narrative-meta">{{ article.visibility === 'campaign' ? 'Compartilhado' : article.visibility === 'gm' ? 'Mestres' : 'Privado' }}</div><div class="narrative-body">{{ article.body }}</div><button *ngIf="canEdit(article)" type="button" class="text-link" (click)="edit(article)">Editar artigo</button>
+      <section *ngIf="selected() as article" class="editor-panel narrative-detail"><div class="panel-heading"><span>{{ categoryLabel(article.category) }}</span><h2>{{ article.title }}</h2></div><div class="narrative-meta">{{ article.visibility === 'campaign' ? 'Compartilhado' : article.visibility === 'gm' ? 'Mestres' : 'Privado' }}</div><cr-prose [body]="article.body"/><button *ngIf="canEdit(article)" type="button" class="text-link" (click)="edit(article)">Editar artigo</button>
         <div class="world-links"><h3>Relações e referências</h3><p *ngIf="!links().length" class="room-note">Este artigo ainda não possui relações.</p>
           <div *ngFor="let link of links()" class="world-link-row"><button type="button" class="text-link" (click)="openLinkedArticle(link.article.id)">{{ link.article.title }}</button><span>{{ link.direction === 'outgoing' ? 'Para' : 'De' }} · {{ relationLabel(link.kind) }} · {{ link.label }}</span><button *ngIf="link.direction === 'outgoing' && canEdit(article) || canMaster()" type="button" class="text-link danger" (click)="removeLink(link)">Remover</button></div>
           <div *ngIf="canEdit(article)" class="world-link-create"><label>Relacionar com artigo<input type="search" [(ngModel)]="targetSearch" (ngModelChange)="searchTargets()" placeholder="Buscar artigo do universo"></label>
@@ -47,7 +48,7 @@ const emptyArticle = (): WorldArticleInput => ({ title: '', body: '', category: 
         <label>Título<input name="title" [(ngModel)]="draft.title" required minlength="2" maxlength="160"></label>
         <label>Categoria<input name="category" [(ngModel)]="draft.category" required maxlength="40" pattern="[a-z][a-z0-9_-]*" list="world-entity-types" placeholder="location"><datalist id="world-entity-types"><option *ngFor="let option of categories" [value]="option[0]">{{ option[1] }}</option></datalist></label>
         <label>Visibilidade<select name="visibility" [(ngModel)]="draft.visibility"><option value="private">Privado</option><option *ngIf="canMaster()" value="gm">Mestres</option><option value="campaign">Campanhas relacionadas</option></select></label>
-        <label>Conteúdo<textarea name="body" [(ngModel)]="draft.body" rows="13" maxlength="40000"></textarea></label>
+        <cr-editor [(body)]="draft.body"/>
         <div class="form-actions"><button type="button" class="text-link" (click)="cancelArticle()">Cancelar</button><button *ngIf="editingId" type="button" class="text-link danger" [disabled]="busy()" (click)="deleteArticle()">Excluir</button><button class="button" [disabled]="form.invalid || busy()">{{ busy() ? 'Salvando...' : 'Salvar artigo' }}</button></div></form>
       <div *ngIf="!selected() && !editing()" class="narrative-placeholder"><p>Selecione um artigo para ler.</p></div></div>
     <form *ngIf="item.ownerId === api.user()?.id" class="editor-panel world-settings" (ngSubmit)="saveWorld()" #worldForm="ngForm"><div class="panel-heading"><span>CONFIGURAÇÕES DO UNIVERSO</span><h2>Identidade</h2></div>

@@ -18,7 +18,7 @@ const first = (await request('/api/systems', owner.cookie, 'POST', { name: 'Mode
 const second = (await request('/api/systems', owner.cookie, 'POST', { name: 'Novo modelo associado', description: '', fields: [{ ...field, label: 'Atributo do novo modelo' }] })).body;
 const world = (await request('/api/worlds', owner.cookie, 'POST', { name: 'Universo associado', description: '' })).body;
 const campaign = (await request('/api/campaigns', owner.cookie, 'POST', { name: 'Associações integradas', description: '', accentColor: '#a54d52' })).body;
-const campaignRoute = `/api/campaigns/${campaign.id}`;
+const campaignRoute = `/api/campaigns/${campaign.id}/settings`;
 await request(`${campaignRoute}/system`, owner.cookie, 'PATCH', { systemId: first.id });
 const invite = (await request(`${campaignRoute}/invites`, owner.cookie, 'POST', { role: 'player' })).body;
 await request(`/api/invites/${invite.token}/accept`, player.cookie, 'POST', {});

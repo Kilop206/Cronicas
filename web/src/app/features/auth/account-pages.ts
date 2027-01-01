@@ -1,3 +1,4 @@
+import { Workspace } from '../../core/workspace';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -42,6 +43,7 @@ export class ResetPasswordPage {
 
 @Component({ standalone: true, imports: [CommonModule, FormsModule], template: `
   <main class="page narrow"><div class="page-heading"><div><span class="overline">SEU ESPAÇO</span><h1>Preferências</h1><p>Aparência e acessos à sua conta.</p></div></div>
+    <section class="editor-panel"><h2>Exibição neste dispositivo</h2><div class="cr-filters">@for(control of display;track control.key){<label>{{control.label}}<select [ngModel]="ws.get(control.key,control.options[0][0])" (ngModelChange)="appearance(control.key,$event)">@for(o of control.options;track o[0]){<option [value]="o[0]">{{o[1]}}</option>}</select></label>}</div></section>
     <div class="editor-panel"><div class="panel-heading"><span>APARÊNCIA</span><h2>Cor de destaque</h2></div><p class="muted">A cor acompanha sua conta nos seus dispositivos. As campanhas mantêm suas próprias cores.</p><div class="palette" role="group" aria-label="Cor de destaque"><button *ngFor="let item of accents" type="button" class="palette-option" [class.selected]="api.user()?.accent === item.id" [attr.aria-pressed]="api.user()?.accent === item.id" [disabled]="busy()" (click)="choose(item.id)"><span class="palette-swatch" [style.background]="item.color"></span><span>{{ item.label }}</span><span class="palette-check" aria-hidden="true">{{ api.user()?.accent === item.id ? '✓' : '' }}</span></button></div><p class="form-error" *ngIf="error()" role="alert">{{ error() }}</p><p class="form-success" *ngIf="saved()" role="status">Preferência salva.</p></div>
     <section class="editor-panel account-panel" aria-labelledby="reserve-heading">
       <div class="panel-heading"><span>RECUPERAÇÃO DE SENHA</span><h2 id="reserve-heading">Código reserva</h2></div>
@@ -66,6 +68,10 @@ export class ResetPasswordPage {
     .session-list li div { display: grid; gap: 4px; }
     .session-list small { color: var(--muted); }
   `] })export class PreferencesPage implements OnInit {
+  ws=inject(Workspace);
+  display=[{key:'theme',label:'Tema',options:[['dark','Escuro'],['light','Claro'],['system','Seguir o sistema']]},{key:'density',label:'Densidade',options:[['comfortable','Confortável'],['compact','Compacta']]},{key:'motion',label:'Movimento',options:[['auto','Seguir o sistema'],['reduce','Reduzido']]}];
+  appearance(key:string,value:string){this.ws.set(key,value);this.ws.apply();}
+
   api = inject(ApiService); private router = inject(Router);
   backup = signal('');
   backupError = signal('');

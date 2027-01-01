@@ -33,12 +33,12 @@ const blank = (): AbilityInput => ({ name: '', description: '', cost: '', effect
             [disabled]="rollBusy() !== null || subjectRoll && !ready">{{ rollBusy() === ability.id ? 'Rolando...' : 'Rolar habilidade' }}</button><strong *ngIf="lastRoll()?.abilityId === ability.id" role="status">Resultado {{ lastRoll()?.result?.total }}</strong></div>
           </ng-template>
         </article>
-        <p *ngIf="abilities().length === 0" class="muted">Nenhuma habilidade registrada.</p>
+        <p *ngIf="abilities().length === 0" class="muted">Nenhuma habilidade manual registrada.</p>
         <p *ngIf="compact && abilities().length && !filtered().length" role="status">Nenhuma habilidade corresponde à busca.</p>
       </div>
       <form *ngIf="character.canEdit && !loading()" class="ability-form" (ngSubmit)="save()" #form="ngForm">
         <div class="section-heading"><h3>{{ editingId() ? 'Editar habilidade' : 'Adicionar habilidade' }}</h3><button *ngIf="editingId()" type="button" class="text-link" (click)="cancel()">Cancelar</button></div>
-        <div class="ability-fields"><label>Nome<input name="name" [(ngModel)]="draft.name" required maxlength="120"></label><label>Custo<input name="cost" [(ngModel)]="draft.cost" maxlength="80" placeholder="Ex.: 2 mana"></label></div>
+        <div class="ability-fields"><label>Nome<input name="name" [(ngModel)]="draft.name" required maxlength="120"></label><label>Custo<input name="cost" [(ngModel)]="draft.cost" maxlength="80" placeholder="Custo, se houver"></label></div>
         <label>Descrição<textarea name="description" [(ngModel)]="draft.description" rows="2" maxlength="4000"></textarea></label>
         <label>Efeito<textarea name="effect" [(ngModel)]="draft.effect" rows="3" maxlength="4000"></textarea></label>
         <div class="ability-fields"><label>Duração<input name="duration" [(ngModel)]="draft.duration" maxlength="80"></label><label>Recarga<input name="recharge" [(ngModel)]="draft.recharge" maxlength="80"></label></div>

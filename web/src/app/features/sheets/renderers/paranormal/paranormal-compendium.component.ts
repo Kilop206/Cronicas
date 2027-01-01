@@ -1,3 +1,5 @@
+import { ActivatedRoute } from '@angular/router';
+import { ElementRef, afterNextRender, viewChild } from '@angular/core';
 import { AgentOptions, describeStudy, matchesClass, requirement } from '../../../../core/models/agent-guide';
 import { ApiService, apiError } from '../../../../api';
 import type { ApprovedContent } from '../../../../core/contracts/api-models';
@@ -224,7 +226,18 @@ export class ParanormalCompendiumComponent {
   private page = 0;
   private revision = 0;
   private request?: import('rxjs').Subscription;
+  private book = viewChild<ElementRef<HTMLDetailsElement>>('book');
   constructor() {
+    const reference=inject(ActivatedRoute,{optional:true})?.snapshot.queryParamMap.get('referencia');
+    if(reference && reference.length<=160)afterNextRender(()=>{
+      const book=this.book()?.nativeElement;
+      if(book){
+        this.query.set(reference);
+        book.open=true;
+        book.querySelector('summary')?.focus();
+        book.scrollIntoView({block:'start'});
+      }
+    });
     effect(onCleanup => {
       const campaign = this.campaign();
       const open = this.open();

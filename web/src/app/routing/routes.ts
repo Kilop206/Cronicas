@@ -1,10 +1,11 @@
+import { ShellComponent } from '../layouts/workspace-nav.component';
 import { inject } from '@angular/core';
 import { safeReturnUrl } from '../core/return-url';
 import { CanActivateFn, Router, RouterStateSnapshot, Routes } from '@angular/router';
 import { catchError, map, of, timeout } from 'rxjs';
 import { ApiService, apiError } from '../api';
 import { ForgotPasswordPage, PreferencesPage, ResetPasswordPage } from '../features/auth/account-pages';
-import { AuthPage, CampaignDetailPage, CampaignFormPage, CampaignsPage, DashboardPage, LandingPage, NotFoundPage, ProfilePage, ShellComponent } from '../views';
+import { AuthPage, CampaignDetailPage, CampaignFormPage, DashboardPage, LandingPage, NotFoundPage, ProfilePage } from '../views';
 import { InvitePage } from '../features/campaigns/invite.page';
 import type { NarrativePage } from '../features/session/narrative.page';
 import { WorldsPage, WorldDetailPage } from '../features/worlds/worlds.page';
@@ -41,9 +42,11 @@ export const routes: Routes = [
   { path: 'obs/:key', loadComponent: () => import('../features/characters/studio-pages').then(m => m.ObsOverlayPage) },
   { path: 'obs-camera/:campaignId/:characterId', loadComponent: () => import('../features/media/obs-camera.page').then(m => m.ObsCameraPage), canActivate: [protectedRoute] },
   { path: '', component: ShellComponent, canActivate: [protectedRoute], children: [
+    ...['help','notifications','compendium'].map(path=>({path,loadComponent:()=>import('../features/search/library.page').then(m=>m.LibraryPage)})),
+    ...['settings','members'].map(section=>({path:'campaigns/:id/'+section,component:CampaignDetailPage,data:{section},canDeactivate:[(component:CampaignDetailPage)=>component.canLeave()]})),
     { path: 'dashboard', component: DashboardPage },
     { path: 'search', loadComponent: () => import('../features/search/search.page').then(m => m.SearchPage) },
-    { path: 'campaigns', component: CampaignsPage },
+    { path: 'campaigns', component: DashboardPage },
     { path: 'campaigns/new', component: CampaignFormPage, canDeactivate: [(component: CampaignFormPage) => component.canLeave()] },
     { path: 'campaigns/:id', component: CampaignDetailPage, canDeactivate: [(component: CampaignDetailPage) => component.canLeave()] },
     { path: 'campaigns/:id/characters', loadComponent: () => import('../features/characters/studio-pages').then(m => m.CharactersPage) },

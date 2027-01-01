@@ -1,3 +1,5 @@
+import { HttpClient } from '@angular/common/http';
+import { Workspace } from '../../core/workspace';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, OnDestroy, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -14,16 +16,28 @@ import { confirmDiscard } from '../../core/unsaved-changes';
 import { ApiService, Character, Encounter, EncounterParticipant, EncounterSummary, Npc, apiError } from '../../api';
 
 @Component({ standalone: true, imports: [CommonModule, FormsModule, RouterLink, DicePanelComponent, ScreenSheetComponent, SessionNotesComponent, ParanormalThreatSheetComponent, ParanormalClocksComponent], template: `
-  <main class="page"><a [routerLink]="['/campaigns', campaignId]" class="back-link">← Voltar à campanha</a>
+  <main #surface class="page" [class.shield]="screen" [class.tight]="screen && pref.get(key+'compact')==='yes'"><a [routerLink]="['/campaigns', campaignId]" class="back-link">← Voltar à campanha</a>
     <div class="page-heading"><div><h1>{{ screen ? 'Escudo do mestre' : 'Encontros' }}</h1></div></div>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div>
     <p *ngIf="screen && ready() && !master()" class="notice" role="status">O escudo está disponível para mestres desta campanha. <a [routerLink]="['/campaigns', campaignId, 'encounters']">Ver encontros</a></p>
-    <div *ngIf="!screen || master()" class="narrative-layout"><section class="narrative-list"><form *ngIf="master()" class="encounter-create" (ngSubmit)="create()" #createForm="ngForm"><label>Novo encontro<input name="title" [(ngModel)]="newTitle" required minlength="2" maxlength="160" placeholder="Ex.: O corredor inundado"></label><button class="button button-small" [disabled]="createForm.invalid || busy()">Criar</button></form>
-      <div *ngIf="!encounters().length" class="empty-state small"><h3>Nenhum encontro</h3><p>Os mestres podem preparar a próxima cena aqui.</p></div>
-      <button *ngFor="let item of encounters()" type="button" class="narrative-row" [class.selected]="selected()?.id === item.id" (click)="select(item.id)"><strong>{{ item.title }}</strong><span>{{ statusLabel(item.status) }}</span><small>Atualizado {{ item.updatedAt | date:'dd/MM/yyyy' }}</small></button>
+    <div *ngIf="!screen || master()" class="narrative-layout" [class.no-encounter]="screen && !selected()"><section class="narrative-list"><form *ngIf="master()" class="encounter-create" (ngSubmit)="create()" #createForm="ngForm"><label>Novo encontro<input name="title" [(ngModel)]="newTitle" required minlength="2" maxlength="160" placeholder="Ex.: O corredor inundado"></label><button class="button button-small" [disabled]="createForm.invalid || busy()">Criar</button></form>
+      <div *ngIf="loadingList()" role="status">Carregando encontros…</div>
+      <div *ngIf="ready() && !loadingList() && !error() && !screen && !encounters().length" class="empty-state small"><h3>Nenhum encontro</h3><p>Os mestres podem preparar a próxima cena aqui.</p></div>
+      @if(screen && encounters().length){
+        <button type="button" class="text-link choose-encounter" [attr.aria-expanded]="showList" (click)="showList=!showList">
+          {{showList?'Recolher lista':'Selecionar encontro'}} ({{encounters().length}})
+        </button>
+      }
+      @if(!screen||showList){
+      @if(encounters().length>1){<div class="cr-filters"><label>Buscar encontros<input type="search" [(ngModel)]="encounterQuery"></label>
+        <label>Status<select [(ngModel)]="encounterState"><option value="">Todos</option><option value="planning">Em preparação</option><option value="active">Em andamento</option><option value="completed">Concluídos</option></select></label></div>}
+      <button *ngFor="let item of filteredEncounters()" type="button" class="narrative-row" [class.selected]="selected()?.id === item.id" (click)="select(item.id)"><strong>{{ item.title }}</strong><span>{{ statusLabel(item.status) }}</span><small>Atualizado {{ item.updatedAt | date:'dd/MM/yyyy' }}</small></button>
+      @if(!loadingList()&&encounters().length&&!filteredEncounters().length){<p role="status">Nenhum encontro com estes filtros.</p>}
+      }
     </section><section *ngIf="selected() as encounter" class="editor-panel narrative-detail"><div class="panel-heading"><span>{{ statusLabel(encounter.status) }}</span><h2>{{ encounter.title }}</h2></div>
       <div class="encounter-toolbar"><strong>Rodada {{ encounter.round }}</strong><span>Turno {{ encounter.participants.length ? encounter.turnIndex + 1 : '—' }}</span><button type="button" class="text-link" (click)="select(encounter.id)">Atualizar</button></div>
       <div *ngIf="master()" class="form-actions"><button *ngIf="encounter.status !== 'active'" type="button" class="button button-small" [disabled]="busy()" (click)="setStatus('active')">Iniciar encontro</button>
+        <button class="button secondary" type="button" [disabled]="busy()" (click)="duplicate(encounter)">Duplicar encontro</button>
         <button *ngIf="encounter.status === 'active'" type="button" class="button button-small"
           [disabled]="busy() || !encounter.participants.length || (encounter.round <= 1 && encounter.turnIndex === 0)"
           (click)="advance(true)">← Turno anterior</button><button *ngIf="encounter.status === 'active'" type="button" class="button button-small" [disabled]="busy() || !encounter.participants.length" (click)="advance()">Próximo turno →</button><button *ngIf="encounter.status === 'active'" type="button" class="text-link" [disabled]="busy()" (click)="setStatus('completed')">Concluir</button><button type="button" class="text-link danger" [disabled]="busy()" (click)="removeEncounter()">Excluir</button></div>
@@ -48,10 +62,15 @@ import { ApiService, Character, Encounter, EncounterParticipant, EncounterSummar
         <button class="button button-small" [disabled]="addForm.invalid || busy()">Adicionar</button>
       </form>
       <form *ngIf="editing() as member" class="encounter-edit" (ngSubmit)="saveParticipant()" #editForm="ngForm"><div class="panel-heading"><span>PARTICIPANTE</span><h3>{{ member.name }}</h3></div><div class="resource-fields"><label>Iniciativa<input type="number" name="initiative" [(ngModel)]="member.initiative" min="-999" max="999" required></label><label>Vida<input type="number" name="health" [(ngModel)]="member.health" min="0" [max]="member.maxHealth" required></label><label>Vida máxima<input type="number" name="maxHealth" [(ngModel)]="member.maxHealth" min="1" max="9999" required></label></div><label>Condições<input name="conditions" [(ngModel)]="member.conditions" [disabled]="!!member.npcSheet" maxlength="1000" placeholder="Ex.: atordoado, envenenado"></label><p *ngIf="member.npcSheet" class="room-note">Condições mecânicas são alteradas na ficha da ameaça.</p><div class="form-actions"><button type="button" class="text-link" (click)="editing.set(null)">Cancelar</button><button type="button" class="text-link danger" (click)="removeParticipant(member)">Remover</button><button class="button button-small" [disabled]="editForm.invalid || busy()">Salvar</button></div></form>
-    </section><div *ngIf="!selected()" class="narrative-placeholder"><p>Selecione um encontro para abrir a cena.</p></div></div>
+    </section><div *ngIf="!selected() && !screen" class="narrative-placeholder"><p>Selecione um encontro para abrir a cena.</p></div></div>
     <app-paranormal-clocks *ngIf="ready() && (screen ? master() : !master())" [campaignId]="campaignId" [master]="master()" />
     @if (screen && master()) {
-      <div class="screen-tools-header">
+      <div class="screen-tools-header"><div class="cr-actions">
+          <button class="chip" type="button" (click)="fullscreen(surface)">Tela cheia</button>
+          <button class="chip" [attr.aria-pressed]="pref.get(key+'compact')==='yes'" (click)="pref.set(key+'compact',pref.get(key+'compact')==='yes'?'no':'yes')">Compacto</button>
+          @for(p of panels;track p[0]){<button class="chip" [attr.aria-pressed]="shown(p[0])" (click)="pref.toggle(key+'hidden',p[0])">{{p[1]}}</button>}
+        </div>
+        <label class="screen-width">Largura principal<input type="range" min="24" max="55" [ngModel]="width()" (ngModelChange)="pref.set(key+'width',$event.toString())"></label>
         <label>Primeiro painel
           <select [ngModel]="firstPanel()" (ngModelChange)="orderPanels($event)">
             <option value="characters">Fichas</option><option value="dice">Rolagens</option><option value="notes">Notas e documentos</option>
@@ -59,8 +78,8 @@ import { ApiService, Character, Encounter, EncounterParticipant, EncounterSummar
         </label>
         <small role="status">{{online() ? 'Conectado' : 'Reconectando · atualização periódica'}}</small>
       </div>
-      <div class="gm-session-tools">
-        <section aria-label="Fichas da campanha" [class.first-panel]="firstPanel()==='characters'">
+      <div class="gm-session-tools" [style.--panel]="width()+'%'" [class.partial]="pref.list(key+'hidden').length">
+        <section [hidden]="!shown('characters')" aria-label="Fichas da campanha" [class.first-panel]="firstPanel()==='characters'">
           <h2>Fichas da campanha</h2>
           <label>Buscar personagem<input type="search" [(ngModel)]="query"></label>
           @for (character of filteredCharacters(); track character.id) {
@@ -78,8 +97,8 @@ import { ApiService, Character, Encounter, EncounterParticipant, EncounterSummar
             }
           </details>
         </section>
-        <app-dice-panel [class.first-panel]="firstPanel()==='dice'" [campaignId]="campaignId" />
-        <app-session-notes [class.first-panel]="firstPanel()==='notes'" [campaignId]="campaignId" [refresh]="documentsRefresh()" />
+        <app-dice-panel *ngIf="shown('dice')" [class.first-panel]="firstPanel()==='dice'" [campaignId]="campaignId" />
+        <app-session-notes [hidden]="!shown('notes')" [class.first-panel]="firstPanel()==='notes'" [campaignId]="campaignId" [refresh]="documentsRefresh()" />
       </div>
       @if (openCharacter(); as character) {
         <app-screen-sheet [summary]="character" (closePanel)="sheetId.set('')" (saved)="sheetSaved($event)" />
@@ -88,13 +107,21 @@ import { ApiService, Character, Encounter, EncounterParticipant, EncounterSummar
   </main>`, styles: [`
     .gm-session-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; margin-block-start: 1.5rem; }
     .gm-session-tools > * { min-width: 0; border-block-start: 1px solid var(--border); padding-block-start: 1rem; }
+    .shield:fullscreen{background:var(--bg);overflow:auto;max-width:none}
+    .shield.tight .sheet-row{padding:.2rem 0;font-size:13px}
+    .shield .no-encounter{grid-template-columns:1fr;margin-bottom:1rem}
+    .no-encounter .narrative-list{max-height:none}
+    .choose-encounter{margin-top:8px}
+    @media(max-width:1100px){.screen-width{display:none}.gm-session-tools>*{max-height:none}}
+    .gm-session-tools:not(.partial){grid-template-columns:minmax(0,var(--panel)) repeat(2,minmax(0,1fr))}
+    .gm-session-tools.partial{grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}
     .first-panel { order:-1 }
     .screen-tools-header,.sheet-row { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; justify-content:space-between }
     .sheet-row { padding:.45rem 0; overflow-wrap:anywhere; border-bottom:1px solid var(--border) }
     .sheet-row small { width:100% }
     .gm-session-tools > * { max-height:60dvh; overflow:auto; padding-inline:.25rem; }
     app-screen-sheet { scroll-margin-top:5rem; }
-    @media (max-width: 1100px) { .gm-session-tools { grid-template-columns: 1fr; } }
+    @media (max-width: 1100px) { .gm-session-tools:not(.partial),.gm-session-tools.partial { grid-template-columns: 1fr; } }
   `] })
 export class EncountersPage implements OnInit, OnDestroy {
   private api = inject(ApiService); private destroy = inject(DestroyRef); private document = inject(DOCUMENT); private route = inject(ActivatedRoute);
@@ -103,8 +130,14 @@ export class EncountersPage implements OnInit, OnDestroy {
   ready = signal(false); encounters = signal<EncounterSummary[]>([]); selected = signal<Encounter | null>(null); characters = signal<Character[]>([]); npcs = signal<Npc[]>([]); editing = signal<EncounterParticipant | null>(null); threat = signal<Npc | null>(null);
   master = signal(false); busy = signal(false); error = signal(''); newTitle = ''; newActor = ''; newInitiative = 0; npcSearch = '';
   hordeCount: number | null = null;
+  showList=false;
   readonly online = signal(false);
   readonly sheetId = signal('');
+  pref=inject(Workspace);get key(){return 'shield.'+this.campaignId+'.';}
+  panels=[['characters','Fichas'],['dice','Rolagens'],['notes','Notas']];
+  shown(id:string){return !this.pref.list(this.key+'hidden').includes(id);}
+  width(){return Math.min(55,Math.max(24,Number(this.pref.get(this.key+'width'))||34));}
+  fullscreen(surface:HTMLElement){(this.document.fullscreenElement?this.document.exitFullscreen():surface.requestFullscreen()).catch(()=>this.error.set('Tela cheia indisponível neste navegador.'));}
   readonly firstPanel = signal('characters');
   private get orderKey() { return 'screen.panel.' + this.api.user()?.id + '.' + this.campaignId; }
   query = '';
@@ -175,11 +208,22 @@ export class EncountersPage implements OnInit, OnDestroy {
   ngOnDestroy() { clearTimeout(this.npcTimer); this.screenUpdates?.stop(); }
   loadNpcs() { this.api.npcs(this.campaignId, 1, this.npcSearch).subscribe({ next: page => this.npcs.set(page.items), error: e => this.error.set(apiError(e)) }); }
   searchNpcs() { clearTimeout(this.npcTimer); this.npcTimer = setTimeout(() => this.loadNpcs(), 250); }
-  load() { this.api.encounters(this.campaignId).subscribe({ next: items => { this.encounters.set(items); const active = items.find(item => item.status === 'active'); if (this.screen && active && !this.selected()) this.select(active.id); }, error: e => this.error.set(apiError(e)) }); }
-  select(id: string) { this.editing.set(null); if (id !== this.selected()?.id) this.threat.set(null); this.api.encounter(id).subscribe({ next: value => this.selected.set(value), error: e => this.error.set(apiError(e)) }); }
+  loadingList=signal(true);encounterState='';encounterQuery='';
+  filteredEncounters(){return this.encounters().filter(e=>(!this.encounterState||e.status===this.encounterState)&&e.title.toLowerCase().includes(this.encounterQuery.trim().toLowerCase()));}
+  load() { this.api.encounters(this.campaignId).subscribe({ next: items => { this.loadingList.set(false);this.encounters.set(items); const active = items.find(item => item.status === 'active'); if (this.screen && active && !this.selected()) this.select(active.id); }, error: e => {this.loadingList.set(false);this.error.set(apiError(e));} }); }
+  select(id: string) { this.editing.set(null); if (id !== this.selected()?.id) this.threat.set(null); this.api.encounter(id).subscribe({ next: value => {this.selected.set(value);this.showList=false;}, error: e => this.error.set(apiError(e)) }); }
   statusLabel(status: Encounter['status']) { return status === 'active' ? 'Em andamento' : status === 'completed' ? 'Concluído' : 'Em preparação'; }
   availableCharacters() { return this.characters().filter(x => !x.archivedAt && x.visibility !== 'private' && !this.selected()?.participants.some(p => p.characterId === x.id)); }
   availableNpcs() { return this.npcs().filter(x => x.sheet || !this.selected()?.participants.some(p => p.npcId === x.id)); }
+  private http=inject(HttpClient);
+  duplicate(encounter:Encounter) {
+    if(this.busy() || !confirm('Criar uma cópia em preparação com a iniciativa, os recursos e as condições atuais?')) return;
+    this.busy.set(true);this.error.set('');
+    this.http.post<Encounter>('/api/encounters/'+encounter.id+'/copies',{}).pipe(finalize(()=>this.busy.set(false))).subscribe({
+      next:copy=>{this.editing.set(null);this.threat.set(null);this.selected.set(copy);this.load();},
+      error:e=>this.error.set(apiError(e))
+    });
+  }
   create() { if (this.busy()) return; this.busy.set(true); this.error.set(''); this.api.createEncounter(this.campaignId, this.newTitle).pipe(finalize(() => this.busy.set(false))).subscribe({ next: encounter => { this.newTitle = ''; this.selected.set(encounter); this.load(); }, error: e => this.error.set(apiError(e)) }); }
   setStatus(status: Encounter['status']) { const item = this.selected(); if (!item || this.busy()) return; this.busy.set(true); this.error.set(''); this.api.setEncounterStatus(item.id, status).pipe(finalize(() => this.busy.set(false))).subscribe({ next: () => { this.select(item.id); this.load(); }, error: e => this.error.set(apiError(e)) }); }
   advance(previous = false) { const item = this.selected(); if (!item || this.busy()) return; this.busy.set(true); this.error.set(''); this.api.advanceEncounter(item.id, item.round, item.turnIndex, previous).pipe(finalize(() => this.busy.set(false))).subscribe({ next: value => this.selected.set(value), error: e => this.error.set(apiError(e)) }); }

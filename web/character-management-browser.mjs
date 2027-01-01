@@ -6,7 +6,7 @@ import path from 'node:path';
 import {chromium} from 'playwright';
 
 const root=path.resolve(import.meta.dirname,'dist/cronicas/browser');
-const output=path.resolve(import.meta.dirname,'../docs/visual-validation/quality');await mkdir(output,{recursive:true});
+const output=path.resolve(import.meta.dirname,process.env.QUALITY_OUTPUT||'../docs/visual-validation/quality');await mkdir(output,{recursive:true});
 const server=createServer(async(req,res)=>{
   const file=path.resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname));
   if(!file.startsWith(root+path.sep)){res.writeHead(404);res.end();return;}
@@ -23,6 +23,7 @@ try{
     const url=new URL(route.request().url());const pathname=url.pathname;const method=route.request().method();let status=200;let body=[];
     if(pathname==='/api/auth/me')body={id:'test-user',email:'browser@example.test',displayName:'Fixture',accent:'wine',bio:null,avatarUrl:null};
     else if(pathname==='/api/campaigns/campaign-test')body={id:'campaign-test',name:'Elenco de ensaio',description:'',role,status:'active',systemId:null,accentColor:'#a491e5'};
+    else if(pathname==='/api/workspace/sheets')body=characters.map(c=>({...c,player:'Fixture',canEdit:role!=='spectator'&&c.canEdit}));
     else if(pathname==='/api/campaigns/campaign-test/characters'){
       if(method==='POST'){const input=route.request().postDataJSON();const item=make('char-new',input.name,new Date().toISOString());characters.push(item);body=item;status=201;}
       else body=characters.map(c=>({...c,canEdit:role==='spectator'?false:c.canEdit}));
@@ -80,6 +81,7 @@ try{
   await page.locator('.character-list-item').filter({hasText:'Bruno'}).click();await page.getByRole('heading',{name:'Bruno',exact:true,level:1}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Excluir ficha',exact:true}).count(),0,'readonly users have no delete action');
   await page.getByRole('link',{name:'← Personagens',exact:true}).click();
+  await page.getByRole('button',{name:'Nova ficha',exact:true}).click();
   await page.getByLabel('Nome',{exact:true}).fill('Nova ficha');await page.getByRole('button',{name:'Criar personagem',exact:true}).click();
   await page.waitForURL('**/characters/char-new');await page.getByRole('heading',{name:'Nova ficha',exact:true,level:1}).waitFor();
   role='spectator';await page.goto(base+'/campaigns/campaign-test/characters');await page.locator('.character-list-item').first().waitFor();

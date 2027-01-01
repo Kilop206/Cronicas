@@ -22,6 +22,21 @@ test('server sends safe per-page metadata before Angular starts', async () => {
     assert.match(body, /property="og:title" content="[^"<>]+ · Crônicas"/);
   }
 });
+test('workspace routes resolve without exposing entity names or caching private pages', async () => {
+  for (const [path, label] of [
+    ['/compendium', 'Compêndios'], ['/help', 'Central de ajuda'],
+    ['/notifications', 'Notificações'], ['/campaigns/private-id/members', 'Participantes'],
+    ['/campaigns/private-id/settings', 'Configurações'],
+  ]) {
+    const response = await onRequest(context(path));
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const body = await response.text();
+    assert.ok(body.includes('<title>' + label + ' · Crônicas</title>'), path);
+    assert.doesNotMatch(body, /private-id/);
+  }
+});
+
 test('unknown URLs return a real 404 and operational error page returns 500', async () => {
   for (const path of ['/missing', '/campaigns/id/nonexistent']) {
     const response = await onRequest(context(path)); assert.equal(response.status, 404);

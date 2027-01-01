@@ -3,7 +3,7 @@ export const HOME_DESCRIPTION = 'Prepare sessões de RPG de mesa, crie fichas di
 
 const pages: Record<string, string> = {
   '/login': 'Entrar', '/register': 'Criar conta', '/forgot-password': 'Recuperar acesso',
-  '/reset-password': 'Redefinir senha', '/dashboard': 'Visão geral', '/search': 'Pesquisa',
+  '/reset-password': 'Redefinir senha', '/notifications': 'Notificações', '/help':'Central de ajuda', '/compendium':'Compêndios', '/dashboard': 'Visão geral', '/search': 'Pesquisa',
   '/characters': 'Minhas fichas', '/campaigns': 'Campanhas', '/campaigns/new': 'Nova campanha', '/worlds': 'Universos',
   '/systems': 'Sistemas', '/systems/new': 'Novo sistema', '/profile': 'Meu perfil', '/settings': 'Preferências', '/settings/privacidade': 'Privacidade da conta',
   '/privacy': 'Política de Privacidade', '/terms': 'Termos de Uso', '/cookies': 'Cookies e privacidade',
@@ -11,7 +11,7 @@ const pages: Record<string, string> = {
 };
 const sections: Record<string, string> = {
   characters: 'Personagens', npcs: 'NPCs', sessions: 'Sessões', documents: 'Documentos',
-  wiki: 'Mundo da campanha', encounters: 'Encontros', room: 'Transmissão',
+  settings:'Configurações', members:'Participantes', wiki: 'Mundo da campanha', encounters: 'Encontros', room: 'Transmissão',
   journal: 'Diário', timeline: 'Linha do tempo', quests: 'Missões', screen: 'Escudo do mestre'
 };
 
