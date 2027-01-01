@@ -271,6 +271,8 @@ export class ParanormalSheetComponent implements OnChanges {
   readonly ritualPanel = viewChild(ParanormalRitualPanelComponent);
   private readonly routeInfo=inject(ActivatedRoute,{optional:true});
   private readonly navigation=inject(Workspace);
+  sessionCompact(){return this.navigation.get('sheet.session.'+this.character.id)==='compact';}
+  toggleSession(){this.navigation.set('sheet.session.'+this.character.id,this.sessionCompact()?'comfortable':'compact');}
   private tabPreference() { return 'sheet.tab.'+this.mode+'.'+this.character.id; }
   readonly inventoryPanel = viewChild(CharacterInventoryComponent);
   readonly progressionPanel = viewChild(ParanormalProgressionComponent);
@@ -450,7 +452,11 @@ export class ParanormalSheetComponent implements OnChanges {
     if (!this.visited().has(id)) this.visited.update(visited => new Set([...visited, id]));
     this.active.set(id);
     if(this.mode!=='print')this.navigation.set(this.tabPreference(),id);
-    if (focus) document.getElementById(this.tabId(id))?.focus();
+    if (focus) {
+      const button=document.getElementById(this.tabId(id));
+      button?.focus({preventScroll:true});
+      button?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+    }
   }
   tabKey(event: KeyboardEvent, current: string) {
     const tabs = this.tabs;

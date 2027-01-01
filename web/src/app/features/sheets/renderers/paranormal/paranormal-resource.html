@@ -1,5 +1,6 @@
 <div class="resource" [class.health]="key === 'health'" [class.sanity]="key === 'sanity'" [class.effort]="key === 'mana'"
   [class.critical]="draft[maxKey()] > 0 && percent() <= 25">
+  <div class="resource-caption"><span>{{label}}</span><small>{{draft[maxKey()]>0 && percent()<=25?'Recurso baixo':'Atual / máximo'}}</small></div>
   <div class="resource-row">
     @if (mode !== 'print' && canEdit && context?.progression()) {
       <button type="button" class="resource-key" [attr.aria-expanded]="editingTemporary" [title]="'Editar ' + abbreviation + ' temporários'"
@@ -7,7 +8,7 @@
         {{ abbreviation }} <span aria-hidden="true">{{ editingTemporary ? '▴' : '▾' }}</span>
       </button>
     } @else { <span class="resource-key" [title]="label">{{ abbreviation || label }}</span> }
-    <div class="resource-track" role="meter" [attr.aria-label]="label" [attr.aria-valuenow]="draft[key]"
+    <div class="resource-track" role="meter" [attr.aria-label]="label" [attr.aria-valuenow]="draft[key]" [attr.aria-valuetext]="draft[key]+' de '+draft[maxKey()]"
       aria-valuemin="0" [attr.aria-valuemax]="draft[maxKey()]"><i [style.width.%]="percent()"></i></div>
     <span class="resource-value">
       <input *ngIf="mode !== 'print' && canEdit; else current" type="number" inputmode="numeric"

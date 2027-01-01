@@ -1,10 +1,11 @@
-<article class="paranormal-sheet">
+<article class="paranormal-sheet" [class.session-compact]="mode!=='print' && sessionCompact()" [class.editing]="mode==='edit'">
   <header class="agent-header">
     <div class="agent-portrait">
       <img *ngIf="draft.portraitUrl" [src]="draft.portraitUrl" alt="">
       <span *ngIf="!draft.portraitUrl" aria-hidden="true">{{ draft.name.slice(0, 1).toUpperCase() }}</span>
     </div>
     <div class="agent-identity">
+      <small class="sheet-system">Ordem Paranormal RPG · {{system.rulesetVersion || 'Ficha personalizada'}}</small>
       <h1 *ngIf="mode !== 'edit'">{{ draft.name }}</h1>
       <input *ngIf="mode === 'edit'" aria-label="Nome do agente" [ngModel]="draft.name"
         (ngModelChange)="draft.name = $event; changed.emit()" [ngModelOptions]="standalone" maxlength="120">
@@ -50,6 +51,13 @@
     </div>
   </header>
 
+  @if(mode!=='print'){
+    <div class="sheet-view-controls">
+      <span>{{mode==='edit'?'Edição da ficha':'Consulta da ficha'}}</span>
+      <button type="button" [attr.aria-pressed]="sessionCompact()" (click)="toggleSession()">Modo de sessão</button>
+      <small>{{sessionCompact()?'Apresentação compacta':'Recursos, atributos e detalhes'}}</small>
+    </div>
+  }
   <div class="sheet-workspace">
     <aside class="essentials" aria-label="Recursos e atributos do agente">
       <div class="resources" #resources tabindex="-1" role="group" aria-label="Ajustes de recursos">
@@ -103,6 +111,7 @@
 
     <div class="sheet-content">
       <div class="tab-bar" *ngIf="mode !== 'print'">
+        <label class="mobile-sheet-section">Seção da ficha<select aria-label="Seção da ficha" [ngModel]="active()" [ngModelOptions]="standalone" (ngModelChange)="selectTab($event)"><option *ngFor="let tab of tabs" [value]="tab.id">{{tab.label}}</option></select></label>
         <nav role="tablist" aria-label="Abas de Ordem Paranormal">
           <button *ngFor="let tab of tabs" type="button" role="tab" [id]="tabId(tab.id)"
             [attr.aria-controls]="panelId(tab.id)" [attr.aria-selected]="active() === tab.id"

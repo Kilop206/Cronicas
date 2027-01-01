@@ -15,6 +15,10 @@
   </select></label>
 </div>
 <div class="skill-table-wrap" *ngIf="skills() as list">
+  @if(mode!=='print' && (query||attributeFilter||rankFilter||trainedOnly||favoritesOnly)){
+    <div class="skill-results" role="status">{{list.length}} perícia{{list.length===1?'':'s'}}
+    <button type="button" (click)="query='';attributeFilter='';rankFilter='';trainedOnly=false;favoritesOnly=false">Limpar filtros</button></div>
+  }
   <p *ngIf="!list.length" role="status">Nenhuma perícia corresponde aos filtros.</p>
   <table *ngIf="list.length" class="skill-table" aria-label="Perícias do agente">
     <thead><tr><th scope="col">Perícia</th><th scope="col">Atr.</th><th scope="col">Grau</th>
