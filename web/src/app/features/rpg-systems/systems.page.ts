@@ -7,7 +7,7 @@ import { Component, HostListener, OnInit, computed, inject, signal } from '@angu
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
-import { ApiService, CthulhuOccupationDefinition, DeclarativeEffect, NpcTemplate, RpgSystem, SheetLayout, SystemField, SystemRevision, apiError } from '../../api';
+import { CatalogReview, ApiService, CthulhuOccupationDefinition, DeclarativeEffect, NpcTemplate, RpgSystem, SheetLayout, SystemField, SystemRevision, apiError } from '../../api';
 import { SheetLayoutDesignerComponent, SheetLayoutPreviewComponent } from '../sheets/editor/sheet-layout-designer.component';
 import { SHEET_TEMPLATES } from '../../system-templates';
 import { canAssociateTemplate } from '../sheets/rendering/sheet-renderer-registry';
@@ -70,6 +70,32 @@ function layoutFromFields(fields: SystemField[]): SheetLayout {
     <h2>Meus sistemas</h2>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div><div *ngIf="loading()" class="loading">Carregando sistemas...</div>
     <div *ngIf="!loading() && !error() && !systems().length" class="empty-state"><h2>Nenhum sistema criado</h2><p>Comece com uma ficha livre ou modele uma ficha estruturada do seu jeito.</p><a routerLink="/systems/new" class="button">Criar meu sistema</a></div>
+    @if (systems().length) {
+      <details class="editor-panel">
+        <summary>Revisar vínculos com o catálogo</summary>
+        <p>Confira se uma definição pessoal pode usar a edição compartilhada. A prévia não altera fichas ou campanhas.</p>
+        <label>Definição pessoal<select #source [disabled]="reviewBusy()" (change)="inspect(source.value)">
+          <option value="">Selecione um sistema</option>
+          @for (item of systems(); track item.id) { <option [value]="item.id">{{labels().get(item.id)}}</option> }
+        </select></label>
+        <div role="status">
+          @if (reviewBusy()) { <p>Verificando vínculos…</p> }
+          @if (review(); as plan) {
+            @if (plan.applied) { <p>Vínculos transferidos. A versão anterior permanece no histórico.</p> }
+            @else if (plan.blocker) { <p>{{plan.blocker}}</p> }
+            @else {
+              <p>{{plan.classification==='identical'?'Definição idêntica':'Definição equivalente'}} · {{editionName(plan.destination)}}</p>
+              <p>Campanhas próprias: {{plan.campaigns}} · Fichas pessoais: {{plan.personalSheets}}</p>
+              <p>As campanhas e fichas transferidas deixam de acompanhar edições deste projeto. O original permanece disponível. Vínculos de terceiros e versões históricas serão mantidos.</p>
+              <div class="cr-actions">
+                <button class="button secondary" type="button" (click)="source.value=''; inspect('')">Cancelar</button>
+                <button class="button" type="button" [disabled]="reviewBusy()" (click)="apply(plan)">Transferir vínculos</button>
+              </div>
+            }
+          }
+        </div>
+      </details>
+    }
     @if (systems().length > 1) {
       <details class="editor-panel">
         <summary>Comparar definições</summary>
@@ -105,6 +131,26 @@ export class SystemsPage implements OnInit {
   original(id:string){return this.labels().get(id)||'outra revisão';}
   private readonly ws = inject(Workspace);
   readonly editions = signal<CatalogItem[]>([]);
+  readonly review = signal<CatalogReview|null>(null);
+  readonly reviewBusy = signal(false);
+  editionName(id:string|null) {
+    const edition = this.editions().find(item=>item.id===id);
+    return edition ? edition.name+' · '+edition.rulesetVersion+' · v'+edition.templateVersion : 'Edição do Crônicas';
+  }
+  inspect(id:string, digest?:string) {
+    if (this.reviewBusy()) return;
+    this.error.set('');
+    this.review.set(null);
+    if (!id) return;
+    this.reviewBusy.set(true);
+    this.api.catalogReview(id,digest).pipe(finalize(()=>this.reviewBusy.set(false))).subscribe({
+      next: value => this.review.set(value), error: e => this.error.set(apiError(e))
+    });
+  }
+  apply(plan:CatalogReview) {
+    if (!plan.digest || plan.applied || !confirm('Transferir os vínculos revisados para '+this.editionName(plan.destination)+'?')) return;
+    this.inspect(plan.source,plan.digest);
+  }
   readonly onlyFavorites = signal(false);
   readonly stars = signal(this.ws.list('catalogStars'));
   readonly visibleEditions = computed(() => this.editions().filter(item => !this.onlyFavorites() || this.favorite(item)));

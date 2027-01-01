@@ -56,7 +56,7 @@ try{
         assert.equal(await page.locator('.navigation-error').count(),0);
         loginUnavailable=false;await page.getByRole('button',{name:'Entrar',exact:true}).click();
       }
-      await page.waitForURL('**/systems');await page.getByRole('heading',{name:'Seus sistemas',exact:true}).waitFor();
+      await page.waitForURL('**/systems');await page.getByRole('heading',{name:'Sistemas de RPG',level:1,exact:true}).waitFor();
       if(mode==='slow')await page.waitForTimeout(3000);
       assert.equal(await page.locator('.navigation-error').count(),0);
       assert.equal(await page.locator('.connection-notice[role=alert]').count(),0,mode+': old probe cannot expire new session');

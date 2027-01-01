@@ -1,5 +1,5 @@
 import type { AgentOptions, GuideOptions, GuideRequest, Proposal } from '../models/agent-guide';
-import type { CatalogItem, Accent, User, AccountSession, Campaign, Dashboard, Page, Character, CharacterInput, OverlayCharacter, CampaignInvite, CharacterRevision, CharacterSecret, Npc, NpcInput, InventoryItem, InventoryInput, CharacterAbility, AbilityInput, RpgSystem, CampaignMember, World, WorldDetail, WorldArticle, WorldArticleLink, ChatMessage, EncounterParticipant, Encounter, EncounterSummary, WorldArticleInput, InvitePreview, NarrativeKind, NarrativeEntry, NarrativeInput, DiceRoll, DamageEvent, WeaponContext, DamageResolution, SearchResults, NarrativeReference } from '../contracts/api-models';
+import type { CatalogReview, CatalogItem, Accent, User, AccountSession, Campaign, Dashboard, Page, Character, CharacterInput, OverlayCharacter, CampaignInvite, CharacterRevision, CharacterSecret, Npc, NpcInput, InventoryItem, InventoryInput, CharacterAbility, AbilityInput, RpgSystem, CampaignMember, World, WorldDetail, WorldArticle, WorldArticleLink, ChatMessage, EncounterParticipant, Encounter, EncounterSummary, WorldArticleInput, InvitePreview, NarrativeKind, NarrativeEntry, NarrativeInput, DiceRoll, DamageEvent, WeaponContext, DamageResolution, SearchResults, NarrativeReference } from '../contracts/api-models';
 import type { SystemMigrationInput, SystemMigrationOptions, SystemMigrationPreview } from '../contracts/api-models';
 import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
@@ -94,6 +94,11 @@ export class ApiService {
   advanceEncounter(id: string, round: number, turn: number, previous = false) { return this.http.post<Encounter>(`/api/encounters/${id}/advance`, {}, { params: { round, turn, previous }, withCredentials: true }); }
   deleteEncounter(id: string) { return this.http.delete<void>(`/api/encounters/${id}`, { withCredentials: true }); }
   ordemBase() { return this.http.post<RpgSystem>('/api/systems/ordem/base', {}, {withCredentials:true}); }
+  catalogReview(id:string, digest?:string) {
+    const url = '/api/systems/'+id+'/consolidation';
+    return digest ? this.http.post<CatalogReview>(url,{digest},{withCredentials:true})
+      : this.http.get<CatalogReview>(url,{withCredentials:true});
+  }
   systemCatalog() {
     return this.http.get<CatalogItem[]>('/api/systems/catalog', {withCredentials:true});
   }

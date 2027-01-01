@@ -141,9 +141,7 @@
   .tab-bar { position: sticky; top: 0; z-index: 2; }
   .roll-dock-bar { flex-wrap: wrap; }
   .roll-dock-bar .resource-link { display: flex; gap: .5rem; font-size: .75rem; align-items: center; }
-  .resource-link span:nth-child(1) { color: #ffaaa5; }
-  .resource-link span:nth-child(2) { color: #efd185; }
-  .resource-link span:nth-child(3) { color: #aac8ff; }
+  .resource-link span { color: inherit; font-weight: 600; }
   .resources:focus { outline: 1px solid var(--sheet-accent); }
   .sheet-workspace { grid-template-columns: minmax(0, 1fr); }
   .essentials { position: static; border-right: 0; border-bottom: 1px solid var(--sheet-line); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

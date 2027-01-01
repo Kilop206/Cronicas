@@ -6,6 +6,7 @@ using Chronicles.Api.Data;
 using Chronicles.Api.Models;
 using Chronicles.Domain;
 using Chronicles.Infrastructure.Characters;
+using Chronicles.Infrastructure.RpgSystems;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -40,6 +41,21 @@ public static class SystemEndpoints
                 ORDER BY "OwnerId" NULLS FIRST, "Name", "Id"
                 """).ToListAsync(http.RequestAborted);
             return Results.Ok(rows);
+        });
+
+        api.MapGet("/systems/{id:guid}/consolidation", async Task<IResult> (Guid id, HttpContext http, AppDbContext db) =>
+        {
+            if (UserId(http) is not { } actor) return Results.Unauthorized();
+            var plan = await new CatalogConsolidation(db).Review(id, actor, null, http.RequestAborted);
+            return plan is null ? Results.NotFound() : Results.Ok(plan);
+        });
+        api.MapPost("/systems/{id:guid}/consolidation", async Task<IResult> (Guid id, ConsolidateInput input, HttpContext http, AppDbContext db) =>
+        {
+            if (UserId(http) is not { } actor) return Results.Unauthorized();
+            if (input.Digest is not { Length: 64 }) return Results.BadRequest(new { message = "Faça a prévia antes de consolidar." });
+            var result = await new CatalogConsolidation(db).Review(id, actor, input.Digest, http.RequestAborted);
+            if (result is null) return Results.NotFound();
+            return result.Applied ? Results.Ok(result) : Results.Conflict(new { message = result.Blocker });
         });
 
         api.MapPost("/systems/ordem/base", async Task<IResult> (HttpContext http, AppDbContext db) =>
@@ -166,6 +182,7 @@ public static class SystemEndpoints
     private static SystemRevision Snapshot(RpgSystem system, SystemDefinition definition) => new(definition.Revision,
         system.UpdatedAt, system.Name, system.Description, definition.Fields, definition.Layout,
         definition.TemplateId, definition.TemplateVersion, definition.RulesetVersion, definition.RendererMode, definition.NpcTemplates, definition.CthulhuOccupations, definition.CustomEffects);
+    public sealed record ConsolidateInput(string Digest);
     public sealed record CatalogItem(Guid Id, Guid? OwnerId, string Name, string Description, DateTime CreatedAt,
         DateTime UpdatedAt, string? TemplateId, string? RulesetVersion, string? ManagedEdition, int TemplateVersion, int Revision);
 
