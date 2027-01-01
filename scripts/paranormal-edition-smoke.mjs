@@ -208,7 +208,12 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     const card=page.getByRole('article').filter({hasText:'Ordem Paranormal RPG'});
     await card.getByRole('button',{name:/Favoritar/}).click();
     await page.reload();
-    await page.getByRole('button',{name:'Só favoritos'}).click();
+    const filter = page.getByRole('button',{name:'Só favoritos'});
+    await card.getByRole('button',{name:/Favoritar/}).waitFor();
+    assert.equal(await card.count(),1);
+    assert.ok(await page.getByRole('article').count() >= 5);
+    await filter.click();
+    await page.getByRole('button',{name:'Ver todos',pressed:true}).waitFor();
     assert.equal(await card.getByRole('button',{name:/Favoritar/}).getAttribute('aria-pressed'),'true');
     assert.equal(await page.getByRole('article').count(),1);
     await card.getByRole('link',{name:'Criar campanha'}).click();
