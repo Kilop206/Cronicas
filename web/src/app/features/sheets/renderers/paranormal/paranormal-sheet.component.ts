@@ -404,9 +404,15 @@ export class ParanormalSheetComponent implements OnChanges {
       : [];
     return [...new Set([...labels, ...derived])];
   }
+  restoreMovement() {
+    const reference = this.ruleContext.progression()?.baseMovement;
+    if (reference == null || !this.canEditField('deslocamento') || !this.rulesReady) return;
+    if (window.confirm('Alterar o deslocamento base de ' + this.number('deslocamento') + ' m para ' + reference + ' m? As condições continuam valendo.'))
+      this.setField('deslocamento', reference);
+  }
+  movementBonus() { return this.ruleContext.progression()?.extraAttributes?.additionalMovement ?? 0; }
   effectiveSpeed() {
-    const movement = this.ruleContext.progression()?.extraAttributes;
-    const base = this.number('deslocamento') + (movement?.additionalMovement ?? 0);
+    const base = this.number('deslocamento') + this.movementBonus();
     return hasD20Conditions(this.system) ? d20Speed(this.draft, undefined, base, this.inventoryConditions()) : base;
   }
   private inventoryConditions() { return this.ruleContext.progression()?.inventory?.overloaded ? ['sobrecarregado'] : []; }
@@ -494,10 +500,15 @@ export class ParanormalSheetComponent implements OnChanges {
     if (this.field('classe')) this.draft.fields['classe'] = this.ruleClassLabel();
     this.changed.emit();
   }
+  readonly limits = ['pv', 'pe', 'san'] as const;
+  pinned(key: string) { return this.ruleContext.settings()['op_fixo_' + key] === 1; }
+  allPinned() { return this.limits.every(key => this.pinned(key)); }
   applyBaseResources() {
-    const base = this.baseResources();
-    if (!base || this.mode !== 'edit' || !this.character.canEdit) return;
-    if (!window.confirm('Substituir os máximos atuais por PV '+base.pv+', PE '+base.pe+' e SAN '+base.san+'? Os saldos atuais acima dos novos máximos também serão reduzidos. Ajustes personalizados serão substituídos.')) return;
+    let base = this.baseResources();
+    if (!base || !this.rulesReady || this.mode !== 'edit' || !this.character.canEdit || this.allPinned()) return;
+    base = {pv: this.pinned('pv') ? this.draft.maxHealth : base.pv,
+      pe: this.pinned('pe') ? this.draft.maxMana : base.pe, san: this.pinned('san') ? this.draft.maxSanity : base.san};
+    if (!window.confirm('Confirmar PV ' + this.draft.maxHealth + ' → ' + base.pv + ', PE ' + this.draft.maxMana + ' → ' + base.pe + ' e SAN ' + this.draft.maxSanity + ' → ' + base.san + '? Saldos acima dos novos máximos também serão reduzidos.')) return;
     this.draft.health = Math.min(this.draft.health, base.pv);
     this.draft.mana = Math.min(this.draft.mana, base.pe);
     this.draft.sanity = Math.min(this.draft.sanity, base.san);

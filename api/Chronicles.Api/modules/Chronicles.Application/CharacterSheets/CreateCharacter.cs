@@ -25,6 +25,7 @@ public sealed class CreateCharacter(ICharacterWriteStore store, RpgPluginRegistr
         }
         if (context.CampaignRules?.AllowFreeCreation == false)
             return new(Failure: CharacterWriteFailure.Invalid, Message: "Esta campanha exige a criação guiada.");
+        ParanormalCreation.InitializeMovement(context.System, values);
         if (ParanormalIdentity.Synchronize(context.System, values, null, context.CampaignRules) is { } error)
             return new(Failure: CharacterWriteFailure.Invalid, Message: error);
         var fieldErrors = CharacterSheetValidation.ValidateFields(context.System, values,

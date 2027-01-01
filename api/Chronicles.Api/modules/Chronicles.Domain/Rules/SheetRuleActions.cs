@@ -49,7 +49,7 @@ public static class SheetRuleActions
         if (system.TemplateId is "ordem_paranormal" or "tormenta20")
         {
             var paranormal = system.TemplateId == "ordem_paranormal";
-            view = view with { Actions = [.. view.Actions, .. D20Conditions.Actions(paranormal), D20Checks.Action(system)], Stats = [.. view.Stats, .. D20Conditions.Stats(s, paranormal)],
+            view = view with { Actions = [.. view.Actions, .. D20Conditions.Actions(paranormal), D20Checks.Action(system)], Stats = [.. view.Stats, .. D20Conditions.Stats(s, paranormal, view.Progression?.ExtraAttributes?.AdditionalMovement ?? 0)],
                 Checks = system.Fields.Where(f => f.Type == "number" && f.RollExpression is not null).ToDictionary(f => f.Key, f => D20Checks.Preview(system, s, f.Key)),
                 Settings = [.. view.Settings, new("sentido_percepcao", "Percepção: 0 geral, 1 visão, 2 audição", 0, 2), new("arma_leve", "Arma atual é leve (0 ou 1)", 0, 1), new("atletismo_natacao", "Atletismo atual é natação (0 ou 1)", 0, 1),
                     new("camuflagem_alvo", "Camuflagem do alvo: 0 nenhuma, 1 parcial, 2 total", 0, 2), new("ignora_camuflagem", "Ataque atual ignora camuflagem (0 ou 1)", 0, 1),
@@ -167,7 +167,7 @@ public static class SheetRuleActions
                     return "A origem está vinculada ao treinamento registrado.";
                 if (!ruleExecution && !restoringHistory && old.State.Keys.Any(k => k.StartsWith("op_trilha_", StringComparison.Ordinal)) &&
                     next.Text("trilha") != old.Text("trilha")) return "A trilha está vinculada à progressão.";
-                var managed = next.State.Keys.Union(old.State.Keys).Where(key => key is ParanormalProgression.GuidedKey or ParanormalPersonal.Key || ParanormalSurvivor.Reserved(key) || key == ParanormalSurvivor.StageKey || ParanormalOriginBenefits.Reserved(key) ||
+                var managed = next.State.Keys.Union(old.State.Keys).Where(key => key is ParanormalProgression.GuidedKey or ParanormalPersonal.Key || ParanormalProgression.IsPinnedKey(key) || ParanormalSurvivor.Reserved(key) || key == ParanormalSurvivor.StageKey || ParanormalOriginBenefits.Reserved(key) ||
                     ParanormalAttributes.Reserved(key) || ParanormalChoices.Reserved(key) || EstudosCatalogue.Reserved(key) ||
                     ParanormalTemporaryPoints.Reserved(key) ||
                     ParanormalExposureRules.Reserved(key) || EstudosLanguages.Reserved(key) || ParanormalTraining.Reserved(key) ||

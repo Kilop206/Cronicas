@@ -9,11 +9,13 @@ public sealed record ParanormalProgressionView(int Level, int Nex, bool Independ
     PursuitView? Pursuit = null, EngineeringTier[]? Engineering = null, bool DamageSteps = false,
     ParanormalDefensiveReactions? DefensiveReactions = null, ConsciousnessView? Consciousness = null,
     ToxicologyView? Toxicology = null, ParanormalBenefits? Benefits = null, int? Determination = null, bool NegativeAttributes = false, StudyRecord[]? Studies = null, StudyLimits? StudyLimits = null,
-    int SurvivorStage = 0, int EffortLimit = 0, int OriginDefense = 0, bool CountAmmo = false, RuleChoice[]? SpecialTraining = null, int FormerStage = 0);
+    int SurvivorStage = 0, int EffortLimit = 0, int OriginDefense = 0, bool CountAmmo = false, RuleChoice[]? SpecialTraining = null, int FormerStage = 0, int BaseMovement = ParanormalCreation.BaseMovement);
 
 public static class ParanormalProgression
 {
     public const string GuidedKey = "op_limites_guiados";
+
+    public static bool IsPinnedKey(string key) => key is "op_fixo_pv" or "op_fixo_pe" or "op_fixo_san";
 
     // Confirming progression never heals or spends. Only aligned maxima follow the new calculation.
     internal static void UpdateMaxima(RuleState state, ParanormalResources? previous)
@@ -21,11 +23,11 @@ public static class ParanormalProgression
         if (previous is null || state.Get(GuidedKey) == 0 || state.Fields.ContainsKey(EstudosConsciousness.Field)) return;
         var next = Read(state, state.CampaignRules).BaseResources;
         if (next is null) return;
-        static int Updated(int current, int maximum, int expected, int calculated) =>
-            maximum == expected && calculated >= current && calculated <= 9999 ? calculated : maximum;
-        state.ConfirmLimits(new(Updated(state.Health, state.MaxHealth, previous.Pv, next.Pv),
-            Updated(state.Mana, state.MaxMana, previous.Pe, next.Pe),
-            Updated(state.Sanity, state.MaxSanity, previous.San, next.San)));
+        int Updated(string key, int current, int maximum, int expected, int calculated) =>
+            state.Get(key) == 0 && maximum == expected && calculated >= current && calculated <= 9999 ? calculated : maximum;
+        state.ConfirmLimits(new(Updated("op_fixo_pv", state.Health, state.MaxHealth, previous.Pv, next.Pv),
+            Updated("op_fixo_pe", state.Mana, state.MaxMana, previous.Pe, next.Pe),
+            Updated("op_fixo_san", state.Sanity, state.MaxSanity, previous.San, next.San)));
     }
 
     public const string LevelKey = "nivel_experiencia";

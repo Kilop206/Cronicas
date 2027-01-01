@@ -18,6 +18,7 @@ export type Advancement = Pick<ParanormalProgression,'survivorStage'|'level'|'ne
   training?: {level:number;budget:number;used:number}[];
 };
 export type ParanormalProgression = {
+  baseMovement?: number;
   baseResources?: { pv: number; pe: number; san: number } | null;
   benefits?: import('../../../core/models/agent-guide').Benefits;
   determination?: number | null; negativeAttributes?: boolean;

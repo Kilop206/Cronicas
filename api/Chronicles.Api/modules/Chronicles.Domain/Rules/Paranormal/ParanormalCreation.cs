@@ -12,6 +12,20 @@ public sealed record AgentProposal(CharacterSheetState Sheet, ParanormalEquipmen
 
 public static class ParanormalCreation
 {
+    // Livro de Regras 1.3, p. 89. Only initialize a missing value on creation.
+    public const int BaseMovement = 9;
+
+    public static void InitializeMovement(SystemDefinition? system, Dictionary<string, JsonElement> fields)
+    {
+        if (system is not { TemplateId: "ordem_paranormal", RulesetVersion: "1.3" } ||
+            fields.ContainsKey("deslocamento")) return;
+        var field = system.Fields.FirstOrDefault(f => f.Key == "deslocamento");
+        if (field is not { Type: "number", Formula: null } || field.EditRole == "gm" ||
+            field.Min > BaseMovement || field.Max < BaseMovement ||
+            field.DefaultValue is { } initial && (initial.ValueKind != JsonValueKind.Number || !initial.TryGetDecimal(out var value) || value != 0)) return;
+        fields["deslocamento"] = JsonSerializer.SerializeToElement(BaseMovement);
+    }
+
     public static AgentProposal Build(SystemDefinition system, ParanormalCampaignRules? rules, AgentDraft draft, bool master)
     {
         var selected = ParanormalIdentity.Available(rules).FirstOrDefault(c => c.Value == draft.ClassId)
@@ -31,7 +45,7 @@ public static class ParanormalCreation
         else Set("classe_regra", selected.Value);
         if (!string.IsNullOrWhiteSpace(draft.Appearance)) Set("aparencia", draft.Appearance);
         state.Field("nex", draft.Nex);
-        state.Field("deslocamento", 9);
+        state.Field("deslocamento", BaseMovement);
         if (system.Fields.Any(field => field.Key == "proficiencias" && field.Type == "list"))
         {
             string[] proficiencies = selected.Value switch

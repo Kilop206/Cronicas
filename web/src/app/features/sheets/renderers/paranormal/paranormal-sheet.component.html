@@ -85,7 +85,7 @@
         <p class="active-conditions" *ngIf="conditionLabels().length"><strong>Condições</strong> {{ conditionLabels().join(', ') }}</p>
         <p class="active-conditions" *ngIf="textValue('resistencias') as resistances"><strong>Resistências</strong> {{ resistances }}</p>
         <p class="active-conditions" *ngIf="textValue('vulnerabilidades') as vulnerabilities"><strong>Vulnerabilidades</strong> {{ vulnerabilities }}</p>
-        <details *ngIf="field('defesa') || textValue('protecao') || textValue('resistencias')">
+        <details *ngIf="field('deslocamento') || field('defesa') || textValue('protecao') || textValue('resistencias')">
           <summary>Composição das defesas</summary>
           <dl class="defense-detail">
             <div *ngIf="field('defesa')"><dt>Defesa na ficha</dt><dd>{{ number('defesa') }}</dd></div>
@@ -99,6 +99,18 @@
             <div *ngIf="number('esquiva')"><dt>Esquiva manual</dt><dd>{{ number('esquiva') }}</dd></div>
             <div *ngIf="number('bloqueio')"><dt>Bloqueio manual</dt><dd>{{ number('bloqueio') }}</dd></div>
           </dl>
+          @if (field('deslocamento') && ruleContext.progression()?.baseMovement; as reference) {
+            <dl class="defense-detail">
+              <div><dt>Deslocamento padrão</dt><dd>{{reference}} m</dd></div>
+              <div><dt>Base na ficha</dt><dd>{{number('deslocamento')}} m</dd></div>
+              @if (movementBonus()) { <div><dt>Atributos de Estudos</dt><dd>{{signed(movementBonus())}} m</dd></div> }
+              <div><dt>Após carga e condições</dt><dd>{{effectiveSpeed()}} m</dd></div>
+            </dl>
+            @if (reference !== number('deslocamento') && canEditField('deslocamento')) {
+              <p>Confira a base com a mesa. Uma diferença pode refletir um ajuste anterior.</p>
+              <button type="button" [disabled]="!rulesReady" (click)="restoreMovement()">Rever base de {{reference}} m</button>
+            }
+          }
           <dl *ngIf="ruleContext.progression()?.defensiveReactions as reactions" class="defense-detail">
             <div><dt>RD de bloqueio</dt><dd>{{ reactions.blockReduction ?? 'Requer Fortitude treinada' }}</dd></div>
             <div><dt>Defesa em esquiva</dt><dd>{{ reactions.dodgeBonus === null ? 'Requer Reflexos treinados' : effectiveDefense() + reactions.dodgeBonus }}</dd></div>
@@ -367,7 +379,7 @@
           }
           <div *ngIf="baseResources() as base">
             @if (base.pv !== draft.maxHealth || base.pe !== draft.maxMana || base.san !== draft.maxSanity) {
-              <small>Máximos personalizados ou pendentes de revisão.</small>
+              <small>Há diferenças entre a ficha e o cálculo.</small>
             }
             <p>Referência calculada pelo sistema. Os máximos atuais podem incluir ajustes da mesa.</p>
             <table class="resource-review"><caption>Revisão dos recursos máximos</caption><thead><tr><th scope="col">Recurso</th><th scope="col">Atual</th><th scope="col">Calculado</th></tr></thead><tbody>
@@ -375,8 +387,22 @@
             <tr><th scope="row">PE</th><td>{{draft.maxMana}}</td><td>{{base.pe}}</td></tr>
             <tr><th scope="row">SAN</th><td>{{draft.maxSanity}}</td><td>{{base.san}}</td></tr>
             </tbody></table>
-            <small>Manter os valores atuais não exige nenhuma ação. Aplicar a referência substitui os três máximos e limita os saldos atuais a esses valores.</small>
-            <button *ngIf="mode === 'edit' && character.canEdit" type="button" [disabled]="!rulesReady" (click)="applyBaseResources()">Aplicar máximos básicos</button>
+            @if (!ruleContext.progression()?.consciousness?.otherName) {
+              @if (mode === 'edit' && character.canEdit) {
+                <p>Fixe os máximos personalizados para preservá-los na progressão, mesmo quando coincidirem com o cálculo.</p>
+                <div class="limit-actions">
+                  @for (key of limits; track key) {
+                    <button type="button" [disabled]="!rulesReady || choiceBusy()" [attr.aria-pressed]="pinned(key)"
+                      (click)="register('limits-pin',pinned(key) ? 0 : 1,key)">{{pinned(key) ? 'Liberar' : 'Fixar'}} {{key.toUpperCase()}}</button>
+                  }
+                </div>
+                @if (choiceMessage()) { <p role="status">{{choiceMessage()}}</p> }
+              } @else {
+                @for (key of limits; track key) { @if (pinned(key)) { <span>{{key.toUpperCase()}} fixado · </span> } }
+              }
+            }
+            <small>Aplicar o cálculo preserva os máximos fixados e limita os demais saldos aos novos máximos.</small>
+            <button *ngIf="mode === 'edit' && character.canEdit" type="button" [disabled]="!rulesReady || choiceBusy() || allPinned()" (click)="applyBaseResources()">Aplicar máximos básicos</button>
           </div>
         </div>
         <app-paranormal-progression *ngIf="mode !== 'print' && ruleContext.supported()" [character]="character"

@@ -96,10 +96,11 @@ public static class D20Conditions
         var prone = active.Contains("caido") ? ranged ? 5 : -5 : 0;
         return s.N("defesa") + (paranormal ? ParanormalOriginBenefits.Defense(s) : 0) + (paranormal && s.Inventory is { } equipment ? equipment.Armor + equipment.Shield : 0) - (prone < 0 && paranormal ? Math.Max(penalty, -prone) : penalty) + (prone < 0 && paranormal ? 0 : prone);
     }
-    public static decimal Speed(RuleState s)
+    public static decimal Speed(RuleState s, decimal additionalMovement = 0)
     {
         var active = Effective(s); if (active.Contains("imovel") || active.Contains("inconsciente")) return 0;
         decimal speed = s.Fields.TryGetValue("deslocamento",out var value) && value.ValueKind==JsonValueKind.Number && value.TryGetDecimal(out var number)?number:0;
+        speed += additionalMovement;
         if (active.Contains("lento")) speed = Math.Floor(speed / 3) * 1.5m;
         if (active.Contains("sobrecarregado")) speed = Math.Max(0, speed - 3);
         if (active.Contains("caido")) speed = Math.Min(speed, 1.5m);
@@ -108,10 +109,10 @@ public static class D20Conditions
     public static int CostIncrease(RuleState s) => Has(s, "alquebrado") ? 1 : 0;
     private static void EndAsphyxia(RuleState s) { s.Set("asfixia_rodadas", 0); s.Set("asfixia_testes", 0); s.Set("asfixia_inconsciente", 0); }
 
-    public static RuleStat[] Stats(RuleState s, bool paranormal) => [
+    public static RuleStat[] Stats(RuleState s, bool paranormal, decimal additionalMovement = 0) => [
         new("Condições efetivas", string.Join(", ", Choices(paranormal).Where(c => Has(s, c.Value)).Select(c => c.Label)) is { Length: > 0 } labels ? labels : "Nenhuma"),
         new("Defesa corpo a corpo / distância", $"{Defense(s, false, paranormal)} / {Defense(s, true, paranormal)}"),
-        new("Deslocamento após condições", Speed(s).ToString(System.Globalization.CultureInfo.InvariantCulture)),
+        new("Deslocamento após condições", Speed(s, additionalMovement).ToString(System.Globalization.CultureInfo.InvariantCulture)),
         new("Proteção por petrificação", Has(s, "petrificado") ? paranormal ? "Resistência 10" : "Redução 8" : "—")];
 
     public static int FireDamage(RuleState s, bool paranormal)

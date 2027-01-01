@@ -24,6 +24,7 @@ public static class ParanormalRules
         var capacity = ParanormalInventory.Capacity(s, s.Inventory);
         RuleAction[] actions =
         [
+            new("limits-pin", "Preservar máximo personalizado", Options: [new("pv", "PV"), new("pe", "PE"), new("san", "SAN")], Hidden: true),
             new("spend", "Registrar gasto de PE", "Custo", [new("normal", "Custo normal"), new("minimum", "Custo mínimo de uma habilidade")]),
             new("custom-roll", "Rolar fórmula personalizada", Hidden: true),
             new("ritual-roll", "Rolar efeito de ritual", Hidden: true),
@@ -211,6 +212,12 @@ public static class ParanormalRules
             throw new ArgumentException("Sobreviventes avançam por estágio e não usam patente.");
         switch (command.Action)
         {
+            case "limits-pin":
+                RuleState.Require(command.Amount is 0 or 1 && progression.BaseResources is not null &&
+                    !s.Fields.ContainsKey(EstudosConsciousness.Field) && ParanormalProgression.IsPinnedKey("op_fixo_" + command.Option),
+                    "Escolha um máximo individual válido.");
+                s.Set("op_fixo_" + command.Option, command.Amount);
+                return command.Amount == 1 ? "Máximo personalizado preservado." : "Máximo liberado para revisão.";
             case "consciousness-create" or "consciousness-switch" or "consciousness-mission":
                 return EstudosConsciousness.Apply(s, command, system!);
             case "study-mark" or "study-remove":
