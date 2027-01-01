@@ -250,6 +250,21 @@ try
     await using (var dispatch = Context()) Check(await new OutboxDispatcher(dispatch, [retryHandler]).Dispatch(1) == 1, "Failed event can be retried.");
     Check(retryHandler.Attempts == 2 && retryHandler.Effects.Count == 1, "Consumer idempotency is keyed by stable EventId.");
 
+    for (var i = 0; i < 65; i++)
+    {
+        var item = new GameEvent(Guid.NewGuid(), i == 64 ? GameEventTypes.EncounterChanged : GameEventTypes.NarrativeChanged,
+            1, DateTime.UtcNow, Guid.NewGuid(), campaign.Id, null, null);
+        db.OutboxMessages.Add(new() { Id = item.EventId, Payload = JsonSerializer.Serialize(item),
+            OccurredAt = item.OccurredAt, AvailableAt = item.OccurredAt });
+    }
+    await db.SaveChangesAsync();
+    await using (var burst = Context())
+    {
+        var dispatcher = new OutboxDispatcher(burst, [collector]);
+        Check(await dispatcher.DrainAvailable(default) == 65, "Narrative burst and encounter are delivered in one worker cycle.");
+        Check(await dispatcher.DrainAvailable(default) == 0, "No duplicate delivery on the next poll.");
+    }
+
     var block = new BlockingHandler();
     var now = DateTime.UtcNow;
     foreach (var id in new[] { Guid.NewGuid(), Guid.NewGuid() }) db.OutboxMessages.Add(new() { Id = id, OccurredAt = now,

@@ -12,7 +12,7 @@ public sealed class OutboxWorker(IServiceScopeFactory scopes, ILogger<OutboxWork
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<OutboxDispatcher>().Dispatch(ct: stoppingToken);
+                await scope.ServiceProvider.GetRequiredService<OutboxDispatcher>().DrainAvailable(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception error) { log.LogError(error, "Outbox dispatch failed; pending events retained"); }

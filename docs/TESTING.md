@@ -101,7 +101,7 @@ node scripts/paranormal-edition-smoke.mjs
 node scripts/narrative-exchange-smoke.mjs
 ~~~
 
-O primeiro testa dez criadores simultâneos, uma versão fixada, perfis de Estudos e base, acesso por ID, origem, publicação e retirada de duas versões, busca e compêndio após revogação. O segundo cobre equivalência, divergência, revisão obsoleta, confirmação no Chromium, favoritos após recarregar, troca de edição do compêndio e criação pelo catálogo. O terceiro verifica 500 registros, dois usuários, conflito e formatos de intercâmbio. O CI reinicia a API descartável entre lotes para respeitar os limites de cadastro.
+O primeiro testa dez criadores simultâneos, uma versão fixada, perfis de Estudos e base, acesso por ID, origem, publicação e retirada de duas versões, busca e compêndio após revogação. O segundo cobre equivalência, divergência, revisão obsoleta, confirmação no Chromium, favoritos após recarregar, troca de edição do compêndio e criação pelo catálogo. O terceiro verifica 500 registros, dois usuários, conflito e formatos de intercâmbio. O worker de outbox processa até 500 entregas por ciclo em blocos de 20. O teste de persistência cobre uma sequência de 64 mudanças narrativas e um encontro, seguida de uma consulta sem reentrega. A integração mantém o limite de 12 segundos para receber o evento do escudo após a importação de 500 entradas. O CI reinicia a API descartável entre lotes para respeitar os limites de cadastro.
 
 ### Capturas sintéticas da auditoria
 

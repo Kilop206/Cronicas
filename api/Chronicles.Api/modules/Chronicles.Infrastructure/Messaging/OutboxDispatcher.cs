@@ -13,6 +13,21 @@ public sealed class OutboxDispatcher(AppDbContext db, IEnumerable<IGameEventHand
     private static readonly Counter<long> Delivered = Meter.CreateCounter<long>("chronicles.outbox.delivered");
     private static readonly Counter<long> Retried = Meter.CreateCounter<long>("chronicles.outbox.retried");
 
+    // Deliver an import burst without paying the idle polling interval for every 20 events.
+    // Keep transactions isolated per event and release the worker's scope after at most 500.
+    public async Task<int> DrainAvailable(CancellationToken ct)
+    {
+        const int batch = 20;
+        var total = 0;
+        while (total < 500 && !ct.IsCancellationRequested)
+        {
+            var completed = await Dispatch(batch, ct);
+            total += completed;
+            if (completed < batch) break;
+        }
+        return total;
+    }
+
     public async Task<int> Dispatch(int limit = 20, CancellationToken ct = default)
     {
         if (limit is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(limit));
