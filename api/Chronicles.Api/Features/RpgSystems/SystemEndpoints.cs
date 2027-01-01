@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Chronicles.Api.Data;
 using Chronicles.Api.Models;
+using Chronicles.Domain;
 using Chronicles.Infrastructure.Characters;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -23,10 +24,28 @@ public static class SystemEndpoints
             return Results.Ok(Library(systems));
         });
 
+        // The selector never fetches fields, revision history, custom effects or NPC sheets.
+        api.MapGet("/systems/catalog", async Task<IResult> (HttpContext http, AppDbContext db) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+            var rows = await db.Database.SqlQuery<CatalogItem>($"""
+                SELECT "Id", "OwnerId", "Name", "Description", "CreatedAt", "UpdatedAt",
+                    "SchemaJson" ->> 'TemplateId' AS "TemplateId",
+                    "SchemaJson" ->> 'RulesetVersion' AS "RulesetVersion",
+                    "SchemaJson" ->> 'ManagedEdition' AS "ManagedEdition",
+                    COALESCE(("SchemaJson" ->> 'TemplateVersion')::integer, 1) AS "TemplateVersion",
+                    COALESCE(("SchemaJson" ->> 'Revision')::integer, 1) AS "Revision"
+                FROM rpg_systems
+                WHERE "OwnerId" = {userId} OR ("OwnerId" IS NULL AND "Id" = ANY({SystemCatalog.Ids}))
+                ORDER BY "OwnerId" NULLS FIRST, "Name", "Id"
+                """).ToListAsync(http.RequestAborted);
+            return Results.Ok(rows);
+        });
+
         api.MapPost("/systems/ordem/base", async Task<IResult> (HttpContext http, AppDbContext db) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
-            var system = await new EfParanormalEditionStore(db).GetOrCreate(userId, http.RequestAborted);
+            var system = await db.RpgSystems.AsNoTracking().SingleAsync(s => s.Id == SystemCatalog.Ordem && s.OwnerId == null, http.RequestAborted);
             return Results.Ok(View(system));
         });
 
@@ -34,7 +53,7 @@ public static class SystemEndpoints
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
             var system = await db.RpgSystems.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id);
-            if (system is null || system.OwnerId != userId && !await db.CampaignMemberships.AnyAsync(x => x.UserId == userId && x.Campaign.SystemId == id)) return Results.NotFound();
+            if (system is null || system.OwnerId != userId && !(system.OwnerId is null && SystemCatalog.Ids.Contains(id)) && !await db.CampaignMemberships.AnyAsync(x => x.UserId == userId && x.Campaign.SystemId == id)) return Results.NotFound();
             var includeThreats=system.OwnerId==userId || await db.CampaignMemberships.AnyAsync(x=>x.UserId==userId && x.Campaign.SystemId==id && (x.Role=="owner"||x.Role=="gm"||x.Role=="co-gm"));
             return Results.Ok(View(system,includeThreats));
         });
@@ -147,6 +166,9 @@ public static class SystemEndpoints
     private static SystemRevision Snapshot(RpgSystem system, SystemDefinition definition) => new(definition.Revision,
         system.UpdatedAt, system.Name, system.Description, definition.Fields, definition.Layout,
         definition.TemplateId, definition.TemplateVersion, definition.RulesetVersion, definition.RendererMode, definition.NpcTemplates, definition.CthulhuOccupations, definition.CustomEffects);
+    public sealed record CatalogItem(Guid Id, Guid? OwnerId, string Name, string Description, DateTime CreatedAt,
+        DateTime UpdatedAt, string? TemplateId, string? RulesetVersion, string? ManagedEdition, int TemplateVersion, int Revision);
+
     private static IResult ManagedConflict() =>
         Results.Conflict(new { message = "A edição do Crônicas é fixa. Crie uma personalização para editar." });
 

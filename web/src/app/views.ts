@@ -1,10 +1,11 @@
+import { CatalogItem, systemLabels } from './features/rpg-systems/system-comparison';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Workspace, Chronicle, roles, statuses, master, Space, SheetRow, fold } from './core/workspace';
 import { Cover, Icon } from './layouts/ui';
 import { safeReturnUrl } from './core/return-url';
 import { confirmDiscard, preventUnsavedUnload } from './core/unsaved-changes';
 import { CommonModule, DOCUMENT } from '@angular/common';
-import { Component, DestroyRef, HostListener, inject, OnInit, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, inject, OnInit, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize, forkJoin, of } from 'rxjs';
@@ -502,7 +503,22 @@ export class DashboardPage implements OnInit {
           maxlength="2000"
           rows="5"
         ></textarea></label
-      ><label
+      >
+      <label>Sistema<select name="system" [(ngModel)]="systemId" [disabled]="catalogLoading() || busy()">
+        <option value="">Ficha livre</option>
+        <optgroup label="Sistemas do Crônicas">
+          @for (item of catalog(); track item.id) {
+            @if (item.ownerId === null) { <option [attr.data-template]="item.templateId" [value]="item.id">{{systemLabels().get(item.id)}}</option> }
+          }
+        </optgroup>
+        <optgroup label="Meus sistemas">
+          @for (item of catalog(); track item.id) {
+            @if (item.ownerId !== null) { <option [value]="item.id">{{systemLabels().get(item.id)}}</option> }
+          }
+        </optgroup>
+      </select></label>
+      <small *ngIf="systemId">Depois de criar a campanha, configure os suplementos e as regras no painel de campanha.</small>
+      <label
         >Cor da campanha
         <div class="color-row">
           <input
@@ -516,14 +532,30 @@ export class DashboardPage implements OnInit {
       <p class="form-error" role="alert" *ngIf="error()">{{ error() }}</p>
       <div class="form-actions">
         <a routerLink="/campaigns" class="text-link">Cancelar</a
-        ><button type="submit" class="button" [disabled]="form.invalid || busy()">
+        ><button type="submit" class="button" [disabled]="form.invalid || busy() || catalogLoading()">
           {{ busy() ? 'Criando...' : 'Criar campanha' }} <span aria-hidden="true">→</span>
         </button>
       </div>
     </form>
   </main>`,
 })
-export class CampaignFormPage {
+export class CampaignFormPage implements OnInit {
+  readonly catalog = signal<CatalogItem[]>([]);
+  readonly systemLabels = computed(() => systemLabels(this.catalog()));
+  readonly catalogLoading = signal(true);
+  private route = inject(ActivatedRoute);
+  systemId = '';
+  ngOnInit() {
+    this.api.systemCatalog().pipe(finalize(() => this.catalogLoading.set(false))).subscribe({
+      next: items => {
+        this.catalog.set(items);
+        const id = this.route.snapshot.queryParamMap.get('system');
+        if (id && items.some(s => s.id === id)) this.systemId = id;
+        else if (id) this.error.set('O sistema solicitado está indisponível. Confira a seleção antes de criar.');
+      },
+      error: e => this.error.set(apiError(e))
+    });
+  }
   private created = false;
   private pending() {
     return !this.created && (this.busy() || !!this.name.trim() || !!this.description.trim());
@@ -546,7 +578,7 @@ export class CampaignFormPage {
     this.error.set('');
     this.busy.set(true);
     this.api
-      .createCampaign({ name: this.name, description: this.description, accentColor: this.accentColor })
+      .createCampaign({ systemId:this.systemId || null, name: this.name, description: this.description, accentColor: this.accentColor })
       .pipe(finalize(() => this.busy.set(false)))
       .subscribe({
         next: (campaign) => {

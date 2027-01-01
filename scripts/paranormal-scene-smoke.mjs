@@ -237,7 +237,7 @@ if (process.env.ORDEM_SMOKE_WEB_URL) {
     await page.getByRole('button',{name:'Nova ficha',exact:true}).click();
     const creation = page.locator('.character-create');
     await creation.getByPlaceholder('Nome do personagem').fill('Iara Mendes');
-    await creation.locator('select[name="system"]').selectOption('template:ordem_paranormal');
+    await creation.locator('select[name="system"]').selectOption(await creation.locator('option[data-template="ordem_paranormal"]').getAttribute('value'));
     await creation.getByRole('button', { name: 'Criar personagem' }).click();
     await renderer.getByRole('heading', { name: 'Iara Mendes' }).waitFor();
     const personalPath = '/api' + new URL(page.url()).pathname;

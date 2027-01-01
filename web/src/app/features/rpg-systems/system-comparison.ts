@@ -1,13 +1,19 @@
-import type { RpgSystem } from '../../api';
+import type { CatalogItem, RpgSystem } from '../../api';
+
+export type {CatalogItem} from '../../api';
 
 // Ids only break ties between copies created in the same instant.
-export function systemLabels(items: RpgSystem[]) {
+export function systemLabels(items: CatalogItem[]) {
   const labels = new Map<string,string>();
   const totals = new Map<string,number>();
   const formatter = new Intl.DateTimeFormat('pt-BR', {dateStyle:'short',timeStyle:'medium'});
   const names = [...items].sort((a,b) => (a.createdAt || '').localeCompare(b.createdAt || '') || a.id.localeCompare(b.id));
   for (const item of names) {
-    const kind = item.managedEdition ? 'Base Crônicas' : item.equivalent ? 'Cópia da base' : 'Personalizado';
+    if (item.ownerId === null && item.managedEdition) {
+      labels.set(item.id, item.name + ' · ' + item.rulesetVersion + ' · v' + item.templateVersion);
+      continue;
+    }
+    const kind = item.managedEdition ? 'Edição pessoal anterior' : item.equivalent ? 'Cópia da base' : 'Personalizado';
     const key = item.name + ' · ' + kind;
     const index = (totals.get(key) ?? 0) + 1;
     totals.set(key,index);

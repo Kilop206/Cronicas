@@ -19,13 +19,15 @@ public sealed class EfCampaignStore(AppDbContext db) : ICampaignStore, ICampaign
                 m.Campaign.AccentColor, m.Role, m.Campaign.UpdatedAt, m.Campaign.SystemId, m.Campaign.WorldId)).ToArrayAsync(ct);
         return new(items, total, page);
     }
-    public async Task<CampaignDocument> Create(Guid actor, CampaignDetails details, CancellationToken ct)
+    public async Task<CampaignResult<CampaignDocument>> Create(Guid actor, CampaignDetails details, CancellationToken ct, Guid? systemId)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, ct);
-        var campaign = new Campaign { OwnerId = actor, Name = details.Name, Description = details.Description, AccentColor = details.AccentColor };
+        if (systemId is { } system && !await new RpgSystems.EfRpgSystemCampaignAccess(db).HoldOwnedReference(system, actor, ct))
+            return new(Failure: CampaignFailure.NotFound);
+        var campaign = new Campaign { SystemId = systemId, OwnerId = actor, Name = details.Name, Description = details.Description, AccentColor = details.AccentColor };
         campaign.Memberships.Add(new() { UserId = actor, Role = "owner" });
         db.Campaigns.Add(campaign); await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct);
-        return Document(campaign, "owner");
+        return new(Document(campaign, "owner"));
     }
     public async Task<CampaignResult<CampaignDocument>> Save(CampaignContext before, Guid actor, CampaignDetails? details, string? status, CancellationToken ct)
     {

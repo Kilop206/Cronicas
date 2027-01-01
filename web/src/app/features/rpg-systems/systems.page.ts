@@ -1,4 +1,5 @@
-import { systemChanges, systemLabels } from './system-comparison';
+import { Workspace } from '../../core/workspace';
+import { CatalogItem, systemChanges, systemLabels } from './system-comparison';
 import { confirmDiscard, preventUnsavedUnload } from '../../core/unsaved-changes';
 import { CocOccupationEditorComponent, isOccupationDefinition } from './coc-occupation-editor.component';
 import { CommonModule, DOCUMENT } from '@angular/common';
@@ -34,17 +35,39 @@ function layoutFromFields(fields: SystemField[]): SheetLayout {
 }
 
 @Component({ standalone: true, imports: [CommonModule, RouterLink], template: `
-  <main class="page"><div class="page-heading"><div><span class="overline">REGRAS DO ARQUIVO</span><h1>Seus sistemas</h1><p>Crie fichas livres ou componha páginas, campos e recursos para a sua mesa.</p></div><div class="form-actions"><a routerLink="/homebrews" class="button secondary">Homebrews comunitários</a><a routerLink="/systems/new" class="button">Criar sistema</a></div></div>
-    <section class="editor-panel">
-      <span class="overline">BASE MANTIDA PELO CRÔNICAS</span>
-      <h2>Ordem Paranormal RPG · 1.3 · v8</h2>
-      <p>Use a mesma edição nas suas campanhas. Escolha suplementos e regras em cada campanha.</p>
-      <button class="button" type="button" (click)="openBase()" [disabled]="loading()">Usar base de Ordem</button>
-      <a class="text-link" routerLink="/systems/new" [queryParams]="{ preset:'ordem_paranormal' }">Criar personalização</a>
+  <main class="page"><div class="page-heading"><div><span class="overline">REGRAS DO ARQUIVO</span><h1>Sistemas de RPG</h1><p>Escolha uma edição para criar uma ficha ou campanha. As regras de cada mesa ficam separadas.</p></div><div class="form-actions"><a routerLink="/homebrews" class="button secondary">Homebrews comunitários</a><a routerLink="/systems/new" class="button">Criar sistema</a></div></div>
+    <section class="template-catalog" aria-label="Sistemas do Crônicas">
+      <div class="section-heading"><h2>Sistemas do Crônicas</h2>
+        <button type="button" class="text-link" [attr.aria-pressed]="onlyFavorites()" (click)="onlyFavorites.set(!onlyFavorites())">{{onlyFavorites()?'Ver todos':'Só favoritos'}}</button>
+      </div>
+      <div class="system-grid">
+        @for (item of visibleEditions(); track item.id) {
+          <article class="system-card">
+            <span class="overline">Crônicas · {{item.rulesetVersion}} · v{{item.templateVersion}}</span>
+            <h2><a [routerLink]="['/systems',item.id]">{{item.name}}</a></h2>
+            <p>{{item.description}}</p>
+            @if (item.templateId === 'ordem_paranormal') {
+              <small>Sobrevivendo ao Horror · Estudos do Outro Lado · Guia de Criação de Ameaças</small>
+            }
+            <div class="cr-actions">
+              <a class="button button-small" routerLink="/characters" [queryParams]="{system:item.id}">Criar ficha</a>
+              <a class="text-link" routerLink="/campaigns/new" [queryParams]="{system:item.id}">Criar campanha</a>
+              <button type="button" class="text-link" [attr.aria-label]="'Favoritar '+item.name" [attr.aria-pressed]="favorite(item)" (click)="toggle(item)">{{favorite(item)?'★ Favorito':'☆ Favoritar'}}</button>
+            </div>
+            <details><summary>Opções da edição</summary>
+              <div class="cr-actions">
+                <a class="text-link" [routerLink]="['/systems',item.id]">Consultar definição</a>
+                @if (item.templateId === 'ordem_paranormal') { <a class="text-link" routerLink="/compendium">Compêndio</a> }
+                <a class="text-link" routerLink="/systems/new" [queryParams]="{preset:item.templateId}">Criar variante independente</a>
+              </div>
+            </details>
+          </article>
+        } @empty {
+          @if (onlyFavorites()) { <p>Você ainda não marcou favoritos. Use “Ver todos” e favorite uma edição.</p> }
+        }
+      </div>
     </section>
-    <section class="template-catalog"><div class="section-heading"><div><span class="overline">PONTOS DE PARTIDA</span><h2>Modelos prontos para editar</h2><p>Escolha um sistema, ajuste os campos e salve sua própria versão. Modelos não oficiais com visual do Crônicas.</p></div></div>
-      <div class="system-grid"><a *ngFor="let template of templates" [routerLink]="['/systems', 'new']" [queryParams]="{ preset: template.id }" class="system-card"><span class="overline">PERSONALIZAR · v{{template.version}} · {{template.rulesetVersion}}</span><h2>{{ template.name }}</h2><p>{{ template.summary }}</p><small>{{ template.fields.length }} campos · usar modelo →</small></a></div>
-    </section>
+    <h2>Meus sistemas</h2>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div><div *ngIf="loading()" class="loading">Carregando sistemas...</div>
     <div *ngIf="!loading() && !error() && !systems().length" class="empty-state"><h2>Nenhum sistema criado</h2><p>Comece com uma ficha livre ou modele uma ficha estruturada do seu jeito.</p><a routerLink="/systems/new" class="button">Criar meu sistema</a></div>
     @if (systems().length > 1) {
@@ -67,8 +90,8 @@ function layoutFromFields(fields: SystemField[]): SheetLayout {
         </div>
       </details>
     }
-    <div class="system-grid"><a *ngFor="let system of systems()" [routerLink]="['/systems', system.id]" class="system-card"><span class="overline">{{ system.managedEdition ? 'BASE CRÔNICAS' : system.equivalent ? 'CÓPIA DA BASE' : system.layout ? 'FICHA DIAGRAMADA' : system.fields.length ? 'FICHA ESTRUTURADA' : 'FICHA LIVRE' }}</span><h2>{{ system.name }}</h2><p>{{ system.description || 'Sistema sem descrição.' }}</p><small>{{labels().get(system.id)}} · {{system.fields.length}} campos</small><small *ngIf="system.duplicateOf">Definição idêntica a {{original(system.duplicateOf)}}. Vínculos preservados.</small></a></div>
-  </main>`, styles: [`.template-catalog { margin: 30px 0 42px; } .template-catalog .section-heading { margin-bottom: 18px; }`] })
+    <div class="system-grid"><a *ngFor="let system of systems()" [routerLink]="['/systems', system.id]" class="system-card"><span class="overline">{{ system.managedEdition ? 'EDIÇÃO PESSOAL ANTERIOR' : system.equivalent ? 'CÓPIA DA BASE' : system.layout ? 'FICHA DIAGRAMADA' : system.fields.length ? 'FICHA ESTRUTURADA' : 'FICHA LIVRE' }}</span><h2>{{ system.name }}</h2><p>{{ system.description || 'Sistema sem descrição.' }}</p><small>{{labels().get(system.id)}} · {{system.fields.length}} campos</small><small *ngIf="system.duplicateOf">Definição idêntica a {{original(system.duplicateOf)}}. Vínculos preservados.</small></a></div>
+  </main>`, styles: [`.template-catalog{margin-block:1rem}.system-card{min-width:0;overflow-wrap:anywhere}.system-card .cr-actions{margin-block:.5rem}.system-card summary{cursor:pointer}.system-card h2 a{color:inherit} .template-catalog .section-heading { margin-bottom: 18px; }`] })
 export class SystemsPage implements OnInit {
   private api = inject(ApiService); systems = signal<RpgSystem[]>([]); loading = signal(true); error = signal('');
   readonly labels = computed(() => systemLabels(this.systems()));
@@ -80,25 +103,27 @@ export class SystemsPage implements OnInit {
     return a && b && a !== b ? systemChanges(a,b) : null;
   });
   original(id:string){return this.labels().get(id)||'outra revisão';}
-  templates = SHEET_TEMPLATES;
-  private router = inject(Router);
-  openBase() {
-    if (this.loading()) return;
-    this.loading.set(true); this.error.set('');
-    this.api.ordemBase().pipe(finalize(()=>this.loading.set(false))).subscribe({
-      next: system => void this.router.navigate(['/characters'],{ queryParams: { system:system.id } }),
-      error: error => this.error.set(apiError(error))
-    });
+  private readonly ws = inject(Workspace);
+  readonly editions = signal<CatalogItem[]>([]);
+  readonly onlyFavorites = signal(false);
+  readonly stars = signal(this.ws.list('catalogStars'));
+  readonly visibleEditions = computed(() => this.editions().filter(item => !this.onlyFavorites() || this.favorite(item)));
+  favorite(item: CatalogItem) { return this.stars().includes(item.templateId || item.id); }
+  toggle(item: CatalogItem) {
+    this.ws.toggle('catalogStars',item.templateId || item.id);
+    this.stars.set(this.ws.list('catalogStars'));
   }
-  ngOnInit() { this.api.systems().pipe(finalize(() => this.loading.set(false))).subscribe({ next: items => this.systems.set(items.filter(item => item.ownerId === this.api.user()?.id)), error: e => this.error.set(apiError(e)) }); }
+  ngOnInit() {
+    this.api.systemCatalog().subscribe({next:items=>this.editions.set(items.filter(item=>item.ownerId===null)),error:e=>this.error.set(apiError(e))});
+    this.api.systems().pipe(finalize(() => this.loading.set(false))).subscribe({ next: items => this.systems.set(items.filter(item => item.ownerId === this.api.user()?.id)), error: e => this.error.set(apiError(e)) }); }
 }
 
 @Component({ standalone: true, imports: [CocOccupationEditorComponent, CommonModule, FormsModule, RouterLink, SheetLayoutDesignerComponent, SheetLayoutPreviewComponent,ParanormalThreatEditorComponent], template: `
   <main class="page system-designer"><a routerLink="/systems" class="back-link">← Seus sistemas</a>
-    <div class="page-heading"><div><span class="overline">ATELIÊ DE FICHAS</span><h1>{{ isNew ? 'Criar sistema' : name }}</h1><p>Desenhe a organização da ficha sem código executável. Cada campo é validado pela API.</p></div><a *ngIf="!isNew && !loading() && ownsSystem() && !error()" routerLink="/characters" [queryParams]="{ system: id }" class="button">Criar ficha pessoal</a></div>
+    <div class="page-heading"><div><span class="overline">ATELIÊ DE FICHAS</span><h1>{{ isNew ? 'Criar sistema' : name }}</h1><p>Desenhe a organização da ficha sem código executável. Cada campo é validado pela API.</p></div><a *ngIf="!isNew && !loading() && (ownsSystem() || (!ownerId && managedEdition)) && !error()" routerLink="/characters" [queryParams]="{ system: id }" class="button">Criar ficha pessoal</a></div>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div><div *ngIf="loading()" class="loading">Abrindo sistema...</div>
-    <p *ngIf="managedEdition" class="notice">Base Crônicas · {{managedEdition}} · edição fixa.
-      <a routerLink="/systems/new" [queryParams]="{preset:'ordem_paranormal'}">Criar uma personalização</a>
+    <p *ngIf="managedEdition" class="notice">{{ownerId ? 'Edição pessoal anterior' : 'Base Crônicas'}} · {{rulesetVersion}} · v{{templateVersion}} · edição fixa.
+      <a routerLink="/systems/new" [queryParams]="{preset:templateId}">Criar variante independente</a>
     </p>
     <form *ngIf="!loading()" (ngSubmit)="save()" #form="ngForm" class="designer-layout">
       <section class="editor-panel designer-controls"><div class="panel-heading"><span>IDENTIDADE</span><h2>Definição do sistema</h2></div>

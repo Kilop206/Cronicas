@@ -1,17 +1,26 @@
-import { systemLabels } from '../rpg-systems/system-comparison';
+import { CatalogItem, systemLabels } from '../rpg-systems/system-comparison';
 import { CommonModule } from '@angular/common';
 import { Component, Input, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { ApiService, RpgSystem, apiError } from '../../api';
+import { ApiService, apiError } from '../../api';
 import { ParanormalCampaignRulesComponent } from './paranormal-campaign-rules.component';
 
 @Component({ selector: 'app-campaign-system-panel', standalone: true, imports: [CommonModule, FormsModule, RouterLink, ParanormalCampaignRulesComponent], template: `
   <section class="editor-panel campaign-system-panel"><div class="panel-heading"><span>REGRAS DA CAMPANHA</span><h2>Sistema de fichas</h2></div>
     <p class="room-note">Sem sistema, cada ficha aceita campos livres. Um sistema seu pode definir campos, seções e layout. Dados existentes são preservados ao trocar a definição.</p>
-    <label *ngIf="role === 'owner'">Sistema<select [(ngModel)]="selectedSystemId" name="system"><option value="">Ficha livre, sem sistema</option><option *ngFor="let item of systems()" [value]="item.id">{{systemLabels().get(item.id)}}</option></select></label>
+    <label *ngIf="role === 'owner'">Sistema<select [(ngModel)]="selectedSystemId" name="system"><option value="">Ficha livre, sem sistema</option><optgroup label="Sistemas do Crônicas">
+          @for (item of catalog(); track item.id) {
+            @if (item.ownerId === null) { <option [attr.data-template]="item.templateId" [value]="item.id">{{systemLabels().get(item.id)}}</option> }
+          }
+        </optgroup>
+        <optgroup label="Meus sistemas">
+          @for (item of catalog(); track item.id) {
+            @if (item.ownerId !== null) { <option [value]="item.id">{{systemLabels().get(item.id)}}</option> }
+          }
+        </optgroup></select></label>
     <button type="button" *ngIf="role === 'owner'" class="text-link" [disabled]="busy()" (click)="selectBase()">Selecionar base Crônicas · Ordem 1.3 v8</button>
-    <p *ngIf="role === 'owner' && current()" class="room-note">Em uso: {{ current()?.name }}. Você pode mantê-lo ou escolher uma ficha criada por você.</p>
+    <p *ngIf="role === 'owner' && current()" class="room-note">Em uso: {{ current()?.name }}. A troca só ocorre ao aplicar. Revise as diferenças entre as edições antes de trocar.</p>
     <p *ngIf="role !== 'owner'">{{ current()?.name || 'Ficha livre' }}</p>
     <div class="form-actions"><button *ngIf="role === 'owner'" type="button" class="button button-small" [disabled]="busy() || selectedSystemId === (systemId || '')" (click)="save()">{{ busy() ? 'Salvando...' : 'Aplicar sistema' }}</button><a routerLink="/systems" class="text-link">Criar ou editar sistemas</a></div>
     <p *ngIf="error()" class="form-error" role="alert">{{ error() }}</p><p *ngIf="saved()" class="form-success" role="status">Sistema da campanha atualizado.</p>
@@ -20,24 +29,18 @@ import { ParanormalCampaignRulesComponent } from './paranormal-campaign-rules.co
     [campaignId]="campaignId" [canEdit]="['owner','gm','co-gm'].includes(role)" />` })
 export class CampaignSystemPanelComponent implements OnInit {
   @Input({ required: true }) campaignId = ''; @Input() systemId: string | null = null; @Input() role = 'player';
-  private api = inject(ApiService); systems = signal<RpgSystem[]>([]); current = signal<RpgSystem | null>(null); selectedSystemId = ''; busy = signal(false); saved = signal(false); error = signal('');
-  readonly systemLabels = computed(() => systemLabels(this.systems()));
+  private api = inject(ApiService); catalog = signal<CatalogItem[]>([]); current = signal<CatalogItem | null>(null); selectedSystemId = ''; busy = signal(false); saved = signal(false); error = signal('');
+  readonly systemLabels = computed(() => systemLabels(this.catalog()));
   ngOnInit() {
     this.selectedSystemId = this.systemId || '';
     if (this.selectedSystemId) this.api.system(this.selectedSystemId).subscribe({ next: item => this.current.set(item), error: e => this.error.set(apiError(e)) });
-    if (this.role === 'owner') this.api.systems().subscribe({ next: items => this.systems.set(items.filter(item => item.ownerId === this.api.user()?.id)), error: e => this.error.set(apiError(e)) });
+    if (this.role === 'owner') this.api.systemCatalog().subscribe({ next: items => this.catalog.set(items), error: e => this.error.set(apiError(e)) });
   }
   selectBase() {
     if (this.busy() || this.role !== 'owner') return;
-    this.busy.set(true); this.error.set(''); this.saved.set(false);
-    this.api.ordemBase().subscribe({
-      next: base => {
-        this.systems.update(items => [base,...items.filter(i=>i.id!==base.id)]);
-        this.selectedSystemId = base.id;
-        this.busy.set(false);
-      },
-      error: e => { this.error.set(apiError(e)); this.busy.set(false); }
-    });
+    const edition = this.catalog().find(item => !item.ownerId && item.templateId === 'ordem_paranormal');
+    if (edition) { this.selectedSystemId = edition.id; this.saved.set(false); }
+    else this.error.set('Aguarde o carregamento do catálogo ou recarregue a página.');
   }
-  save() { this.busy.set(true); this.error.set(''); this.saved.set(false); this.api.setCampaignSystem(this.campaignId, this.selectedSystemId || null).subscribe({ next: () => { this.systemId = this.selectedSystemId || null; this.current.set(this.systems().find(x => x.id === this.systemId) || null); this.saved.set(true); this.busy.set(false); }, error: e => { this.error.set(apiError(e)); this.busy.set(false); } }); }
+  save() { this.busy.set(true); this.error.set(''); this.saved.set(false); this.api.setCampaignSystem(this.campaignId, this.selectedSystemId || null).subscribe({ next: () => { this.systemId = this.selectedSystemId || null; this.current.set(this.catalog().find(x => x.id === this.systemId) || null); this.saved.set(true); this.busy.set(false); }, error: e => { this.error.set(apiError(e)); this.busy.set(false); } }); }
 }

@@ -18,6 +18,7 @@ jobs:
       - run: npm run lint
         working-directory: web
       - run: node scripts/check-sheet-templates.mjs --export-fm
+      - run: node scripts/paranormal-edition.mjs
       - run: npm run test:plugins
       - run: npm run test:architecture
       - run: npx tsc --noEmit -p tsconfig.app.json
@@ -73,6 +74,11 @@ jobs:
           SMOKE_BASE_URL=http://localhost:8081 node scripts/personal-workspace-smoke.mjs
           QUALITY_BASE_URL=http://localhost:8081 node web/personal-workspace-browser.mjs
           SMOKE_BASE_URL=http://127.0.0.1:8081 SMOKE_EXPECT_CLOSURE=0 node scripts/community-privacy-smoke.mjs
+          docker compose restart api
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8081/health && break || sleep 2; done
+          SMOKE_BASE_URL=http://127.0.0.1:8081 node scripts/shared-systems-smoke.mjs
+          SMOKE_BASE_URL=http://127.0.0.1:8081 ORDEM_SMOKE_WEB_URL=http://127.0.0.1:8081 node scripts/paranormal-edition-smoke.mjs
+          SMOKE_BASE_URL=http://127.0.0.1:8081 ORDEM_SMOKE_WEB_URL=http://127.0.0.1:8081 node scripts/narrative-exchange-smoke.mjs
           cat >> .env <<'LOCAL_PRIVACY'
           ACCOUNT_CLOSURE_ENABLED=true
           ACCOUNT_CLOSURE_CAMPAIGNS=archive

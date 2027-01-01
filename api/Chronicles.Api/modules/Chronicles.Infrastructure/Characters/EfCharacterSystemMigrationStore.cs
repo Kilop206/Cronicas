@@ -14,6 +14,7 @@ public sealed class EfCharacterSystemMigrationStore(AppDbContext db, RpgPluginRe
 
     private async Task<bool> CanReadSource(CharacterSheetSnapshot before, Guid actor, CancellationToken ct) =>
         await db.RpgSystems.AnyAsync(s => s.Id == before.SystemId && (s.OwnerId == actor ||
+            s.OwnerId == null && SystemCatalog.Ids.Contains(s.Id) ||
             db.Campaigns.Any(c => c.Id == before.CampaignId && c.SystemId == s.Id)), ct);
 
     private async Task<RpgSystemVersion[]> Archives(CharacterSheetSnapshot before, Guid actor, CancellationToken ct)

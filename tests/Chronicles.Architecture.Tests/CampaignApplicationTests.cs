@@ -66,8 +66,8 @@ public static class CampaignApplicationTests
             Roles.TryGetValue(actor, out var role) ? context with { Document = context.Document with { Role = role } } : null);
         public Task<CampaignPage> List(Guid actor, int page, string? search, CancellationToken ct)
         { LastPage = page; LastSearch = search; return Task.FromResult(new CampaignPage([], 0, page)); }
-        public Task<CampaignDocument> Create(Guid actor, CampaignDetails details, CancellationToken ct)
-        { Creates++; return Task.FromResult(context.Document with { Name = details.Name, Description = details.Description }); }
+        public Task<CampaignResult<CampaignDocument>> Create(Guid actor, CampaignDetails details, CancellationToken ct, Guid? systemId)
+        { Creates++; return Task.FromResult(new CampaignResult<CampaignDocument>(context.Document with { Name = details.Name, Description = details.Description, SystemId = systemId })); }
         public Task<CampaignResult<CampaignDocument>> Save(CampaignContext before, Guid actor, CampaignDetails? details, string? status, CancellationToken ct)
         { Saves++; return Task.FromResult(new CampaignResult<CampaignDocument>(before.Document)); }
         public Task<CampaignMemberDocument[]?> Members(Guid campaign, Guid actor, CancellationToken ct) =>

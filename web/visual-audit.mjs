@@ -112,6 +112,8 @@ const cases=[
     await p.evaluate(()=>document.documentElement.dataset.theme='light');
   }},
   {name:'sheet-session-compact',url:'/characters/char-ordem_paranormal',after:async p=>{
+    const writes=[];
+    p.on('request',request=>{if(request.method()==='PUT' && request.url().endsWith('/characters/char-ordem_paranormal')) writes.push(request.url());});
     if(p.viewportSize().width<=540){
       await p.getByRole('combobox',{name:'Seção da ficha',exact:true}).selectOption('pericias');
       await p.locator('app-paranormal-sheet:visible').getByRole('tabpanel',{name:'Perícias',exact:true}).waitFor();
@@ -132,6 +134,8 @@ const cases=[
     await p.getByRole('button',{name:'Modo de sessão',exact:true}).click();
     await compact.waitFor();
     await p.locator('.paranormal-sheet.session-compact:visible .defenses').waitFor();
+    await p.locator('.paranormal-sheet.session-compact:visible .agent-tools').getByText('Ficha salva',{exact:true}).waitFor();
+    assert.deepEqual(writes,[],'Abrir uma ficha ou alternar o modo não grava valores padrão.');
   }},
   ...['Combate','Inventário','Habilidades','Rituais','Anotações'].map((label,index)=>({name:'paranormal-tab-'+index,url:'/characters/char-ordem_paranormal',after:async p=>{
     const sheet=p.locator('app-paranormal-sheet:visible');
@@ -175,6 +179,7 @@ try{
         else if(p.endsWith('/rules'))body={supported:true,rules:{edition:'Regras da ficha',actions:[{id:'damage',label:'Receber dano',amountLabel:'Quantidade',options:[{value:'impacto',label:'Impacto físico'}]},{id:'rest',label:'Descanso completo'}],stats:[],settings:[],state:{}}};
         else body=character;
       }
+      else if(p==='/api/systems/catalog')body=[...systems.map(item=>({...item,id:'central-'+item.id,ownerId:null,managedEdition:item.templateId})),...systems];
       else if(p==='/api/systems')body=systems;else if(p.startsWith('/api/systems/'))body=systems.find(s=>p.endsWith(s.id))||systems[0];
       else if(p==='/api/worlds')body=[world];else if(p==='/api/worlds/'+world.id)body=world;else if(p.endsWith('/articles'))body=pageOf([article]);else if(p==='/api/world-articles/'+article.id)body=article;
       else if(p==='/api/homebrews')body=pageOf([]);

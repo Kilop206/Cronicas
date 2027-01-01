@@ -22,7 +22,7 @@ public interface ICampaignReader
 public interface ICampaignStore : ICampaignReader
 {
     Task<CampaignPage> List(Guid actor, int page, string? search, CancellationToken ct);
-    Task<CampaignDocument> Create(Guid actor, CampaignDetails details, CancellationToken ct);
+    Task<CampaignResult<CampaignDocument>> Create(Guid actor, CampaignDetails details, CancellationToken ct, Guid? systemId);
     Task<CampaignResult<CampaignDocument>> Save(CampaignContext before, Guid actor, CampaignDetails? details, string? status, CancellationToken ct);
 }
 public interface ICampaignMembershipStore : ICampaignReader
@@ -50,10 +50,10 @@ public sealed class ReadCampaigns(ICampaignStore store)
 
 public sealed class ManageCampaigns(ICampaignStore store)
 {
-    public async Task<CampaignResult<CampaignDocument>> Create(Guid actor, string? name, string? description, string? color, CancellationToken ct = default)
+    public async Task<CampaignResult<CampaignDocument>> Create(Guid actor, string? name, string? description, string? color, CancellationToken ct = default, Guid? systemId = null)
     {
         var details = CampaignDetails.Parse(name, description, color);
-        return details is null ? InvalidDetails() : new(await store.Create(actor, details, ct));
+        return details is null ? InvalidDetails() : await store.Create(actor, details, ct, systemId);
     }
     public async Task<CampaignResult<CampaignDocument>> Edit(Guid campaign, Guid actor, string? name, string? description, string? color, CancellationToken ct = default)
     {

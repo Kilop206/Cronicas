@@ -1,4 +1,4 @@
-import { systemLabels } from '../rpg-systems/system-comparison';
+import { CatalogItem, systemLabels } from '../rpg-systems/system-comparison';
 import { Workspace, SheetRow, fold, readable } from '../../core/workspace';
 import { Icon } from '../../layouts/ui';
 import type { Observable } from 'rxjs';
@@ -8,7 +8,7 @@ import { CommonModule, DOCUMENT } from '@angular/common';
 import { Component, computed, forwardRef, HostListener, Input, OnDestroy, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { finalize, of, Subscription, switchMap, tap, timer } from 'rxjs';
+import { finalize, of, Subscription, timer } from 'rxjs';
 import { ApiService, apiError, Character, CharacterInput, CharacterSecret, OverlayCharacter, OverlayIndicator, OverlayResource, RpgSystem, SheetFieldValue, SystemField } from '../../api';
 import { CharacterHistoryPanelComponent } from './character-history.component';
 import { CharacterImagesComponent } from './character-images.component';
@@ -81,9 +81,17 @@ const emptyCharacter = (): CharacterInput => ({ name: '', portraitUrl: null, bac
       <label>Nome<input name="name" [(ngModel)]="newName" required minlength="2" maxlength="120" placeholder="Nome do personagem"></label>
       <label *ngIf="!campaignId">Sistema<select name="system" [(ngModel)]="systemChoice" [disabled]="saving() || systemsLoading()">
         <option value="">Ficha livre</option>
-        <optgroup *ngIf="personalSystems().length" label="Meus sistemas"><option *ngFor="let system of personalSystems()" [value]="system.id">{{systemLabels().get(system.id)}}</option></optgroup>
-        <optgroup *ngIf="availableTemplates().length" label="Modelos prontos"><option *ngFor="let template of availableTemplates()" [value]="'template:' + template.id">{{template.name}} · Crônicas · {{template.rulesetVersion}} · v{{template.version}}</option></optgroup>
-      </select><small *ngIf="systemChoice.startsWith('template:')">{{systemChoice === 'template:ordem_paranormal' ? 'A edição fixa do Crônicas ficará disponível em Seus sistemas.' : 'Uma cópia do modelo será salva em Seus sistemas.'}}</small></label>
+        <optgroup label="Sistemas do Crônicas">
+          @for (item of catalog(); track item.id) {
+            @if (item.ownerId === null) { <option [attr.data-template]="item.templateId" [value]="item.id">{{systemLabels().get(item.id)}}</option> }
+          }
+        </optgroup>
+        <optgroup label="Meus sistemas">
+          @for (item of catalog(); track item.id) {
+            @if (item.ownerId !== null) { <option [value]="item.id">{{systemLabels().get(item.id)}}</option> }
+          }
+        </optgroup>
+      </select></label>
       <a *ngIf="!campaignId" routerLink="/systems" class="text-link">Gerenciar meus sistemas</a>
       @if (orderSystem()) {
         <button class="button" type="button" [disabled]="saving() || systemsLoading()" (click)="startGuide()">Criação guiada de Ordem</button>
@@ -102,38 +110,19 @@ export class CharactersPage {
   readonly guidedSystem = signal('');
   readonly freeCreation = signal(true);
   orderSystem() {
-    if (this.systemChoice === 'template:ordem_paranormal') return true;
     if (this.campaignId) return !!this.guidedSystem();
-    const system = this.personalSystems().find(item => item.id === this.systemChoice);
+    const system = this.catalog().find(item => item.id === this.systemChoice);
     return system?.templateId === 'ordem_paranormal' && system.rulesetVersion === '1.3' && system.templateVersion >= 6;
   }
   startGuide() {
     if (!this.orderSystem() || this.saving()) return;
     if (this.campaignId) return this.guideId.set(this.guidedSystem());
-    if (!this.systemChoice.startsWith('template:')) return this.guideId.set(this.systemChoice);
-    this.saving.set(true);
-    this.saveTemplate().pipe(finalize(() => this.saving.set(false))).subscribe({
-      next: system => this.guideId.set(system.id), error: error => this.error.set(apiError(error))
-    });
+    this.guideId.set(this.systemChoice);
   }
-  private saveTemplate() {
-    const template = SHEET_TEMPLATES.find(item => this.systemChoice === 'template:' + item.id)!;
-    const save = template.id === 'ordem_paranormal' ? this.api.ordemBase() : this.api.createSystem({
-      name: template.name, description: template.summary, fields: template.fields, layout: template.layout,
-      templateId: template.id, templateVersion: template.version, rulesetVersion: template.rulesetVersion,
-      rendererMode: 'specialized', npcTemplates: [], cthulhuOccupations: template.cthulhuOccupations ?? null
-    });
-    return save.pipe(tap(system => {
-      this.personalSystems.update(systems => [...systems.filter(s=>s.id!==system.id), system]);
-      this.systemChoice = system.id;
-    }));
-  }
-  readonly systemLabels = computed(() => systemLabels(this.personalSystems()));
-  personalSystems = signal<RpgSystem[]>([]); systemChoice = '';
+  readonly systemLabels = computed(() => systemLabels(this.catalog()));
+  readonly catalog = signal<CatalogItem[]>([]);
+  systemChoice = '';
   systemsLoading = signal(false);
-  availableTemplates = computed(() => SHEET_TEMPLATES.filter(template => !this.personalSystems().some(system =>
-    (template.id !== 'ordem_paranormal' || !!system.managedEdition) &&
-    system.templateId === template.id && system.templateVersion === template.version && system.rulesetVersion === template.rulesetVersion)));
   characters = signal<SheetRow[]>([]); role = signal<string | null>(null); loading = signal(true); saving = signal(false); error = signal(''); newName = '';
   query='';sort='name';status='active';deletedNotice=this.route.snapshot.queryParamMap.get('deleted')==='1';
   ws=inject(Workspace);creating=this.route.snapshot.queryParamMap.has('new')||this.route.snapshot.queryParamMap.has('system');
@@ -172,9 +161,9 @@ export class CharactersPage {
     if (!this.campaignId) {
       this.systemsLoading.set(true);
       const selected = this.route.snapshot.queryParamMap.get('system');
-      this.api.systems().pipe(finalize(() => this.systemsLoading.set(false))).subscribe({
+      this.api.systemCatalog().pipe(finalize(() => this.systemsLoading.set(false))).subscribe({
         next: systems => {
-          this.personalSystems.set(systems);
+          this.catalog.set(systems);
           if (selected && systems.some(system => system.id === selected)) this.systemChoice = selected;
           else if (selected) this.error.set('O sistema solicitado não está disponível em Seus sistemas. Escolha um sistema para continuar.');
         },
@@ -198,13 +187,10 @@ export class CharactersPage {
   create() {
     const name = this.newName.trim();
     if (!this.freeCreation() || this.saving() || this.systemsLoading() || name.length < 2 || !this.role() || this.role() === 'spectator') return;
-    const template = !this.campaignId && this.availableTemplates().find(item => this.systemChoice === 'template:' + item.id);
     const input = { ...emptyCharacter(), name };
     this.saving.set(true);
     this.error.set('');
-    const request = template
-      ? this.saveTemplate().pipe(switchMap(system => this.api.createCharacter(null, input, system.id)))
-      : this.api.createCharacter(this.campaignId, input, this.systemChoice);
+    const request = this.api.createCharacter(this.campaignId, input, this.systemChoice);
     request.pipe(finalize(() => this.saving.set(false))).subscribe({
       next: item => { this.newName = ''; void this.router.navigate(['/characters', item.id]); },
       error: error => this.error.set(apiError(error))
@@ -244,7 +230,10 @@ export class SheetFieldsViewComponent {
     <details *ngIf="!renderer()" class="obs-actions"><summary>Dados estruturados</summary><p>Exporte ou importe os campos da ficha em JSON.</p><button type="button" class="button button-small secondary" (click)="exportCharacter()">Exportar JSON</button><label *ngIf="item.canEdit" class="button button-small secondary">Importar JSON<input type="file" accept="application/json,.json" (change)="importCharacter($event)" [disabled]="saving()" hidden></label></details>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div>
     <section *ngIf="system() && !item.systemVersionId && !renderer() && (canChangeSheetRenderer() || compatibleSheetTemplates().length)" class="sheet-renderer-choice" aria-label="Apresentação da ficha"><div><strong>Esta campanha usa a composição personalizada de {{ system()?.name }}.</strong><small>Escolha um modelo visual para este mesmo sistema. Ao vincular outro modelo, campos faltantes são acrescentados. Os dados e a composição atual são preservados.</small></div><div *ngIf="canChangeSheetRenderer()" class="sheet-renderer-choice-actions"><label>Modelo visual<select [(ngModel)]="selectedSheetTemplate"><option value="">Escolha o sistema</option><option *ngFor="let template of sheetTemplateOptions" [value]="template.id">{{ template.name }}</option></select></label><button type="button" class="button button-small" [disabled]="systemBusy() || !selectedSheetTemplate" (click)="enableSpecializedSheet()">{{ systemBusy() ? 'Aplicando...' : 'Usar ficha visual especializada' }}</button></div><a *ngIf="!canChangeSheetRenderer()" [routerLink]="['/systems', system()?.id]" class="text-link">Ver configuração do sistema</a></section>
-    <div *ngIf="system() as model" class="form-actions sheet-version-status"><small>{{ item.systemVersionId ? 'Vínculo direto com o sistema' : 'Acompanha o modelo da campanha' }} · {{ model.name }} · revisão {{ model.revision }}</small><button *ngIf="master() && !item.systemVersionId && activeTab === 'sheet'" type="button" class="text-link" [disabled]="!canPinSystemVersion()" (click)="pinSystemVersion()">Vincular ao sistema atual</button><small *ngIf="master() && !item.systemVersionId">O vínculo mantém a origem da ficha se a campanha trocar de sistema. A ficha acompanha as revisões dessa origem.</small></div>
+    <ng-template #versionPanel>
+      <div *ngIf="system() as model" class="form-actions sheet-version-status"><small>{{ item.systemVersionId ? 'Vínculo direto com o sistema' : 'Acompanha o modelo da campanha' }} · {{ model.name }} · revisão {{ model.revision }}</small><button *ngIf="master() && !item.systemVersionId && activeTab === 'sheet'" type="button" class="text-link" [disabled]="!canPinSystemVersion()" (click)="pinSystemVersion()">Vincular ao sistema atual</button><small *ngIf="master() && !item.systemVersionId">O vínculo mantém a origem da ficha se a campanha trocar de sistema. A ficha acompanha as revisões dessa origem.</small></div>
+    </ng-template>
+    <ng-container *ngIf="!ordemSession()" [ngTemplateOutlet]="versionPanel" />
     <app-character-system-migration *ngIf="master() && item.systemVersionId && system() && activeTab === 'sheet'" [character]="item" [system]="system()!" [available]="canMigrateSystemVersion()" (migrated)="onSystemMigrated($event)" />
     <div *ngIf="!system()?.layout && !renderer()" class="sheet-summary"><span class="character-thumb"><img *ngIf="draft.portraitUrl" [src]="draft.portraitUrl" alt=""></span><div><span class="overline">{{ systemLoading() ? 'CARREGANDO SISTEMA' : system()?.name || 'FICHA LIVRE' }}</span><h2>{{ draft.name }}</h2></div><div class="sheet-resource-summary"><span *ngFor="let resource of visibleResources()"><small>{{ resource.label }}</small><strong>{{ draft[resource.key] }} / {{ draft[maxKey(resource.key)] }}</strong></span></div></div>
     <nav *ngIf="!ordemSession()" class="sheet-tabs" aria-label="Seções da ficha"><button type="button" [class.active]="activeTab === 'sheet'" (click)="activeTab = 'sheet'">Ficha</button><ng-container><button type="button" [class.active]="activeTab === 'inventory'" (click)="activeTab = 'inventory'">Inventário</button><button type="button" [class.active]="activeTab === 'abilities'" (click)="activeTab = 'abilities'">Habilidades</button><button type="button" [class.active]="activeTab === 'history'" (click)="activeTab = 'history'">Histórico</button></ng-container><button *ngIf="master()" type="button" [class.active]="activeTab === 'secret'" (click)="activeTab = 'secret'">{{ item.campaignId ? 'Mestre' : 'Anotações privadas' }}</button></nav>
@@ -297,6 +286,7 @@ export class SheetFieldsViewComponent {
       </div>
       <app-sheet-rule-controls *ngIf="!ordemSession() && (system()?.fields?.length || system()?.customEffects?.length)" [character]="item" [draft]="draft" [system]="system()!" (changed)="scheduleSave()" [ready]="rulesReady()" [isMaster]="master()" (working)="ruleBusy.set($event)" (applied)="onRestored($event)" />
       <details #ordemManagement [attr.id]="ordemSession() ? 'ordem-management' : null" class="character-preview sheet-utilities"><summary>{{ ordemSession() ? 'Retrato e configurações da ficha' : 'Ferramentas da ficha e OBS' }}</summary><ng-container *ngIf="ordemSession()" [ngTemplateOutlet]="management" />
+        <ng-container *ngIf="ordemSession()" [ngTemplateOutlet]="versionPanel" />
         <details class="obs-actions"><summary>Dados estruturados</summary><button type="button" class="button button-small secondary" (click)="exportCharacter()">Exportar JSON</button><label *ngIf="item.canEdit" class="button button-small secondary">Importar JSON<input type="file" accept="application/json,.json" (change)="importCharacter($event)" [disabled]="saving()" hidden></label></details><app-overlay-card [character]="draft" [system]="system()" /><div class="character-actions"><button type="button" class="button button-small print-action" (click)="printSheet()">Imprimir / salvar PDF</button><button *ngIf="item.canEdit" type="button" class="button button-small secondary" [disabled]="!canDuplicate()" (click)="duplicate()">Duplicar ficha</button></div>
         <details *ngIf="item.ownerId === api.user()?.id" class="obs-actions"><summary>Fontes para OBS</summary><p role="status" *ngIf="copyMessage()">{{ copyMessage() }}</p><p>Gere uma URL de retrato para a fonte de navegador ou use a câmera junto à ficha. Qualquer pessoa com o link do retrato pode ver seus recursos. Gerar outra URL revoga a anterior.</p><button class="button button-small" type="button" (click)="createOverlayKey()" [disabled]="saving()">Gerar nova URL</button><p *ngIf="overlayUrl()" class="obs-url"><code>{{ overlayUrl() }}</code><button type="button" (click)="copyUrl()">Copiar</button></p><p *ngIf="item.campaignId" class="obs-url"><code>{{ cameraUrl(item) }}</code><button type="button" (click)="copyCameraUrl(item)">Copiar câmera</button></p></details>
       </details>
@@ -362,7 +352,7 @@ export class CharacterEditorPage implements OnDestroy {
     const missing = template.fields.filter(field => !system.fields.some(current => current.key === field.key));
     if (system.fields.length + missing.length > 100) { this.error.set('Este modelo excede o limite de 100 campos. Ajuste o sistema antes de aplicar.'); return; }
     this.error.set(''); this.systemBusy.set(true);
-    this.api.updateSystem(system.id, { name: system.name, description: system.description, fields: [...system.fields, ...structuredClone(missing)], layout: system.layout, templateId: template.id, templateVersion: template.version, rulesetVersion: template.rulesetVersion, rendererMode: 'specialized', revision: system.revision, npcTemplates: system.npcTemplates }).pipe(finalize(() => this.systemBusy.set(false))).subscribe({ next: updated => { this.system.set(updated); this.recalculate(); }, error: e => this.error.set(apiError(e)) });
+    this.api.updateSystem(system.id, { name: system.name, description: system.description, fields: [...system.fields, ...structuredClone(missing)], layout: system.layout, templateId: template.id, templateVersion: template.version, rulesetVersion: template.rulesetVersion, rendererMode: 'specialized', revision: system.revision, npcTemplates: system.npcTemplates }).pipe(finalize(() => this.systemBusy.set(false))).subscribe({ next: updated => { this.system.set(updated); this.recalculate(true); }, error: e => this.error.set(apiError(e)) });
   }
   visibleResources = () => sheetResources(this.system());
   maxKey(key: 'health' | 'sanity' | 'mana'): 'maxHealth' | 'maxSanity' | 'maxMana' { return key === 'health' ? 'maxHealth' : key === 'sanity' ? 'maxSanity' : 'maxMana'; }
@@ -443,7 +433,7 @@ export class CharacterEditorPage implements OnDestroy {
   fieldValue(key: string) { return this.draft.fields[key] ?? ''; }
   fieldEditable(field: SystemField) { return !field.formula && (field.editRole !== 'gm' || this.master()); }
   setField(field: SystemField, value: string | number | boolean) { if (!this.fieldEditable(field)) return; if (value === '' || value === null) delete this.draft.fields[field.key]; else this.draft.fields[field.key] = field.type === 'number' ? Number(value) : value; this.scheduleSave(); }
-  private recalculate() { const before = JSON.stringify(this.draft.fields); const error = calculateSheet(this.system()?.fields || [], this.draft.fields); if (error) this.error.set(error); else if (before !== JSON.stringify(this.draft.fields) && this.character()?.canEdit) this.scheduleSave(); }
+  private recalculate(saveChanges = false) { const before = saveChanges && JSON.stringify(this.draft.fields); const error = calculateSheet(this.system()?.fields || [], this.draft.fields); if (error) this.error.set(error); else if (saveChanges && before !== JSON.stringify(this.draft.fields) && this.character()?.canEdit) this.scheduleSave(); }
   scheduleSave() { this.editRevision++; this.saved.set(false); clearTimeout(this.saveTimer); if (calculateSheet(this.system()?.fields || [], this.draft.fields)) { this.error.set('Confira as fórmulas e os valores da ficha.'); return; } this.error.set(''); this.saveTimer = setTimeout(() => { if (this.validDraft()) this.save(); }, 900); }
   private validDraft() { return this.draft.name.trim().length >= 2 && this.resources.every(r => this.draft[r.key] >= 0 && this.draft[r.key] <= this.draft[r.max] && this.draft[r.max] >= 0); }
   save() {

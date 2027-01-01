@@ -1,5 +1,5 @@
 import type { AgentOptions, GuideOptions, GuideRequest, Proposal } from '../models/agent-guide';
-import type { Accent, User, AccountSession, Campaign, Dashboard, Page, Character, CharacterInput, OverlayCharacter, CampaignInvite, CharacterRevision, CharacterSecret, Npc, NpcInput, InventoryItem, InventoryInput, CharacterAbility, AbilityInput, RpgSystem, CampaignMember, World, WorldDetail, WorldArticle, WorldArticleLink, ChatMessage, EncounterParticipant, Encounter, EncounterSummary, WorldArticleInput, InvitePreview, NarrativeKind, NarrativeEntry, NarrativeInput, DiceRoll, DamageEvent, WeaponContext, DamageResolution, SearchResults, NarrativeReference } from '../contracts/api-models';
+import type { CatalogItem, Accent, User, AccountSession, Campaign, Dashboard, Page, Character, CharacterInput, OverlayCharacter, CampaignInvite, CharacterRevision, CharacterSecret, Npc, NpcInput, InventoryItem, InventoryInput, CharacterAbility, AbilityInput, RpgSystem, CampaignMember, World, WorldDetail, WorldArticle, WorldArticleLink, ChatMessage, EncounterParticipant, Encounter, EncounterSummary, WorldArticleInput, InvitePreview, NarrativeKind, NarrativeEntry, NarrativeInput, DiceRoll, DamageEvent, WeaponContext, DamageResolution, SearchResults, NarrativeReference } from '../contracts/api-models';
 import type { SystemMigrationInput, SystemMigrationOptions, SystemMigrationPreview } from '../contracts/api-models';
 import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
@@ -58,7 +58,7 @@ export class ApiService {
   search(q: string) { return this.http.get<SearchResults>('/api/search', { params: { q }, withCredentials: true }); }
   campaigns(page = 1, search = '') { return this.http.get<Page<Campaign>>('/api/campaigns', { params: { page, search }, withCredentials: true }); }
   campaign(id: string) { return this.http.get<Campaign>(`/api/campaigns/${id}`, { withCredentials: true }); }
-  createCampaign(data: { name: string; description: string; accentColor: string }) { return this.http.post<Campaign>('/api/campaigns', data, { withCredentials: true }); }
+  createCampaign(data: { name: string; description: string; accentColor: string; systemId?: string | null }) { return this.http.post<Campaign>('/api/campaigns', data, { withCredentials: true }); }
   updateCampaign(id: string, data: { name: string; description: string; accentColor: string }) { return this.http.patch<Campaign>(`/api/campaigns/${id}`, data, { withCredentials: true }); }
   setCampaignStatus(id: string, status: string) { return this.http.patch<void>(`/api/campaigns/${id}/status`, { status }, { withCredentials: true }); }
   setCampaignSystem(id: string, systemId: string | null) { return this.http.patch<void>(`/api/campaigns/${id}/system`, { systemId }, { withCredentials: true }); }
@@ -94,6 +94,9 @@ export class ApiService {
   advanceEncounter(id: string, round: number, turn: number, previous = false) { return this.http.post<Encounter>(`/api/encounters/${id}/advance`, {}, { params: { round, turn, previous }, withCredentials: true }); }
   deleteEncounter(id: string) { return this.http.delete<void>(`/api/encounters/${id}`, { withCredentials: true }); }
   ordemBase() { return this.http.post<RpgSystem>('/api/systems/ordem/base', {}, {withCredentials:true}); }
+  systemCatalog() {
+    return this.http.get<CatalogItem[]>('/api/systems/catalog', {withCredentials:true});
+  }
   systems() { return this.http.get<RpgSystem[]>('/api/systems', { withCredentials: true }); }
   system(id: string) { return this.http.get<RpgSystem>(`/api/systems/${id}`, { withCredentials: true }); }
   createSystem(data: Pick<RpgSystem, 'name' | 'description' | 'fields' | 'layout' | 'templateId' | 'templateVersion' | 'rulesetVersion' | 'rendererMode' | 'npcTemplates'> & Pick<RpgSystem, 'cthulhuOccupations' | 'customEffects'>) { return this.http.post<RpgSystem>('/api/systems', data, { withCredentials: true }); }
