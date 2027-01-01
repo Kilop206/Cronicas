@@ -369,7 +369,13 @@
             @if (base.pv !== draft.maxHealth || base.pe !== draft.maxMana || base.san !== draft.maxSanity) {
               <small>Máximos personalizados ou pendentes de revisão.</small>
             }
-            <span>Máximos básicos</span> <strong>PV {{ base.pv }} · PE {{ base.pe }} · SAN {{ base.san }}</strong>
+            <p>Referência calculada pelo sistema. Os máximos atuais podem incluir ajustes da mesa.</p>
+            <table class="resource-review"><caption>Revisão dos recursos máximos</caption><thead><tr><th scope="col">Recurso</th><th scope="col">Atual</th><th scope="col">Calculado</th></tr></thead><tbody>
+            <tr><th scope="row">PV</th><td>{{draft.maxHealth}}</td><td>{{base.pv}}</td></tr>
+            <tr><th scope="row">PE</th><td>{{draft.maxMana}}</td><td>{{base.pe}}</td></tr>
+            <tr><th scope="row">SAN</th><td>{{draft.maxSanity}}</td><td>{{base.san}}</td></tr>
+            </tbody></table>
+            <small>Manter os valores atuais não exige nenhuma ação. Aplicar a referência substitui os três máximos e limita os saldos atuais a esses valores.</small>
             <button *ngIf="mode === 'edit' && character.canEdit" type="button" [disabled]="!rulesReady" (click)="applyBaseResources()">Aplicar máximos básicos</button>
           </div>
         </div>

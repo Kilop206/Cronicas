@@ -205,7 +205,7 @@
 .session-compact .agent-identity h1 {font-size:23px}
 .session-compact .agent-meta,.session-compact .sheet-system {display:none}
 .session-compact .essentials {padding:10px;gap:10px}
-.session-compact .defenses details {display:none}
+
 @media(min-width:831px) and (min-height:640px){
  .agent-header{position:static}
  .essentials{top:12px;max-height:calc(100dvh - 100px)}
@@ -226,8 +226,9 @@
  .tab-bar nav{display:flex;scroll-padding-inline:12px}
  .tab-content{padding:14px}
  .session-compact .resources{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
- .session-compact .essentials{display:block}
- .session-compact app-paranormal-attribute-wheel,.session-compact .defenses{display:none}
+ .session-compact .essentials{display:grid;gap:10px}
+ .session-compact app-paranormal-attribute-wheel{display:block}
+ .session-compact .defenses{display:block}
 }
 @media print{
  .sheet-view-controls,.mobile-sheet-section{display:none}
@@ -249,3 +250,7 @@
  .editing .agent-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
  .editing .agent-tools{grid-row:3}
 }
+
+.resource-review{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.resource-review caption{text-align:left;margin-block:10px;color:var(--text)}
+.resource-review :is(th,td){padding:8px;text-align:left;border-bottom:1px solid var(--border)}

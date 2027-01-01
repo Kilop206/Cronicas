@@ -3,7 +3,7 @@ import { Component, ElementRef, HostListener, ViewChild, inject, signal } from '
 import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, filter, map, of, startWith, switchMap } from 'rxjs';
+import { catchError, filter, map, of, startWith, switchMap, timeout } from 'rxjs';
 import { ApiService, Campaign } from '../api';
 import { Workspace, fold, master, roles } from '../core/workspace';
 import { Icon } from './ui';
@@ -68,7 +68,9 @@ const context = [
             ><cr-icon name="back" /><span class="nav-text">Espaço pessoal</span></a
           >
         }
-        <small class="overline nav-text">{{ campaign() ? roles[campaign()!.role] : 'Espaço pessoal' }}</small>
+        <small *ngIf="contextLoading()" role="status" class="nav-text">Carregando campanha…</small>
+        <div *ngIf="contextError()" role="alert" class="nav-text"><p>Não foi possível carregar a campanha.</p><button type="button" class="button" (click)="retryContext()">Tentar novamente</button><a routerLink="/campaigns">Voltar às campanhas</a></div>
+        <small class="overline nav-text" [hidden]="contextLoading() || contextError()">{{ campaign() ? roles[campaign()!.role] : 'Espaço pessoal' }}</small>
         @for (link of links(); track link[0]) {
           <a
             [routerLink]="link[0]"
@@ -195,6 +197,8 @@ export class ShellComponent {
   broken = false;
   roles = roles;
   campaign = signal<Campaign | null>(null);
+  contextLoading = signal(false);
+  contextError = signal(false);
   url = signal('');
   choices = signal<Campaign[]>([]);
   switchStatus = '';
@@ -215,19 +219,39 @@ export class ShellComponent {
           this.drawer?.nativeElement.close();
           this.url.set(url.split(/[?#]/)[0]);
           const id = /^\/campaigns\/([\da-f-]{36})/i.exec(url)?.[1];
+          this.contextError.set(false);
+          if (id && this.campaign()?.id === id) return of(this.campaign());
           this.campaign.set(null);
-          return id ? this.api.campaign(id).pipe(catchError(() => of(null))) : of(null);
+          this.contextLoading.set(!!id);
+          return id ? this.api.campaign(id).pipe(timeout(15000), catchError(() => {
+            this.contextError.set(true);
+            return of(null);
+          })) : of(null);
         }),
         takeUntilDestroyed(),
       )
       .subscribe((c) => {
+        this.contextLoading.set(false);
         this.campaign.set(c);
         if (this.links().some((l) => l[0] === this.url())) this.ws.remember('recent', this.url());
         if (/^\/characters\/[a-f0-9-]{36}$/i.test(this.url()))
           this.ws.remember('sheets', this.url().split('/')[2]);
       });
   }
+  retryContext() {
+    if(this.contextLoading()) return;
+    const id = /^\/campaigns\/([\da-f-]{36})/i.exec(this.url())?.[1];
+    if(!id) return;
+    this.contextLoading.set(true);
+    this.contextError.set(false);
+    const destination=this.url();
+    this.api.campaign(id).pipe(timeout(15000)).subscribe({
+      next:c=>{if(this.url()===destination){this.campaign.set(c);this.contextLoading.set(false);}},
+      error:()=>{if(this.url()===destination){this.contextError.set(true);this.contextLoading.set(false);}}
+    });
+  }
   links() {
+    if(this.contextLoading() || this.contextError()) return [];
     const c = this.campaign();
     return c
       ? context

@@ -76,6 +76,39 @@ Esta revisão cobre parte dos requisitos da reformulação. Ainda há trabalho n
 
 ## Ajustes de usabilidade nas fichas
 
-A ficha de Ordem usa as cores do tema compartilhado e oferece edição pelo cabeçalho. Os recursos mostram nome, valor atual, máximo e saldo baixo. O modo de sessão é uma preferência local por personagem. Em celulares, ele mantém os três recursos lado a lado e recolhe atributos e defesas até a saída do modo. O seletor de seção complementa as abas. Os filtros de perícias podem ser limpos em uma ação. A edição da identificação organiza os campos em colunas.
+A ficha de Ordem usa as cores do tema compartilhado e oferece edição pelo cabeçalho. Os recursos mostram nome, valor atual, máximo e saldo baixo. O modo de sessão é uma preferência local por personagem. Em celulares, ele mantém os três recursos lado a lado e preserva o acesso a atributos e defesas. O seletor de seção complementa as abas. Os filtros de perícias podem ser limpos em uma ação. A edição da identificação organiza os campos em colunas.
 
 A auditoria de navegador cobre temas claro e escuro, consulta, edição, navegação por abas e persistência do modo de sessão. Os cenários usam respostas de teste e não alteram campanhas reais. As regras e os contratos da API não foram modificados nesta revisão.
+
+
+## Segunda auditoria — continuidade
+
+Confirmados Angular 21, TypeScript 5.9, .NET 10, EF Core 10 e Npgsql/PostgreSQL. Domain contém regras, Application os casos de uso, Infrastructure a persistência e Features os adaptadores HTTP. O inventário de fluxos e os limites anteriores permanecem aplicáveis. A versão do servidor PostgreSQL de produção não foi consultada.
+
+A navegação apagava a campanha em toda mudança de rota e mostrava links pessoais enquanto aguardava a API. A correção preserva o contexto da mesma campanha e oferece espera limitada, erro e nova tentativa. O modo sessão móvel ocultava atributos e defesas, que agora permanecem acessíveis. Aplicar máximos básicos substituía personalizações sem confirmação. A revisão agora compara máximos atuais e calculados pelo domínio e confirma a substituição, informando a redução dos saldos acima dos novos limites. Não houve mudança de fórmulas, API, migrations ou campanhas reais.
+
+O escopo integral permanece em andamento. Este checklist deve orientar as próximas execuções, com implementação ou evidência adicional para cada item aberto.
+
+- [x] Ler AGENTS, arquitetura de regras, rastreabilidade, testes e histórico.
+- [x] Confirmar stack e examinar rotas, busca, navegação e progressão.
+- [x] P0 corrigir contexto de campanha, espera e recuperação.
+- [x] P0 comparar máximos e confirmar substituição de personalizações.
+- [x] P1 preservar atributos e defesas no modo sessão móvel.
+- [ ] P0 completar auditoria de permissões, autosave, concorrência e recuperação com PostgreSQL descartável.
+- [ ] P0 conferir perfil explícito de Alpha & Ômega, sem editar a campanha real.
+- [ ] P1 completar diagnóstico de valores derivados e proveniência dos modificadores.
+- [ ] P1 busca aproximada categorizada na command palette e busca contextual autorizada.
+- [ ] P1 evoluir wizard, seletores, rituais, habilidades, inventário, condições e progressão.
+- [ ] P1 ampliar escudo modular, ameaças, encontros e consulta sem editor.
+- [ ] P1 conferir integralmente Guia e Estudos contra as fontes autorizadas.
+- [ ] P1 ampliar missões estruturadas, sessões, grupos, prévia e relacionamentos.
+- [ ] P2 compêndio, integração com fichas, versões e homebrews.
+- [ ] P2 importação com prévia, exportações, templates, notificações e aprovações.
+- [ ] P2 consolidar diário, cronologia fictícia, enciclopédia e revelações.
+- [ ] P3 verificar densidade e temas em toda a aplicação, teclado, zoom e leitores de tela.
+- [ ] P3 executar os quatro cenários completos em todas as larguras solicitadas.
+- [ ] P3 medir desempenho com campanhas grandes.
+
+Validação desta rodada usa npm run test:architecture, npm run test:quality, npm run test:plugins, npm --prefix web run lint, npm --prefix web run build, TypeScript sem emissão, build da API e Chronicles.Rules.Tests. A auditoria visual executa web/visual-audit.mjs --strict com AUDIT_FILTER e AUDIT_WIDTHS. Os cenários de navegador usam respostas isoladas de teste. Para integração real, seguir docs/TESTING.md com banco descartável. Logs e imagens locais ficam em .quality-local. Esses testes não certificam a entrega integral, a curadoria de todos os suplementos ou conformidade WCAG.
+
+Resultado desta rodada: build Angular, build da API sem avisos, lint, TypeScript, 12 testes de arquitetura JavaScript, 10 testes de qualidade, validação dos cinco templates/plugins e suíte .NET de regras passaram. Navegação com API atrasada passou em 390 e 1440 px. Modo sessão passou em 360, 390, 768, 1024, 1280, 1440, 1920 e 2560 px. A captura móvel foi inspecionada. Logs audit2-*.log e capturas audit2-session e audit2-navigation estão em .quality-local. Não foram executados nesta rodada PostgreSQL descartável, testes de persistência ou os quatro cenários completos. As alterações permanecem locais, sem publicação desta rodada.

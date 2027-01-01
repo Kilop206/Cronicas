@@ -497,6 +497,7 @@ export class ParanormalSheetComponent implements OnChanges {
   applyBaseResources() {
     const base = this.baseResources();
     if (!base || this.mode !== 'edit' || !this.character.canEdit) return;
+    if (!window.confirm('Substituir os máximos atuais por PV '+base.pv+', PE '+base.pe+' e SAN '+base.san+'? Os saldos atuais acima dos novos máximos também serão reduzidos. Ajustes personalizados serão substituídos.')) return;
     this.draft.health = Math.min(this.draft.health, base.pv);
     this.draft.mana = Math.min(this.draft.mana, base.pe);
     this.draft.sanity = Math.min(this.draft.sanity, base.san);
