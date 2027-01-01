@@ -28,7 +28,15 @@ const compactName='Personagem'.repeat(8);
 const failure={detail:'Não foi possível salvar o registro '+compactName+'. Revise os campos e tente novamente.'};
 const unbroken=value=>Array.isArray(value)?value.map(unbroken):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([key,item])=>[key,['name','title','displayName'].includes(key)&&typeof item==='string'?compactName:key==='email'?'arquivo.'+compactName+'@example.test':unbroken(item)])):value;
 const visibleDeleteActions=async p=>assert.equal(await p.locator('dialog[open] .form-actions').evaluate(e=>{const r=e.getBoundingClientRect();return r.top>=8&&r.bottom<=innerHeight-8;}),true,'deletion actions stay visible in a short viewport');
-const openDelete=async p=>{await p.getByRole('button',{name:'Excluir ficha',exact:true}).click();await p.locator('dialog[open] input:not([placeholder=""])').waitFor();await visibleDeleteActions(p);};
+const deleteDialog=p=>p.getByRole('dialog',{name:/^Excluir /});
+const deleteName=p=>deleteDialog(p).getByRole('textbox',{name:'Digite o nome da ficha para confirmar'});
+const openDelete=async p=>{
+  await p.getByRole('button',{name:'Excluir ficha',exact:true}).click();
+  await deleteName(p).waitFor();
+  assert.equal(await p.locator('dialog[open]').count(),1);
+  assert.equal(await deleteDialog(p).getByRole('button',{name:'Excluir permanentemente'}).isDisabled(),true);
+  await visibleDeleteActions(p);
+};
 const extraCases=[
   {name:'extra-invites-empty',url:'/campaigns/'+campaign.id+'/members',emptyInvites:true,after:async p=>{await p.getByText('Nenhum convite ativo.',{exact:false}).waitFor();}},
   {name:'extra-invites-revoke',url:'/campaigns/'+campaign.id+'/members',after:async p=>{await p.getByRole('button',{name:'Gerar convite',exact:true}).click();await p.locator('.invite-result code').waitFor();await p.locator('.invite-list li').first().getByRole('button').click();await p.getByText('Link desativado.',{exact:false}).waitFor();assert.equal(await p.locator('.invite-result').count(),0,'revoked generated URL is cleared');await p.locator('.invite-list li').first().waitFor();}},
@@ -48,8 +56,26 @@ const extraCases=[
   {name:'extra-article-editor',url:`/worlds/${world.id}?article=${article.id}`,after:async p=>{await p.getByRole('button',{name:'Editar artigo',exact:true}).click();}},
   {name:'extra-inventory-edit',url:'/characters/char-free',unbroken:true,after:async p=>{await p.locator('.sheet-tabs').getByRole('button',{name:'Inventário',exact:true}).click();await p.locator('.inventory-actions').getByRole('button',{name:'Editar',exact:true}).click();}},
   {name:'extra-ability-edit',url:'/characters/char-free',unbroken:true,after:async p=>{await p.locator('.sheet-tabs').getByRole('button',{name:'Habilidades',exact:true}).click();await p.locator('.ability-actions').getByRole('button',{name:'Editar',exact:true}).click();}},
-  {name:'extra-delete-dialog',url:'/characters/char-free',unbroken:true,height:360,after:async p=>{await openDelete(p);const body=p.locator('.character-delete-body');await body.focus();await body.press('End');await p.waitForFunction(()=>document.querySelector('.character-delete-body')?.scrollTop>0);await visibleDeleteActions(p);await p.locator('dialog').getByRole('button',{name:'Cancelar',exact:true}).click();await openDelete(p);assert.equal(await body.evaluate(e=>e.scrollTop),0,'a reopened confirmation starts at its heading');}},
-  {name:'extra-delete-error',url:'/characters/char-free',height:560,reply:(p,m)=>p.includes('/characters/')&&m==='DELETE'?{status:409,body:failure}:null,after:async p=>{await openDelete(p);const input=p.locator('dialog input');await input.fill(await input.getAttribute('placeholder'));await p.getByRole('button',{name:'Excluir permanentemente',exact:true}).click();await p.locator('dialog .form-error').waitFor();await visibleDeleteActions(p);}},
+  {name:'extra-delete-dialog',url:'/characters/char-free',unbroken:true,height:360,after:async p=>{await openDelete(p);const body=p.locator('.character-delete-body');await body.focus();await body.press('End');await p.waitForFunction(()=>document.querySelector('.character-delete-body')?.scrollTop>0);await visibleDeleteActions(p);await deleteDialog(p).getByRole('button',{name:'Cancelar',exact:true}).click();assert.equal(await p.getByRole('button',{name:'Excluir ficha',exact:true}).evaluate(el=>document.activeElement===el),true);await openDelete(p);assert.equal(await body.evaluate(e=>e.scrollTop),0,'a reopened confirmation starts at its heading');}},
+  {name:'extra-delete-error',url:'/characters/char-free',height:560,reply:(p,m)=>p.includes('/characters/')&&m==='DELETE'?{status:409,body:failure}:null,after:async p=>{
+    await openDelete(p);
+    const input=deleteName(p), confirm=deleteDialog(p).getByRole('button',{name:'Excluir permanentemente',exact:true});
+    await input.fill('Outro nome');
+    assert.equal(await confirm.isDisabled(),true);
+    await input.fill(freeCharacter.name);
+    await confirm.click();
+    await deleteDialog(p).getByRole('alert').waitFor();
+    await visibleDeleteActions(p);
+    await p.keyboard.press('Escape');
+    await deleteDialog(p).waitFor({state:'hidden'});
+    assert.equal(await p.getByRole('button',{name:'Excluir ficha',exact:true}).evaluate(el=>document.activeElement===el),true);
+    await openDelete(p);
+    assert.equal(await input.inputValue(),'');
+    await input.fill(freeCharacter.name);
+    await confirm.click();
+    await deleteDialog(p).getByRole('alert').waitFor();
+    await visibleDeleteActions(p);
+  }},
   {name:'extra-world-links',url:`/worlds/${world.id}?article=${article.id}`,reply:p=>p.endsWith('/links')?{body:[{id:'visual-link',direction:'outgoing',label:compactName,article:{...article,id:'other-article',title:compactName}}]}:null}
 ];
 const server=createServer(async(req,res)=>{const file=path.resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname));if(file!==root&&!file.startsWith(root+path.sep)){res.writeHead(404);res.end();return;}try{const target=path.extname(file)?file:path.join(root,'index.html');res.setHeader('Content-Type',target.endsWith('.js')?'application/javascript':target.endsWith('.css')?'text/css':'text/html');res.end(await readFile(target));}catch{res.writeHead(404);res.end();}});
@@ -69,6 +95,18 @@ const cases=[
   {name:'navigation-open',url:'/dashboard',after:async p=>{const menu=p.locator('.mobile-trigger');if(await menu.isVisible())await menu.click();else await p.locator('.collapse').click();}},
   {name:'sheet-tools',url:'/characters/char-dnd_5e',after:async p=>{await p.locator('.sheet-utilities > summary').click();await p.locator('.sheet-utilities .obs-actions > summary').first().click();assert.equal(await p.locator('input[type=file][hidden]').isVisible(),false,'native import field stays hidden');}},
   ...['Inventário','Habilidades','Mestre'].map((label,index)=>({name:'free-tab-'+index,url:'/characters/char-free',after:async p=>{await p.locator('.sheet-tabs').getByRole('button',{name:label,exact:true}).click();}})),
+  {name:'campaign-context-loading',url:'/dashboard',after:async p=>{
+    const id='11111111-1111-4111-8111-111111111111';
+    let release;
+    const gate=new Promise(resolve=>release=resolve);
+    await p.route('**/api/campaigns/'+id,async route=>{await gate;await route.fulfill({json:{...campaign,id}});});
+    try {
+      await p.goto(base+'/campaigns/'+id,{waitUntil:'domcontentloaded'});
+      await p.locator('.cr-side').getByRole('status',{includeHidden:true}).waitFor({state:'attached'});
+      assert.equal(await p.locator('.cr-side').getByRole('link',{name:'Minhas fichas',exact:true,includeHidden:true}).count(),0,'personal navigation stays hidden while campaign loads');
+    } finally {release();}
+    await p.locator('.cr-side').getByRole('link',{name:'Escudo do mestre',exact:true,includeHidden:true}).waitFor({state:'attached'});
+  }},
   {name:'sheet-ordem-light',url:'/characters/char-ordem_paranormal',after:async p=>{
     await p.getByRole('button',{name:'Modo de sessão',exact:true}).waitFor();
     await p.evaluate(()=>document.documentElement.dataset.theme='light');
@@ -80,14 +118,20 @@ const cases=[
       await p.getByRole('combobox',{name:'Seção da ficha',exact:true}).selectOption('principal');
     }
     await p.getByRole('button',{name:'Modo de sessão',exact:true}).click();
+    const compact=p.getByRole('button',{name:'Modo de sessão',exact:true,pressed:true});
+    await compact.waitFor();
+    await p.locator('.paranormal-sheet.session-compact:visible').waitFor();
     assert.equal(await p.locator('.paranormal-sheet:visible').evaluate(el=>el.classList.contains('session-compact')),true);
-    await p.reload();await p.getByRole('button',{name:'Modo de sessão',exact:true}).waitFor();
+    await p.reload();await compact.waitFor();
     assert.equal(await p.getByRole('button',{name:'Modo de sessão',exact:true}).getAttribute('aria-pressed'),'true');
     await p.getByRole('button',{name:'Modo de sessão',exact:true}).click();
+    await p.getByRole('button',{name:'Modo de sessão',exact:true,pressed:false}).waitFor();
     await p.getByRole('button',{name:'Editar ficha',exact:true}).click();
     await p.getByRole('button',{name:'Concluir edição',exact:true}).waitFor();
     await p.getByRole('button',{name:'Concluir edição',exact:true}).click();
     await p.getByRole('button',{name:'Modo de sessão',exact:true}).click();
+    await compact.waitFor();
+    await p.locator('.paranormal-sheet.session-compact:visible .defenses').waitFor();
   }},
   ...['Combate','Inventário','Habilidades','Rituais','Anotações'].map((label,index)=>({name:'paranormal-tab-'+index,url:'/characters/char-ordem_paranormal',after:async p=>{
     const sheet=p.locator('app-paranormal-sheet:visible');
