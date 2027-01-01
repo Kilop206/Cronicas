@@ -57,7 +57,7 @@ public static class SearchEndpoints
                 .OrderByDescending(x => x.UpdatedAt).ThenBy(x => x.Id).Take(10)
                 .Select(x => new { x.Id, x.CampaignId, x.Kind, x.Title, x.Category, campaignName = x.Campaign.Name, x.UpdatedAt }).ToListAsync();
 
-            var systems = await db.RpgSystems.AsNoTracking().Where(x => (x.OwnerId == userId || x.OwnerId == null && Chronicles.Domain.SystemCatalog.Ids.Contains(x.Id)) &&
+            var systems = await Chronicles.Infrastructure.RpgSystems.SystemAccess.Usable(db, userId).Where(x =>
                     (EF.Functions.ILike(x.Name, pattern, "\\") || EF.Functions.ILike(x.Description, pattern, "\\")))
                 .OrderBy(x => x.Name).ThenBy(x => x.Id).Take(10).Select(x => new { x.Id, x.Name, x.UpdatedAt }).ToListAsync();
             var readable = CharacterSheetPersistence.Readable(db, userId);

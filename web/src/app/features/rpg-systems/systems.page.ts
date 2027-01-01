@@ -58,15 +58,37 @@ function layoutFromFields(fields: SystemField[]): SheetLayout {
               <div class="cr-actions">
                 <a class="text-link" [routerLink]="['/systems',item.id]">Consultar definição</a>
                 @if (item.templateId === 'ordem_paranormal') { <a class="text-link" routerLink="/compendium">Compêndio</a> }
-                <a class="text-link" routerLink="/systems/new" [queryParams]="{preset:item.templateId}">Criar variante independente</a>
+                <a class="text-link" routerLink="/systems/new" [queryParams]="{preset:item.templateId,source:item.id}">Criar variante independente</a>
               </div>
             </details>
           </article>
         } @empty {
-          @if (onlyFavorites()) { <p>Você ainda não marcou favoritos. Use “Ver todos” e favorite uma edição.</p> }
+          @if (onlyFavorites() && !community().length) { <p>Você ainda não marcou favoritos. Use “Ver todos” e favorite uma edição.</p> }
         }
       </div>
     </section>
+    @if (community().length) {
+      <section class="template-catalog" aria-label="Sistemas da comunidade">
+        <h2>Sistemas da comunidade</h2>
+        <div class="system-grid">
+          @for (group of community(); track group[0].projectId) {
+            @let current = group[0];
+            <article class="system-card">
+              <span class="overline">Comunidade · {{current.author}}</span>
+              <h2>{{current.name}}</h2><p>{{current.description}}</p>
+              <button type="button" class="text-link" [attr.aria-label]="'Favoritar '+current.name" [attr.aria-pressed]="favorite(current)" (click)="toggle(current)">{{favorite(current)?'★ Favorito':'☆ Favoritar'}}</button>
+              @for (item of group; track item.id) {
+                <div class="cr-actions">
+                  <a class="text-link" [routerLink]="['/homebrews',item.id]">Versão {{item.publicationVersion}} · Ver alterações</a>
+                  <a class="button button-small" routerLink="/characters" [queryParams]="{system:item.id}">Criar ficha</a>
+                  <a class="text-link" routerLink="/campaigns/new" [queryParams]="{system:item.id}">Criar campanha</a>
+                </div>
+              }
+            </article>
+          }
+        </div>
+      </section>
+    }
     <h2>Meus sistemas</h2>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div><div *ngIf="loading()" class="loading">Carregando sistemas...</div>
     <div *ngIf="!loading() && !error() && !systems().length" class="empty-state"><h2>Nenhum sistema criado</h2><p>Comece com uma ficha livre ou modele uma ficha estruturada do seu jeito.</p><a routerLink="/systems/new" class="button">Criar meu sistema</a></div>
@@ -153,10 +175,20 @@ export class SystemsPage implements OnInit {
   }
   readonly onlyFavorites = signal(false);
   readonly stars = signal(this.ws.list('catalogStars'));
-  readonly visibleEditions = computed(() => this.editions().filter(item => !this.onlyFavorites() || this.favorite(item)));
-  favorite(item: CatalogItem) { return this.stars().includes(item.templateId || item.id); }
+  readonly visibleEditions = computed(() => this.editions().filter(item => !item.projectId && (!this.onlyFavorites() || this.favorite(item))));
+  readonly community = computed(() => {
+    const groups = new Map<string,CatalogItem[]>();
+    for (const item of this.editions()) {
+      if (!item.projectId || (this.onlyFavorites() && !this.favorite(item))) continue;
+      const versions = groups.get(item.projectId) ?? [];
+      versions.push(item);
+      groups.set(item.projectId, versions);
+    }
+    return [...groups.values()];
+  });
+  favorite(item: CatalogItem) { return this.stars().includes(item.projectId || item.templateId || item.id); }
   toggle(item: CatalogItem) {
-    this.ws.toggle('catalogStars',item.templateId || item.id);
+    this.ws.toggle('catalogStars',item.projectId || item.templateId || item.id);
     this.stars.set(this.ws.list('catalogStars'));
   }
   ngOnInit() {
@@ -166,12 +198,35 @@ export class SystemsPage implements OnInit {
 
 @Component({ standalone: true, imports: [CocOccupationEditorComponent, CommonModule, FormsModule, RouterLink, SheetLayoutDesignerComponent, SheetLayoutPreviewComponent,ParanormalThreatEditorComponent], template: `
   <main class="page system-designer"><a routerLink="/systems" class="back-link">← Seus sistemas</a>
-    <div class="page-heading"><div><span class="overline">ATELIÊ DE FICHAS</span><h1>{{ isNew ? 'Criar sistema' : name }}</h1><p>Desenhe a organização da ficha sem código executável. Cada campo é validado pela API.</p></div><a *ngIf="!isNew && !loading() && (ownsSystem() || (!ownerId && managedEdition)) && !error()" routerLink="/characters" [queryParams]="{ system: id }" class="button">Criar ficha pessoal</a></div>
+    <div class="page-heading"><div><span class="overline">{{!ownerId && managedEdition ? 'CATÁLOGO DE SISTEMAS' : 'ATELIÊ DE FICHAS'}}</span><h1>{{ isNew ? 'Criar sistema' : name }}</h1><p *ngIf="ownerId || !managedEdition">Desenhe a organização da ficha sem código executável. Cada campo é validado pela API.</p></div><a *ngIf="!isNew && !loading() && (ownsSystem() || (!ownerId && managedEdition)) && !error()" routerLink="/characters" [queryParams]="{ system: id }" class="button">Criar ficha pessoal</a></div>
     <div *ngIf="error()" class="notice error" role="alert">{{ error() }}</div><div *ngIf="loading()" class="loading">Abrindo sistema...</div>
-    <p *ngIf="managedEdition" class="notice">{{ownerId ? 'Edição pessoal anterior' : 'Base Crônicas'}} · {{rulesetVersion}} · v{{templateVersion}} · edição fixa.
-      <a routerLink="/systems/new" [queryParams]="{preset:templateId}">Criar variante independente</a>
+    @if (forkedFrom) { <p class="notice">Variante independente · <a [routerLink]="['/systems',forkedFrom]">Consultar edição de origem</a>. A origem pode ficar indisponível se o autor retirar a publicação.</p> }
+    <p *ngIf="managedEdition && !managedEdition.startsWith('community@')" class="notice">{{ownerId ? 'Edição pessoal anterior' : 'Base Crônicas'}} · {{rulesetVersion}} · v{{templateVersion}} · edição fixa.
+      <a routerLink="/systems/new" [queryParams]="{preset:templateId,source:ownerId ? null : id}">Criar variante independente</a>
     </p>
-    <form *ngIf="!loading()" (ngSubmit)="save()" #form="ngForm" class="designer-layout">
+    @if (!loading() && !error() && !ownerId && managedEdition) {
+      <section class="editor-panel">
+        <h2>{{managedEdition.startsWith('community@') ? 'Edição da comunidade' : 'Edição estável do Crônicas'}}</h2>
+        <p>{{description}}</p>
+        <p>Esta versão é fixa. As configurações de cada campanha ficam separadas.</p>
+        @if (templateId === 'ordem_paranormal') {
+          <p>Suplementos configuráveis na campanha · Sobrevivendo ao Horror, Estudos do Outro Lado e Guia de Criação de Ameaças.</p>
+        }
+        <div class="cr-actions">
+          <a routerLink="/campaigns/new" [queryParams]="{system:id}" class="button">Criar campanha</a>
+          @if (managedEdition.startsWith('community@')) {
+            <a [routerLink]="['/homebrews',id]">Autoria, compatibilidade e alterações</a>
+          } @else {
+            <a routerLink="/homebrews">Explorar homebrews</a>
+          }
+          @if (templateId === 'ordem_paranormal') { <a routerLink="/compendium">Consultar compêndio</a> }
+        </div>
+        <details><summary>Campos desta versão ({{fields.length}})</summary>
+          <dl>@for (field of fields; track field.key) { <dt>{{field.label}}</dt><dd>{{field.section}} @if (field.formula) { · {{field.formula}} }</dd> }</dl>
+        </details>
+      </section>
+    }
+    <form *ngIf="!loading() && (isNew || ownerId || !managedEdition)" (ngSubmit)="save()" #form="ngForm" class="designer-layout">
       <section class="editor-panel designer-controls"><div class="panel-heading"><span>IDENTIDADE</span><h2>Definição do sistema</h2></div>
         <label>Nome<input name="name" [(ngModel)]="name" required minlength="3" maxlength="120" [disabled]="readonly()"></label>
         <label>Descrição<textarea name="description" [(ngModel)]="description" maxlength="2000" rows="3" [disabled]="readonly()"></textarea></label>
@@ -295,9 +350,9 @@ export class SystemEditorPage implements OnInit {
   layout = newSheetLayout();
   selectedPreviewPage = 'principal';
   fields: SystemField[] = []; loading = signal(!this.isNew); busy = signal(false); saved = signal(false); error = signal('');
-  ngOnInit() { if (this.isNew) { const preset = this.route.snapshot.queryParamMap.get('preset'); if (preset) this.applyPreset(preset); this.baseline = this.editorState(); return; } this.api.system(this.id).pipe(finalize(() => this.loading.set(false))).subscribe({ next: system => this.useSystem(system), error: e => this.error.set(apiError(e)) }); }
+  ngOnInit() { if (this.isNew) { const preset = this.route.snapshot.queryParamMap.get('preset'); if (preset) { this.applyPreset(preset); this.forkedFrom = this.route.snapshot.queryParamMap.get('source'); } this.baseline = this.editorState(); return; } this.api.system(this.id).pipe(finalize(() => this.loading.set(false))).subscribe({ next: system => this.useSystem(system), error: e => this.error.set(apiError(e)) }); }
   managedEdition?: string | null;
-  private useSystem(system: RpgSystem) { this.managedEdition = system.managedEdition; this.name = system.name; this.description = system.description; this.fields = system.fields.map(f => ({ ...f, span: f.span || 6, options: f.options?.slice() || null })); this.layout = system.layout || layoutFromFields(this.fields); this.selectedPreviewPage = this.layout.pages[0].id; this.mode = (system.layout || this.fields.length) ? 'structured' : 'free'; this.ownerId = system.ownerId; this.templateId = system.templateId; this.templateVersion = system.templateVersion || 1; this.rulesetVersion = system.rulesetVersion; this.rendererMode = system.rendererMode || 'specialized'; this.revision = system.revision || 1; this.revisions = system.revisions || []; this.npcTemplates = structuredClone(system.npcTemplates || []); this.customEffects = structuredClone(system.customEffects || []); this.cthulhuOccupations = structuredClone(system.cthulhuOccupations || null); this.originalFieldKeys = new Set(system.fields.map(field => field.key)); this.fieldRenames = {}; this.rulesUpgradeNotice = ''; this.jsonDraft = JSON.stringify(this.fields, null, 2); this.baseline = this.editorState(); }
+  private useSystem(system: RpgSystem) { this.forkedFrom = system.forkedFrom; this.managedEdition = system.managedEdition; this.name = system.name; this.description = system.description; this.fields = system.fields.map(f => ({ ...f, span: f.span || 6, options: f.options?.slice() || null })); this.layout = system.layout || layoutFromFields(this.fields); this.selectedPreviewPage = this.layout.pages[0].id; this.mode = (system.layout || this.fields.length) ? 'structured' : 'free'; this.ownerId = system.ownerId; this.templateId = system.templateId; this.templateVersion = system.templateVersion || 1; this.rulesetVersion = system.rulesetVersion; this.rendererMode = system.rendererMode || 'specialized'; this.revision = system.revision || 1; this.revisions = system.revisions || []; this.npcTemplates = structuredClone(system.npcTemplates || []); this.customEffects = structuredClone(system.customEffects || []); this.cthulhuOccupations = structuredClone(system.cthulhuOccupations || null); this.originalFieldKeys = new Set(system.fields.map(field => field.key)); this.fieldRenames = {}; this.rulesUpgradeNotice = ''; this.jsonDraft = JSON.stringify(this.fields, null, 2); this.baseline = this.editorState(); }
   addNpcTemplate() { if (this.npcTemplates.length >= 12) return; this.npcTemplates.push({ id: `npc_${crypto.randomUUID().replaceAll('-', '')}`, name: 'Novo modelo', appearance: '', personality: '', motivation: '', relationships: '', location: '', status: 'active', visibility: 'gm', health: 10, maxHealth: 10 }); }
   addThreatToTemplate(npc:NpcTemplate){npc.sheet=blankThreatSheet();this.saved.set(false);}
   removeNpcTemplate(index: number) { this.npcTemplates.splice(index, 1); }
@@ -340,7 +395,9 @@ export class SystemEditorPage implements OnInit {
   setFieldType(field: SystemField, type: SystemField['type']) { field.type = type; field.defaultValue = null; field.columns = type === 'table' ? [{ key: 'nome', label: 'Nome', type: 'text' }] : null; if (type !== 'number') { field.formula = null; field.rollExpression = null; } }
   columnLabels(field: SystemField) { return field.columns?.map(column => column.label).join(', ') || ''; }
   setColumns(field: SystemField, value: string) { const names = value.split(',').map(item => item.trim()).filter(Boolean).slice(0, 8); const previous = field.columns || []; const keys = new Set<string>(); field.columns = names.map((label, index) => { let key = previous[index]?.key || label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36); if (!/^[a-z][a-z0-9_]{1,39}$/.test(key)) key = `coluna_${index + 1}`; while (keys.has(key)) key = `${key.slice(0, 35)}_${index + 1}`; keys.add(key); return { key, label, type: previous[index]?.type || 'text' as const }; }); }
+  forkedFrom?: string | null;
   applyPreset(value: string) {
+    this.forkedFrom = null;
     this.preset = value;
     const template = this.templates.find(item => item.id === value);
     if (template) {
@@ -421,7 +478,7 @@ export class SystemEditorPage implements OnInit {
     this.busy.set(true);
     const fields = this.mode === 'free' ? [] : this.fields.map(f => ({ ...f, options: f.type === 'select' ? f.options : null, min: f.type === 'number' ? f.min : null, max: f.type === 'number' ? f.max : null, columns: f.type === 'table' ? f.columns : null, defaultValue: f.formula ? null : f.defaultValue ?? null }));
     const payload = { name: this.name, description: this.description, fields, layout: this.mode === 'structured' ? this.layout : null, templateId: this.mode === 'free' ? null : this.templateId, templateVersion: this.templateVersion, rulesetVersion: this.rulesetVersion, rendererMode: this.rendererMode, revision: this.revision, fieldRenames: this.fieldRenames, npcTemplates: this.npcTemplates, customEffects: this.customEffects, cthulhuOccupations: this.mode === 'free' ? null : this.cthulhuOccupations };
-    const request = this.isNew ? this.api.createSystem(payload) : this.api.updateSystem(this.id, payload);
+    const request = this.isNew ? this.api.createSystem({ ...payload, forkedFrom: this.templateId && this.mode === 'structured' ? this.forkedFrom : null }) : this.api.updateSystem(this.id, payload);
     request.pipe(finalize(() => this.busy.set(false))).subscribe({ next: system => { this.useSystem(system); this.saved.set(true); this.id = system.id; this.isNew = false; void this.router.navigate(['/systems', system.id], { replaceUrl: true }); }, error: e => this.error.set(apiError(e)) });
   }
   exportTemplate() {

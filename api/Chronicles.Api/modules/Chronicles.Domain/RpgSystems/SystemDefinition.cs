@@ -24,7 +24,8 @@ public sealed record SystemDefinition(SystemField[] Fields, SheetLayout? Layout,
     int TemplateVersion = 1, string? RulesetVersion = null, string? RendererMode = null,
     int Revision = 1, SystemRevision[]? History = null, NpcTemplate[]? NpcTemplates = null, CthulhuOccupationDefinition? CthulhuOccupations = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DeclarativeEffect[]? CustomEffects = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ManagedEdition = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ManagedEdition = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ForkedFrom = null)
 {
     private static readonly Regex IdPattern = new("^[a-z][a-z0-9_]{1,39}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex ColorPattern = new("^#[0-9a-fA-F]{6}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);

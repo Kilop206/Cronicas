@@ -128,7 +128,7 @@ try
         MigrationsSqlGenerationOptions.Idempotent);
     await db.Database.ExecuteSqlRawAsync(collaborationSql);
     await db.Database.ExecuteSqlRawAsync(collaborationSql);
-    var catalogSql = migrator.GenerateScript("20270101001617_NarrativeCollaboration", "20270101140000_SharedSystemCatalog",
+    var catalogSql = migrator.GenerateScript("20270101001617_NarrativeCollaboration", "20270101170000_CommunitySystemCatalog",
         MigrationsSqlGenerationOptions.Idempotent);
     // Execute as generated PostgreSQL text so JSON braces are not treated as composite format arguments.
     async Task ExecuteScript(string script)

@@ -1,4 +1,5 @@
 using Chronicles.Api;
+using Chronicles.Infrastructure.RpgSystems;
 using Chronicles.Api.Data;
 using Chronicles.Api.Models;
 using Chronicles.Application.CharacterSheets;
@@ -16,7 +17,9 @@ public sealed class EfCharacterWriteStore(AppDbContext db) : ICharacterWriteStor
         if (campaignId is null)
         {
             if (personalSystemId is null) return new(null, "owner", null, null);
-            var system = await db.RpgSystems.AsNoTracking().SingleOrDefaultAsync(s => s.Id == personalSystemId && (s.OwnerId == actorId || s.OwnerId == null && SystemCatalog.Ids.Contains(s.Id)), ct);
+            if (db.Database.CurrentTransaction is not null)
+                await SystemAccess.HoldPublication(db, personalSystemId.Value, ct);
+            var system = await SystemAccess.Usable(db, actorId).SingleOrDefaultAsync(s => s.Id == personalSystemId, ct);
             return system is null ? null : new(null, "owner", system.Id, SystemDefinition.Read(system.SchemaJson));
         }
         var row = await db.CampaignMemberships.AsNoTracking().Where(m => m.CampaignId == campaignId && m.UserId == actorId)

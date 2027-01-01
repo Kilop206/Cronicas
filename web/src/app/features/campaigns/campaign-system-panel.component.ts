@@ -11,7 +11,12 @@ import { ParanormalCampaignRulesComponent } from './paranormal-campaign-rules.co
     <p class="room-note">Sem sistema, cada ficha aceita campos livres. Um sistema seu pode definir campos, seções e layout. Dados existentes são preservados ao trocar a definição.</p>
     <label *ngIf="role === 'owner'">Sistema<select [(ngModel)]="selectedSystemId" name="system"><option value="">Ficha livre, sem sistema</option><optgroup label="Sistemas do Crônicas">
           @for (item of catalog(); track item.id) {
-            @if (item.ownerId === null) { <option [attr.data-template]="item.templateId" [value]="item.id">{{systemLabels().get(item.id)}}</option> }
+            @if (item.ownerId === null && !item.projectId) { <option [attr.data-template]="item.templateId" [value]="item.id">{{systemLabels().get(item.id)}}</option> }
+          }
+        </optgroup>
+        <optgroup label="Sistemas da comunidade">
+          @for (item of catalog(); track item.id) {
+            @if (item.projectId) { <option [value]="item.id">{{systemLabels().get(item.id)}}</option> }
           }
         </optgroup>
         <optgroup label="Meus sistemas">
@@ -38,7 +43,7 @@ export class CampaignSystemPanelComponent implements OnInit {
   }
   selectBase() {
     if (this.busy() || this.role !== 'owner') return;
-    const edition = this.catalog().find(item => !item.ownerId && item.templateId === 'ordem_paranormal');
+    const edition = this.catalog().find(item => !item.ownerId && !item.projectId && item.templateId === 'ordem_paranormal');
     if (edition) { this.selectedSystemId = edition.id; this.saved.set(false); }
     else this.error.set('Aguarde o carregamento do catálogo ou recarregue a página.');
   }

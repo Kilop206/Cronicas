@@ -83,7 +83,12 @@ const emptyCharacter = (): CharacterInput => ({ name: '', portraitUrl: null, bac
         <option value="">Ficha livre</option>
         <optgroup label="Sistemas do Crônicas">
           @for (item of catalog(); track item.id) {
-            @if (item.ownerId === null) { <option [attr.data-template]="item.templateId" [value]="item.id">{{systemLabels().get(item.id)}}</option> }
+            @if (item.ownerId === null && !item.projectId) { <option [attr.data-template]="item.templateId" [value]="item.id">{{systemLabels().get(item.id)}}</option> }
+          }
+        </optgroup>
+        <optgroup label="Sistemas da comunidade">
+          @for (item of catalog(); track item.id) {
+            @if (item.projectId) { <option [value]="item.id">{{systemLabels().get(item.id)}}</option> }
           }
         </optgroup>
         <optgroup label="Meus sistemas">
@@ -165,7 +170,7 @@ export class CharactersPage {
         next: systems => {
           this.catalog.set(systems);
           if (selected && systems.some(system => system.id === selected)) this.systemChoice = selected;
-          else if (selected) this.error.set('O sistema solicitado não está disponível em Seus sistemas. Escolha um sistema para continuar.');
+          else if (selected) this.error.set('O sistema solicitado não está disponível no catálogo. Escolha um sistema para continuar.');
         },
         error: error => this.error.set(apiError(error))
       });

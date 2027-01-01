@@ -69,7 +69,7 @@ import { ApiService, HomebrewDetails, HomebrewInput, HomebrewRelease, HomebrewRe
         <label>Alterações da versão<textarea rows="4" name="notes" [(ngModel)]="draft.notes" required minlength="2" maxlength="3000"></textarea></label>
         <label>IDs das versões dependentes, um por linha<textarea rows="3" name="dependencies" [(ngModel)]="dependencyText" maxlength="480"></textarea></label>
         <label>Visibilidade<select name="visibility" [(ngModel)]="draft.visibility"><option value="public">Catálogo público</option><option value="link">Acesso por link</option><option value="private">Privada</option></select></label>
-        <label><input name="copy" type="checkbox" [(ngModel)]="draft.allowCopy"> Permito importar e duplicar esta versão</label>
+        <label><input name="copy" type="checkbox" [(ngModel)]="draft.allowCopy"> Permito importar e duplicar esta versão. Sistemas públicos sem dependências também poderão ser usados diretamente.</label>
         <label><input name="rights" type="checkbox" [(ngModel)]="draft.declaredRights" required> Tenho autorização para compartilhar este conteúdo</label>
         <button class="button" type="submit" [disabled]="releaseForm.invalid || busy() || !draft.declaredRights">Publicar versão</button>
       </form>
@@ -209,8 +209,13 @@ export class HomebrewsPage {
           @if (item.unavailableDependencies) { <li>{{ item.unavailableDependencies }} versão(ões) indisponível(is)</li> }</ul>
       }
       <div class="form-actions">
+        @if (item.canReference) {
+          <a class="button" routerLink="/characters" [queryParams]="{system:item.id}">Criar ficha</a>
+          <a class="button secondary" routerLink="/campaigns/new" [queryParams]="{system:item.id}">Criar campanha</a>
+          <p>Esta versão fica vinculada à ficha ou campanha. Futuras publicações não mudam esse vínculo.</p>
+        }
         @if (item.canCopy) {
-          @if (!item.content?.importedFrom) { <button type="button" class="button" [disabled]="busy() || !!item.unavailableDependencies" (click)="copy(item.id)">{{item.content ? 'Copiar para biblioteca privada' : 'Copiar para meus sistemas'}}</button> }
+          @if (!item.content?.importedFrom) { <button type="button" class="button" [disabled]="busy() || !!item.unavailableDependencies" (click)="copy(item.id)">{{item.content ? 'Copiar para biblioteca privada' : 'Criar variante independente'}}</button> }
           <a [href]="'/api/homebrews/' + item.id + '/export'" class="button secondary">Exportar JSON</a>
         }
         @if (item.owner && !item.moderated) {

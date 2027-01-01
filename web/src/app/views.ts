@@ -508,7 +508,12 @@ export class DashboardPage implements OnInit {
         <option value="">Ficha livre</option>
         <optgroup label="Sistemas do Crônicas">
           @for (item of catalog(); track item.id) {
-            @if (item.ownerId === null) { <option [attr.data-template]="item.templateId" [value]="item.id">{{systemLabels().get(item.id)}}</option> }
+            @if (item.ownerId === null && !item.projectId) { <option [attr.data-template]="item.templateId" [value]="item.id">{{systemLabels().get(item.id)}}</option> }
+          }
+        </optgroup>
+        <optgroup label="Sistemas da comunidade">
+          @for (item of catalog(); track item.id) {
+            @if (item.projectId) { <option [value]="item.id">{{systemLabels().get(item.id)}}</option> }
           }
         </optgroup>
         <optgroup label="Meus sistemas">

@@ -104,7 +104,7 @@ export class ApiService {
   }
   systems() { return this.http.get<RpgSystem[]>('/api/systems', { withCredentials: true }); }
   system(id: string) { return this.http.get<RpgSystem>(`/api/systems/${id}`, { withCredentials: true }); }
-  createSystem(data: Pick<RpgSystem, 'name' | 'description' | 'fields' | 'layout' | 'templateId' | 'templateVersion' | 'rulesetVersion' | 'rendererMode' | 'npcTemplates'> & Pick<RpgSystem, 'cthulhuOccupations' | 'customEffects'>) { return this.http.post<RpgSystem>('/api/systems', data, { withCredentials: true }); }
+  createSystem(data: Pick<RpgSystem, 'forkedFrom' | 'name' | 'description' | 'fields' | 'layout' | 'templateId' | 'templateVersion' | 'rulesetVersion' | 'rendererMode' | 'npcTemplates'> & Pick<RpgSystem, 'cthulhuOccupations' | 'customEffects'>) { return this.http.post<RpgSystem>('/api/systems', data, { withCredentials: true }); }
   updateSystem(id: string, data: Pick<RpgSystem, 'name' | 'description' | 'fields' | 'layout' | 'templateId' | 'templateVersion' | 'rulesetVersion' | 'rendererMode' | 'revision' | 'npcTemplates'> & Pick<RpgSystem, 'cthulhuOccupations' | 'customEffects'> & { fieldRenames?: Record<string, string> }) { return this.http.put<RpgSystem>(`/api/systems/${id}`, data, { withCredentials: true }); }
   restoreSystemRevision(id: string, revision: number, expectedRevision: number) { return this.http.post<RpgSystem>(`/api/systems/${id}/revisions/${revision}/restore`, { expectedRevision }, { withCredentials: true }); }
   deleteSystem(id: string) { return this.http.delete<void>(`/api/systems/${id}`, { withCredentials: true }); }

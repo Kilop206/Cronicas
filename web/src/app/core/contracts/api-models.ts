@@ -43,8 +43,8 @@ export interface CatalogReview {
   source:string; destination:string|null; classification:'identical'|'equivalent'|'variant'|'conflict';
   campaigns:number; personalSheets:number; blocker:string|null; digest:string|null; applied:boolean;
 }
-export type CatalogItem = Pick<RpgSystem, 'id'|'ownerId'|'name'|'description'|'templateId'|'templateVersion'|'rulesetVersion'|'revision'|'managedEdition'|'createdAt'|'updatedAt'|'equivalent'>;
-export interface RpgSystem { managedEdition?: string | null; equivalent?: boolean; duplicateOf?: string | null; customEffects?: DeclarativeEffect[] | null; id: string; ownerId: string | null; name: string; description: string; fields: SystemField[]; layout: SheetLayout | null; templateId: string | null; templateVersion: number; rulesetVersion: string | null; rendererMode: 'specialized' | 'layout' | null; revision: number; revisions: SystemRevision[]; npcTemplates: NpcTemplate[]; cthulhuOccupations?: CthulhuOccupationDefinition | null; createdAt: string; updatedAt: string; }
+export type CatalogItem = Pick<RpgSystem, 'id'|'ownerId'|'name'|'description'|'templateId'|'templateVersion'|'rulesetVersion'|'revision'|'managedEdition'|'createdAt'|'updatedAt'|'equivalent'> & {projectId?: string | null; publicationVersion?: string | null; author?: string | null};
+export interface RpgSystem { forkedFrom?: string | null; managedEdition?: string | null; equivalent?: boolean; duplicateOf?: string | null; customEffects?: DeclarativeEffect[] | null; id: string; ownerId: string | null; name: string; description: string; fields: SystemField[]; layout: SheetLayout | null; templateId: string | null; templateVersion: number; rulesetVersion: string | null; rendererMode: 'specialized' | 'layout' | null; revision: number; revisions: SystemRevision[]; npcTemplates: NpcTemplate[]; cthulhuOccupations?: CthulhuOccupationDefinition | null; createdAt: string; updatedAt: string; }
 export interface CampaignMember { userId: string; displayName: string; role: string; joinedAt: string; }
 export interface World { id: string; ownerId: string; name: string; description: string; createdAt: string; updatedAt: string; }
 export interface WorldDetail extends World { campaigns: { campaignId: string; name: string; role: string; era?: string | null }[]; }
@@ -79,7 +79,7 @@ export interface ApprovedContent {
 }
 export interface HomebrewDetails extends HomebrewRelease {
   content?: CommunityContent | null;
-  notes: string; owner: boolean; canCopy: boolean; moderated: boolean; unavailableDependencies: number;
+  notes: string; owner: boolean; canReference?: boolean; canCopy: boolean; moderated: boolean; unavailableDependencies: number;
   dependencies: { id: string; name: string; version: string }[];
 }
 export interface HomebrewReport { id: string; releaseId: string; name: string; version: string; reason: string; createdAt: string; }

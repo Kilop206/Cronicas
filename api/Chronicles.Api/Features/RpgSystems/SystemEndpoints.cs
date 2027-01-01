@@ -30,15 +30,16 @@ public static class SystemEndpoints
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
             var rows = await db.Database.SqlQuery<CatalogItem>($"""
-                SELECT "Id", "OwnerId", "Name", "Description", "CreatedAt", "UpdatedAt",
+                SELECT s."Id", s."OwnerId", s."Name", s."Description", s."CreatedAt", s."UpdatedAt",
+                    r."ProjectId", r."Version" AS "PublicationVersion", r."Author",
                     "SchemaJson" ->> 'TemplateId' AS "TemplateId",
                     "SchemaJson" ->> 'RulesetVersion' AS "RulesetVersion",
                     "SchemaJson" ->> 'ManagedEdition' AS "ManagedEdition",
                     COALESCE(("SchemaJson" ->> 'TemplateVersion')::integer, 1) AS "TemplateVersion",
                     COALESCE(("SchemaJson" ->> 'Revision')::integer, 1) AS "Revision"
-                FROM rpg_systems
-                WHERE "OwnerId" = {userId} OR ("OwnerId" IS NULL AND "Id" = ANY({SystemCatalog.Ids}))
-                ORDER BY "OwnerId" NULLS FIRST, "Name", "Id"
+                FROM rpg_systems s LEFT JOIN available_system_releases r ON s."Id"=r."Id"
+                WHERE s."OwnerId" = {userId} OR (s."OwnerId" IS NULL AND (s."Id" = ANY({SystemCatalog.Ids}) OR r."Id" IS NOT NULL))
+                ORDER BY s."OwnerId" NULLS FIRST, r."ProjectId" NULLS FIRST, s."CreatedAt" DESC, s."Id"
                 """).ToListAsync(http.RequestAborted);
             return Results.Ok(rows);
         });
@@ -69,7 +70,7 @@ public static class SystemEndpoints
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
             var system = await db.RpgSystems.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id);
-            if (system is null || system.OwnerId != userId && !(system.OwnerId is null && SystemCatalog.Ids.Contains(id)) && !await db.CampaignMemberships.AnyAsync(x => x.UserId == userId && x.Campaign.SystemId == id)) return Results.NotFound();
+            if (system is null || !await SystemAccess.Usable(db, userId).AnyAsync(s => s.Id == id) && !await db.CampaignMemberships.AnyAsync(x => x.UserId == userId && x.Campaign.SystemId == id)) return Results.NotFound();
             var includeThreats=system.OwnerId==userId || await db.CampaignMemberships.AnyAsync(x=>x.UserId==userId && x.Campaign.SystemId==id && (x.Role=="owner"||x.Role=="gm"||x.Role=="co-gm"));
             return Results.Ok(View(system,includeThreats));
         });
@@ -79,7 +80,10 @@ public static class SystemEndpoints
             if (UserId(http) is not { } userId) return Results.Unauthorized();
             var errors = Validate(input);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
-            var system = new RpgSystem { OwnerId = userId, Name = input.Name.Trim(), Description = input.Description.Trim(), SchemaJson = JsonSerializer.Serialize(Definition(input)) };
+            if (input.ForkedFrom is { } sourceId && !SystemCatalog.ReleaseOne.Any(edition =>
+                edition.Id == sourceId && edition.Definition.TemplateId == input.TemplateId))
+                return Results.BadRequest(new { message = "A origem da variante precisa corresponder ao sistema do catálogo." });
+            var system = new RpgSystem { OwnerId = userId, Name = input.Name.Trim(), Description = input.Description.Trim(), SchemaJson = JsonSerializer.Serialize(Definition(input) with { ForkedFrom = input.ForkedFrom }) };
             db.RpgSystems.Add(system);
             await db.SaveChangesAsync();
             return Results.Created($"/api/systems/{system.Id}", View(system));
@@ -97,7 +101,7 @@ public static class SystemEndpoints
                 return Results.Conflict(new { message = "O modelo mudou. Recarregue antes de salvar." });
             var errors = Validate(input);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
-            var next = Definition(input) with { Revision = previous.Revision + 1,
+            var next = Definition(input) with { Revision = previous.Revision + 1, ForkedFrom = previous.ForkedFrom,
                 NpcTemplates = input.NpcTemplates ?? previous.NpcTemplates,
                 CustomEffects = input.CustomEffects ?? previous.CustomEffects,
                 CthulhuOccupations = input.CthulhuOccupations ?? (input.TemplateId == previous.TemplateId && input.TemplateVersion == previous.TemplateVersion && input.RulesetVersion == previous.RulesetVersion ? previous.CthulhuOccupations : null) };
@@ -133,7 +137,7 @@ public static class SystemEndpoints
             var history = UpdatedHistory(system, current, SystemCharacterUpdates.RestoreRenames(current, target));
             var next = new SystemDefinition(target.Fields, target.Layout, target.TemplateId,
                 target.TemplateVersion, target.RulesetVersion, target.RendererMode, current.Revision + 1, history,
-                target.NpcTemplates, target.CthulhuOccupations, target.CustomEffects);
+                target.NpcTemplates, target.CthulhuOccupations, target.CustomEffects, ForkedFrom: current.ForkedFrom);
             return await ApplyRevision(db, transaction, system, current, next, target.Name, target.Description, userId, http.RequestAborted);
         });
 
@@ -147,6 +151,7 @@ public static class SystemEndpoints
             if (await db.Campaigns.AnyAsync(x => x.SystemId == id)) return Results.Conflict(new { message = "Remova este sistema das campanhas antes de excluí-lo." });
             if (await db.RpgSystemVersions.AnyAsync(x => x.RpgSystemId == id)) return Results.Conflict(new { message = "Este sistema possui versões fixadas em fichas e precisa ser preservado." });
             if (await db.Npcs.AnyAsync(x => x.TemplateSystemId == id)) return Results.Conflict(new { message = "Há NPCs vinculados aos modelos deste sistema." });
+            if (await db.HomebrewReleases.AnyAsync(x => x.ProjectId == id)) return Results.Conflict(new { message = "Este projeto possui publicações. Preserve o original e seu histórico." });
             db.RpgSystems.Remove(system); await db.SaveChangesAsync();
             await transaction.CommitAsync(http.RequestAborted);
             return Results.NoContent();
@@ -184,7 +189,8 @@ public static class SystemEndpoints
         definition.TemplateId, definition.TemplateVersion, definition.RulesetVersion, definition.RendererMode, definition.NpcTemplates, definition.CthulhuOccupations, definition.CustomEffects);
     public sealed record ConsolidateInput(string Digest);
     public sealed record CatalogItem(Guid Id, Guid? OwnerId, string Name, string Description, DateTime CreatedAt,
-        DateTime UpdatedAt, string? TemplateId, string? RulesetVersion, string? ManagedEdition, int TemplateVersion, int Revision);
+        DateTime UpdatedAt, string? TemplateId, string? RulesetVersion, string? ManagedEdition, int TemplateVersion, int Revision,
+        Guid? ProjectId, string? PublicationVersion, string? Author);
 
     private static IResult ManagedConflict() =>
         Results.Conflict(new { message = "A edição do Crônicas é fixa. Crie uma personalização para editar." });
@@ -214,7 +220,7 @@ public static class SystemEndpoints
         bool equivalent = false, Guid? duplicateOf = null)
     {
         var definition = parsed ?? SystemDefinition.Read(system.SchemaJson);
-        return new { system.Id, system.OwnerId, system.Name, system.Description, definition.ManagedEdition, equivalent, duplicateOf, fields = definition.Fields, layout = definition.Layout,
+        return new { system.Id, system.OwnerId, system.Name, system.Description, definition.ManagedEdition, definition.ForkedFrom, equivalent, duplicateOf, fields = definition.Fields, layout = definition.Layout,
             definition.TemplateId, definition.TemplateVersion, definition.RulesetVersion, definition.RendererMode,
             definition.Revision, definition.CustomEffects, npcTemplates = (definition.NpcTemplates ?? []).Where(t=>includeThreats||t.Sheet is null), cthulhuOccupations = definition.CthulhuOccupations, revisions = (definition.History ?? []).Select(item => new { item.Revision, item.SavedAt, item.Name }),
             system.CreatedAt, system.UpdatedAt };
@@ -287,6 +293,6 @@ public static class SystemEndpoints
     public sealed record SystemInput(string Name, string Description, SystemField[] Fields, SheetLayout? Layout = null,
         string? TemplateId = null, int TemplateVersion = 1, string? RulesetVersion = null,
         string? RendererMode = null, int? Revision = null, Dictionary<string, string>? FieldRenames = null,
-        NpcTemplate[]? NpcTemplates = null, CthulhuOccupationDefinition? CthulhuOccupations = null, DeclarativeEffect[]? CustomEffects = null);
+        NpcTemplate[]? NpcTemplates = null, CthulhuOccupationDefinition? CthulhuOccupations = null, DeclarativeEffect[]? CustomEffects = null, Guid? ForkedFrom = null);
     public sealed record RestoreSystemInput(int ExpectedRevision);
 }

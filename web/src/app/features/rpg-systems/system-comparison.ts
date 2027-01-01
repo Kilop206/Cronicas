@@ -9,6 +9,10 @@ export function systemLabels(items: CatalogItem[]) {
   const formatter = new Intl.DateTimeFormat('pt-BR', {dateStyle:'short',timeStyle:'medium'});
   const names = [...items].sort((a,b) => (a.createdAt || '').localeCompare(b.createdAt || '') || a.id.localeCompare(b.id));
   for (const item of names) {
+    if (item.projectId) {
+      labels.set(item.id, item.name + ' · ' + item.author + ' · ' + item.publicationVersion);
+      continue;
+    }
     if (item.ownerId === null && item.managedEdition) {
       labels.set(item.id, item.name + ' · ' + item.rulesetVersion + ' · v' + item.templateVersion);
       continue;

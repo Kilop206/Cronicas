@@ -84,6 +84,8 @@ public static partial class HomebrewEndpoints
             .OrderBy(x => x.Name).ThenBy(x => x.Id).Select(x => new { x.Id, x.Name, x.Version }).ToArrayAsync(ct);
         return Results.Ok(new { release.ContentKind, content = Content(release), release.Id, release.Name, release.Description, release.Version, release.Compatibility, release.Notes, release.Visibility,
             release.PublishedAt, Author = release.Author.DisplayName, Owner = release.AuthorId == actor,
+            CanReference = release.ContentKind is null && release.Visibility == "public" && release.AllowCopy &&
+                release.Dependencies.Length == 0 && release.ModeratedAt is null,
             CanCopy = release.Visibility != "withdrawn" && (release.AllowCopy || release.AuthorId == actor),
             Moderated = release.ModeratedAt != null, dependencies, UnavailableDependencies = release.Dependencies.Length - dependencies.Length });
     }
@@ -139,7 +141,7 @@ public static partial class HomebrewEndpoints
         var dependencies = (input.Dependencies ?? []).Distinct().ToArray();
         var issue = await ValidateDependencies(db, dependencies, id, compatibility, ct);
         if (issue is not null) return Invalid(issue);
-        var snapshot = definition with { History = null, ManagedEdition = null };
+        var snapshot = definition with { History = null, ManagedEdition = null, ForkedFrom = null };
         var release = new HomebrewRelease { ProjectId = id, AuthorId = actor, Name = project.Name, Description = project.Description,
             Compatibility = compatibility, Version = input.Version, Notes = input.Notes.Trim(), Visibility = input.Visibility,
             AllowCopy = input.AllowCopy, Dependencies = dependencies, SchemaJson = JsonSerializer.Serialize(snapshot) };
@@ -214,7 +216,8 @@ public static partial class HomebrewEndpoints
         }
         var name = release.Name.Length > 105 ? release.Name[..105] : release.Name;
         if (char.IsHighSurrogate(name[^1])) name = name[..^1];
-        var copy = new RpgSystem { OwnerId = actor, Name = $"{name} {release.Version}", Description = release.Description, SchemaJson = release.SchemaJson };
+        var copy = new RpgSystem { OwnerId = actor, Name = $"{name} {release.Version}", Description = release.Description,
+            SchemaJson = JsonSerializer.Serialize(SystemDefinition.Read(release.SchemaJson) with { ForkedFrom = id }) };
         db.RpgSystems.Add(copy);
         await db.SaveChangesAsync(ct);
         return Results.Created($"/api/systems/{copy.Id}", new { copy.Id });

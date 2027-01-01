@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Chronicles.Api;
+using Chronicles.Infrastructure.RpgSystems;
 using Chronicles.Api.Data;
 using Chronicles.Api.Models;
 using Chronicles.Application.CharacterSheets;
@@ -13,9 +14,8 @@ public sealed class EfCharacterSystemMigrationStore(AppDbContext db, RpgPluginRe
     public Task<CharacterSheetSnapshot?> Load(Guid character, Guid actor, CancellationToken ct) => CharacterSheetPersistence.Load(db, character, actor, ct);
 
     private async Task<bool> CanReadSource(CharacterSheetSnapshot before, Guid actor, CancellationToken ct) =>
-        await db.RpgSystems.AnyAsync(s => s.Id == before.SystemId && (s.OwnerId == actor ||
-            s.OwnerId == null && SystemCatalog.Ids.Contains(s.Id) ||
-            db.Campaigns.Any(c => c.Id == before.CampaignId && c.SystemId == s.Id)), ct);
+        await SystemAccess.Usable(db, actor).AnyAsync(s => s.Id == before.SystemId, ct) ||
+        await db.Campaigns.AnyAsync(c => c.Id == before.CampaignId && c.SystemId == before.SystemId, ct);
 
     private async Task<RpgSystemVersion[]> Archives(CharacterSheetSnapshot before, Guid actor, CancellationToken ct)
     {
