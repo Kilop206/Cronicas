@@ -21,7 +21,7 @@ public static class ProfileExportEndpoints
             var invites = await db.CampaignInvites.AsNoTracking().Where(x => x.CreatedById == userId)
                 .Select(x => new { x.Id, x.CampaignId, x.Role, x.CreatedAt, x.ExpiresAt, x.UsedAt }).ToListAsync();
             var campaigns = await db.Campaigns.AsNoTracking().Where(x => x.OwnerId == userId)
-                .Select(x => new { x.Id, x.Name, x.Description, x.Status, x.AccentColor, x.WorldId, x.WorldEra, x.SystemId, x.CreatedAt, x.UpdatedAt }).ToListAsync();
+                .Select(x => new { x.Id, x.Name, x.Description, x.Status, x.AccentColor, x.CoverUrl, x.WorldId, x.WorldEra, x.SystemId, x.CreatedAt, x.UpdatedAt }).ToListAsync();
             var characters = await db.Characters.AsNoTracking().Where(x => x.OwnerId == userId)
                 .Select(x => new { x.Id, x.CampaignId, x.Name, x.PortraitUrl, x.BackgroundUrl, x.Health, x.MaxHealth,
                     x.Sanity, x.MaxSanity, x.Mana, x.MaxMana, x.FieldsJson, x.Version, x.UpdatedAt, x.SystemVersionId,
@@ -56,9 +56,16 @@ public static class ProfileExportEndpoints
                 .Select(x => new { x.Id, x.Name, x.Description, x.CreatedAt, x.UpdatedAt }).ToListAsync();
             var articles = await db.WorldArticles.AsNoTracking().Where(x => x.AuthorId == userId)
                 .Select(x => new { x.Id, x.WorldId, x.Title, x.Body, x.Category, x.Visibility, x.Revision, x.CreatedAt, x.UpdatedAt }).ToListAsync();
-            var entries = await db.NarrativeEntries.AsNoTracking().Where(x => x.AuthorId == userId)
+            var visible = NarrativeEndpoints.Visible(db.NarrativeEntries.AsNoTracking(), userId);
+            var comments = await db.NarrativeComments.AsNoTracking()
+                .Where(c => c.AuthorId == userId && visible.Any(x => x.Id == c.EntryId))
+                .Select(c => new { c.EntryId, c.Body, c.CreatedAt }).ToArrayAsync(http.RequestAborted);
+            var attachments = await db.NarrativeAttachments.AsNoTracking()
+                .Where(c => c.AuthorId == userId && visible.Any(x => x.Id == c.EntryId))
+                .Select(c => new { c.Id, c.EntryId, c.Name, c.MediaType }).ToArrayAsync(http.RequestAborted);
+            var entries = await visible.Where(x => x.AuthorId == userId)
                 .Select(x => new { x.Id, x.CampaignId, x.Kind, x.Title, x.Body, x.Category, x.Visibility,
-                    x.EventAt, x.RevealedAt, x.Revision, x.CreatedAt, x.UpdatedAt }).ToListAsync();
+                    x.DetailsJson, x.EventAt, x.RevealedAt, x.Revision, x.CreatedAt, x.UpdatedAt }).ToListAsync();
             var systems = await db.RpgSystems.AsNoTracking().Where(x => x.OwnerId == userId)
                 .Select(x => new { x.Id, x.Name, x.Description, x.SchemaJson, x.CreatedAt, x.UpdatedAt }).ToListAsync();
             var rolls = await db.DiceRolls.AsNoTracking().Where(x => x.UserId == userId)
@@ -72,7 +79,7 @@ public static class ProfileExportEndpoints
                 .Select(x => new { x.Id, x.PolicyVersion, x.RequestedAt, x.CancelledAt }).ToListAsync();
 
             var export = new { exportedAt = DateTime.UtcNow, profile, memberships, invites, campaigns, characters, npcs, inventory, abilities, favorites, revisions, privateNotes, detachedNotes,
-                worlds, articles, entries, systems, systemVersions, rolls, messages, images, sharing, communityReleases, accountClosure };
+                worlds, articles, entries, comments, attachments, systems, systemVersions, rolls, messages, images, sharing, communityReleases, accountClosure };
             http.Response.Headers.CacheControl = "no-store";
             return Results.File(JsonSerializer.SerializeToUtf8Bytes(export, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
                 "application/json", $"cronicas-dados-{DateTime.UtcNow:yyyyMMdd}.json");

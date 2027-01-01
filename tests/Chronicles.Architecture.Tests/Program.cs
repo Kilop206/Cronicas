@@ -4,6 +4,19 @@ using Chronicles.Domain;
 using Chronicles.Application.CharacterSheets;
 
 static void Check(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
+static JsonElement CataloguePage(string? query, int page = 1, string? category = null, string? keys = null) =>
+    JsonSerializer.SerializeToElement(Compendium.Find(query, category, null, page, keys));
+var firstReferences = CataloguePage(null, 0);
+Check(firstReferences.GetProperty("Page").GetInt32() == 1 && firstReferences.GetProperty("Items").GetArrayLength() == 24,
+    "Compendium page bounds and page size.");
+Check(CataloguePage("amalgamdao", category: "Origens").GetProperty("Items").EnumerateArray()
+    .Any(row => row.GetProperty("Name").GetString() == "Amalgamado"), "Adjacent transposition in an origin name.");
+Check(CataloguePage("bagagem de mao").GetProperty("Total").GetInt32() > 0 &&
+    CataloguePage("bagagem de mao", category: "Rituais").GetProperty("Total").GetInt32() == 0,
+    "Accent folding preserves category boundaries.");
+Check(CataloguePage("", keys: "-").GetProperty("Total").GetInt32() == 0,
+    "Empty favorites cannot expand to the whole compendium.");
+Console.WriteLine("Compendium: pagination, transposition, accents, category and empty favorites passed.");
 var root = new DirectoryInfo(Directory.GetCurrentDirectory());
 while (root is not null && !File.Exists(Path.Combine(root.FullName, "compose.yaml"))) root = root.Parent;
 if (root is null) throw new InvalidOperationException("Run from the repository.");

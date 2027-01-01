@@ -34,3 +34,12 @@ Confira a última entrada em `__EFMigrationsHistory` e execute somente os arquiv
 3. [`community-and-privacy-up.sql`](community-and-privacy-up.sql) até `20261221203348_CommunityAndPrivacy`.
 
 Publique uma API compatível com as permissões e as contas encerradas antes do frontend. As duas últimas migrations adicionam colunas e tabelas. As fichas existentes começam privadas e ativas. As versões publicadas guardam a definição utilizada na publicação. Os Downs abortam se o novo schema já contiver dados que seriam descartados. Para rollback após uso, mantenha o schema e use um binário que respeite as novas autorizações. Se for necessário voltar a um binário anterior às permissões, interrompa as escritas e restaure um backup verificado com a perda pós-backup aprovada pela operação.
+
+## Grupos, registros e colaboração
+
+Após IndividualHomebrew, aplique na ordem indicada e valide a cadeia primeiro em um banco descartável.
+
+1. [CampaignWorkspace](campaign-workspace-up.sql) acrescenta capas, grupos de participantes, público de grupo e versões de registros narrativos.
+2. [NarrativeCollaboration](narrative-collaboration-up.sql) acrescenta a associação entre grupos e personagens, comentários e arquivos.
+
+Ambos os scripts são idempotentes. Eles não reescrevem o conteúdo das fichas. Os métodos Down recusam a remoção de dados novos em uso. Antes de reverter, faça uma cópia verificada e planeje a preservação do conteúdo. A reversão do aplicativo antigo, por si só, não oferece suporte ao público de grupo.

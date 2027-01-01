@@ -120,6 +120,14 @@ try
         MigrationsSqlGenerationOptions.Idempotent);
     await db.Database.ExecuteSqlRawAsync(contentSql);
     await db.Database.ExecuteSqlRawAsync(contentSql);
+    var workspaceSql = migrator.GenerateScript("20261230153000_IndividualHomebrew", "20261231184148_CampaignWorkspace",
+        MigrationsSqlGenerationOptions.Idempotent);
+    await db.Database.ExecuteSqlRawAsync(workspaceSql);
+    await db.Database.ExecuteSqlRawAsync(workspaceSql);
+    var collaborationSql = migrator.GenerateScript("20261231184148_CampaignWorkspace", "20270101001617_NarrativeCollaboration",
+        MigrationsSqlGenerationOptions.Idempotent);
+    await db.Database.ExecuteSqlRawAsync(collaborationSql);
+    await db.Database.ExecuteSqlRawAsync(collaborationSql);
     await DatabaseStartup.EnsureReady(db, false);
     Check(!(await db.Database.GetPendingMigrationsAsync()).Any(), "All migrations applied.");
     var latest = (await db.Database.GetAppliedMigrationsAsync()).Last();
@@ -140,6 +148,8 @@ try
     Check(await db.HomebrewReleases.AnyAsync(x => x.Id == contentId && x.ContentKind == "origem" && x.Visibility == "private"),
         "A private release cannot be discarded or exposed by a downgrade.");
     await db.HomebrewReleases.Where(x => x.Id == contentId).ExecuteDeleteAsync();
+    await db.Database.ExecuteSqlRawAsync(workspaceSql);
+    await db.Database.ExecuteSqlRawAsync(collaborationSql);
     var sql = migrator.GenerateScript(previousMigration, latest, MigrationsSqlGenerationOptions.Idempotent);
     Check(sql.Contains("CREATE TABLE integration_outbox") && sql.Contains("CREATE TABLE rpg_system_versions") &&
         !sql.Contains("DROP TABLE") && !sql.Contains("DELETE FROM") && !sql.Contains("UPDATE characters"), "Release migrations must only add schema without backfilling character data.");
@@ -152,6 +162,8 @@ try
     while (root is not null && !File.Exists(Path.Combine(root.FullName, "compose.yaml"))) root = root.Parent;
     var output = Environment.GetEnvironmentVariable("ARCHITECTURE_SQL_OUTPUT") ?? Path.Combine(root!.FullName, "docs/architecture/releases");
     Directory.CreateDirectory(output);
+    await File.WriteAllTextAsync(Path.Combine(output, "campaign-workspace-up.sql"), workspaceSql.TrimEnd() + "\n");
+    await File.WriteAllTextAsync(Path.Combine(output, "narrative-collaboration-up.sql"), collaborationSql.TrimEnd() + "\n");
     await File.WriteAllTextAsync(Path.Combine(output, "integration-outbox-up.sql"), migrator.GenerateScript(previousMigration, outboxMigration, MigrationsSqlGenerationOptions.Idempotent).TrimEnd() + "\n");
     await File.WriteAllTextAsync(Path.Combine(output, "integration-outbox-down.sql"), migrator.GenerateScript(outboxMigration, previousMigration).TrimEnd() + "\n");
     await File.WriteAllTextAsync(Path.Combine(output, "character-system-versions-up.sql"), migrator.GenerateScript(outboxMigration, systemVersionsMigration, MigrationsSqlGenerationOptions.Idempotent).TrimEnd() + "\n");

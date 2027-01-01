@@ -38,6 +38,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<CharacterInventoryItem> CharacterInventoryItems => Set<CharacterInventoryItem>();
     public DbSet<CharacterAbility> CharacterAbilities => Set<CharacterAbility>();
     public DbSet<CampaignInvite> CampaignInvites => Set<CampaignInvite>();
+    public DbSet<CampaignGroup> CampaignGroups => Set<CampaignGroup>();
+    public DbSet<NarrativeComment> NarrativeComments => Set<NarrativeComment>();
+    public DbSet<NarrativeAttachment> NarrativeAttachments => Set<NarrativeAttachment>();
+    public DbSet<NarrativeVersion> NarrativeVersions => Set<NarrativeVersion>();
     public DbSet<NarrativeEntry> NarrativeEntries => Set<NarrativeEntry>();
     public DbSet<NarrativeLink> NarrativeLinks => Set<NarrativeLink>();
     public DbSet<DiceRoll> DiceRolls => Set<DiceRoll>();
@@ -283,9 +287,57 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.HasOne(x => x.CreatedBy).WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<User>().WithMany().HasForeignKey(x => x.UsedById).OnDelete(DeleteBehavior.SetNull);
         });
+        model.Entity<CampaignGroup>(entity =>
+        {
+            entity.ToTable("campaign_groups");
+            entity.HasKey(x => x.Id);
+            entity.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId);
+            entity.Property(x => x.Name).HasMaxLength(100);
+            entity.Property(x => x.Revision).IsConcurrencyToken();
+            entity.HasMany(x => x.Members).WithOne().HasForeignKey(x => new { x.CampaignId, x.GroupId })
+                .HasPrincipalKey(x => new { x.CampaignId, x.Id });
+        });
+        model.Entity<CampaignGroupMember>(entity =>
+        {
+            entity.ToTable("campaign_group_members");
+            entity.HasKey(x => new { x.CampaignId, x.GroupId, x.UserId });
+            entity.HasOne<CampaignMembership>().WithMany().HasForeignKey(x => new { x.CampaignId, x.UserId });
+        });
+        model.Entity<CampaignGroupCharacter>(entity =>
+        {
+            entity.ToTable("campaign_group_characters");
+            entity.HasKey(x => new { x.GroupId, x.CharacterId });
+            entity.HasOne<CampaignGroup>().WithMany(x => x.Characters).HasForeignKey(x => x.GroupId);
+            entity.HasOne(x => x.Character).WithMany().HasForeignKey(x => x.CharacterId);
+        });
+        model.Entity<NarrativeComment>(entity =>
+        {
+            entity.ToTable("narrative_comments");
+            entity.Property(x => x.Body).HasMaxLength(2000);
+            entity.HasIndex(x => new { x.EntryId, x.CreatedAt });
+            entity.HasOne<NarrativeEntry>().WithMany().HasForeignKey(x => x.EntryId);
+            entity.HasOne(x => x.Author).WithMany().HasForeignKey(x => x.AuthorId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<NarrativeAttachment>(entity =>
+        {
+            entity.ToTable("narrative_attachments");
+            entity.Property(x => x.Name).HasMaxLength(120);
+            entity.Property(x => x.MediaType).HasMaxLength(32);
+            entity.HasIndex(x => x.AuthorId);
+            entity.HasOne<NarrativeEntry>().WithMany().HasForeignKey(x => x.EntryId);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.AuthorId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<NarrativeVersion>(entity =>
+        {
+            entity.ToTable("narrative_versions");
+            entity.HasKey(x => new { x.EntryId, x.Revision });
+            entity.HasOne<NarrativeEntry>().WithMany().HasForeignKey(x => x.EntryId);
+        });
         model.Entity<NarrativeEntry>(entity =>
         {
             entity.ToTable("narrative_entries");
+            entity.HasOne(x => x.Group).WithMany().HasForeignKey(x => new { x.CampaignId, x.GroupId })
+                .HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.NoAction);
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => new { x.CampaignId, x.Kind, x.UpdatedAt });
             entity.HasIndex(x => new { x.CampaignId, x.Kind, x.Title });

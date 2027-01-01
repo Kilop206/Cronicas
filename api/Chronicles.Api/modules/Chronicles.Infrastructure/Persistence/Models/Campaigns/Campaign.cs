@@ -6,6 +6,7 @@ public sealed class Campaign
     public required string Name { get; set; }
     public string Description { get; set; } = "";
     public string Status { get; set; } = "planning";
+    public string? CoverUrl { get; set; }
     public string AccentColor { get; set; } = "#b39a69";
     public Guid OwnerId { get; set; }
     public User Owner { get; set; } = null!;

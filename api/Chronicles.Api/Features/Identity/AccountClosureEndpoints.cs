@@ -92,6 +92,7 @@ public static class AccountClosureEndpoints
         await db.WorldArticles.Where(x => x.AuthorId == actor && x.Visibility == "private").ExecuteDeleteAsync(ct);
         await db.DiceRolls.Where(x => x.UserId == actor && (x.CampaignId == null || x.Visibility == "private")).ExecuteDeleteAsync(ct);
         await db.Characters.Where(x => x.OwnerId == actor && x.CampaignId == null).ExecuteDeleteAsync(ct);
+        await db.NarrativeAttachments.Where(x => x.AuthorId == actor).ExecuteDeleteAsync(ct);
         await db.CharacterImages.Where(x => x.Character.OwnerId == actor).ExecuteDeleteAsync(ct);
         await db.Characters.Where(x => x.OwnerId == actor || x.TransferRecipientId == actor).ExecuteUpdateAsync(set => set
             .SetProperty(x => x.Published, x => x.OwnerId == actor ? false : x.Published)

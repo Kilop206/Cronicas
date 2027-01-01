@@ -33,6 +33,38 @@ public static partial class EncounterEndpoints
             return Results.Created($"/api/encounters/{encounter.Id}", View(encounter));
         });
 
+        api.MapPost("/encounters/{id:guid}/copies", async Task<IResult> (Guid id, HttpContext http, AppDbContext db) =>
+        {
+            if (UserId(http) is not {} actor) return Results.Unauthorized();
+            var ct = http.RequestAborted;
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var original = await Load(db, id, true);
+            if (original == null) return Results.NotFound();
+            var membership = await db.CampaignMemberships.FromSqlInterpolated(
+                $"SELECT * FROM campaign_memberships WHERE \"CampaignId\" = {original.CampaignId} AND \"UserId\" = {actor} FOR SHARE")
+                .SingleOrDefaultAsync(ct);
+            if (membership == null || !Master(membership.Role)) return Results.NotFound();
+
+            // A planning copy owns independent threat state. Shared sheets remain references.
+            var title = original.Title;
+            if (title.Length > 150) title = title[..(char.IsHighSurrogate(title[149]) ? 149 : 150)];
+            var copy = new Encounter { CampaignId = original.CampaignId, Title = title + " (cópia)" };
+            foreach (var row in SharedParticipants(original))
+            {
+                if (row.Character?.CampaignId != copy.CampaignId && row.Npc?.CampaignId != copy.CampaignId) continue;
+                copy.Participants.Add(new()
+                {
+                    Character = row.Character, Npc = row.Npc, CharacterId = row.CharacterId, NpcId = row.NpcId,
+                    Initiative = row.Initiative, Health = row.Health, MaxHealth = row.MaxHealth, Conditions = row.Conditions,
+                    ThreatInstanceJson = row.ThreatInstanceJson, Revision = row.ThreatInstanceJson == null ? 0 : 1
+                });
+            }
+            db.Encounters.Add(copy);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return Results.Created($"/api/encounters/{copy.Id}", View(copy));
+        }).RequireRateLimiting("account");
+
         api.MapGet("/encounters/{id:guid}", async Task<IResult> (Guid id, HttpContext http, AppDbContext db) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();

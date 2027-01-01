@@ -183,6 +183,7 @@ api.MapChatEndpoints();
 api.MapEncounterEndpoints();
 api.MapNpcEndpoints();
 api.MapSearchEndpoints();
+api.MapWorkspace();
 api.MapProfileExportEndpoints();
 api.MapAccountClosureEndpoints();
 var auth = api.MapGroup("/auth");
@@ -195,7 +196,7 @@ auth.MapPost("/register", async Task<IResult> (RegisterRequest input, AppDbConte
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["account"] = ["Informe nome, email válido e senha de 12 a 128 caracteres."] });
     if (await db.Users.AnyAsync(x => x.Email == email))
         return Results.Conflict(new { message = "Este email já está em uso." });
-    var user = new User { Email = email, DisplayName = name, PasswordHash = "" };
+    var user = new User { Email = email, DisplayName = name, PasswordHash = "", Accent = "wine" };
     user.PasswordHash = hasher.HashPassword(user, input.Password);
     db.Users.Add(user);
     await db.SaveChangesAsync();
@@ -320,8 +321,9 @@ api.MapGet("/dashboard", async Task<IResult> (HttpContext http, AppDbContext db)
         .Select(x => new CampaignView(x.CampaignId, x.Campaign.Name, x.Campaign.Description, x.Campaign.Status,
             x.Campaign.AccentColor, x.Role, x.Campaign.UpdatedAt, x.Campaign.SystemId, x.Campaign.WorldId)).ToListAsync();
     var total = await db.CampaignMemberships.CountAsync(x => x.UserId == id);
+    var readable = Chronicles.Infrastructure.Characters.CharacterSheetPersistence.Readable(db, id);
     var favorites = await db.CharacterFavorites.AsNoTracking().Where(x => x.UserId == id &&
-        (x.Character.CampaignId == null ? x.Character.OwnerId == id : x.Character.Campaign!.Memberships.Any(m => m.UserId == id)))
+        readable.Any(c => c.Id == x.CharacterId))
         .OrderByDescending(x => x.CreatedAt).Take(8)
         .Select(x => new { x.CharacterId, x.Character.Name, x.Character.PortraitUrl, x.Character.CampaignId,
             campaignName = x.Character.Campaign == null ? null : x.Character.Campaign.Name, x.Character.Health, x.Character.MaxHealth }).ToListAsync();
